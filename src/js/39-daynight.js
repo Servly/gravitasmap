@@ -11,6 +11,11 @@
 // star climbs, how long it is up. Day or night right now and sunrise times need lonKnown (a per-body longitude).
 const DN = { L0: 0, east: -1, north: -1, checked: false, lonKnown: false };
 const DN_SCAN = 480;
+// v0.99.44: which meridian faces what the body orbits, measured in the game (Burak, 2-3 Dec 2026; the star height at the spots, three or more spots
+// per body, rms under 2 degrees). It is not in the data and no formula was found, so only these bodies have it; every other locked body stays "unknown".
+// A locked body keeps its face, so a value should hold; if the game turns out to creep (rotation period a little off the orbit period), re-measure and put the date here.
+const DN_L0 = { "Hyades Sector ZU-Y d68 4 b": 270, "Col 285 Sector XK-O d6-90 2 a": 119, "Sosong B 1 a": 229, "Col 285 Sector FQ-L b9-3 4 c": 167, "Col 285 Sector FQ-L b9-3 4 d": 95 };
+const dnL0 = b => (b && DN_L0[b.name] != null) ? DN_L0[b.name] : DN.L0, dnKnown = b => !!(b && DN_L0[b.name] != null) || DN.lonKnown;
 // v0.99.41, the 3D globe of a tidally locked body: its surface spots use the same turned-over pole as the card above, and the
 // globe is turned so that the meridian DN.L0 faces what the body orbits (a locked body never turns away from it). Which
 // meridian that is in the game is not in the data, so L0 stays 0. Switch off: ?dn3d=0.
@@ -29,7 +34,7 @@ function dn3dTurn(b) {                                          // sets the glob
   const y = _dn3v.set(Pw[0], Pw[2], -Pw[1]).applyQuaternion(_dn3q).normalize();                    // pole, world to scene, then into the tilted frame
   _dn3x.set(pp.x - pb.x, pp.z - pb.z, -(pp.y - pb.y)).applyQuaternion(_dn3q); _dn3x.addScaledVector(y, -_dn3x.dot(y));
   if (_dn3x.lengthSq() < 1e-18) return false; _dn3x.normalize();
-  _dn3x.applyAxisAngle(y, DN.L0 * DEG);                          // lon L0 faces the parent: turn the zero meridian away from it by L0
+  _dn3x.applyAxisAngle(y, dnL0(b) * DEG);                          // lon L0 faces the parent: turn the zero meridian away from it by L0
   _dn3z.crossVectors(_dn3x, y);
   _dn3m.makeBasis(_dn3x, y, _dn3z); b._mesh.quaternion.setFromRotationMatrix(_dn3m); dn3dPin(b); return true;
 }
@@ -44,7 +49,7 @@ function dn3dPin(b) {
     const dot = new THREE.Mesh(new THREE.SphereGeometry(R * .06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, depthTest: false })); dot.position.set(R * 1.9, 0, 0); dot.renderOrder = 9;
     g.add(line, dot); m.add(g); b._dnPin = g;
   }
-  g.rotation.y = -DN.L0 * DEG; g.visible = true;                 // mesh x turned by L0 about the pole: the pin goes back to the parent's own direction
+  g.rotation.y = -dnL0(b) * DEG; g.visible = true;                 // mesh x turned by L0 about the pole: the pin goes back to the parent's own direction
 }
 const dnLocked = b => !!(b && b.type !== "Star" && b.rotationalPeriodTidallyLocked && b._F && S.parentOf.get(b.bodyId) !== undefined);
 // the star that lights the body: the nearest one
@@ -74,7 +79,7 @@ function dnUp(b, lat, lon, W) {
   const P = dnPole(b);
   const pb = W.get(b.bodyId), pp = W.get(S.parentOf.get(b.bodyId)); if (!pb || !pp) return null;
   let e1 = [pp.x - pb.x, pp.y - pb.y, pp.z - pb.z]; const k = _dot(e1, P); e1 = _n3([e1[0] - k * P[0], e1[1] - k * P[1], e1[2] - k * P[2]]);
-  const e2 = _cross(P, e1).map(v => v * dnEast(b)), la = lat * DEG, lo = (lon - DN.L0) * DEG;
+  const e2 = _cross(P, e1).map(v => v * dnEast(b)), la = lat * DEG, lo = (lon - dnL0(b)) * DEG;
   return [0, 1, 2].map(i => Math.cos(la) * (Math.cos(lo) * e1[i] + Math.sin(lo) * e2[i]) + Math.sin(la) * P[i]);
 }
 // height of a body above the horizon at the spot, degrees (the star: its centre; sunrise is when the top edge shows)
@@ -126,11 +131,11 @@ function dnCycle(b, st, day) {
 // everything the panels show for one settlement, cached for a minute of game time
 function dnInfo(b, st) {
   if (!dnLocked(b) || st.latitude == null || st.longitude == null) return null;
-  const key = `${b.bodyId}|${st.latitude}|${st.longitude}|${Math.floor(simTime / 60000)}|${DN.L0}${DN.east}${DN.north}${DN.lonKnown}`;
+  const key = `${b.bodyId}|${st.latitude}|${st.longitude}|${Math.floor(simTime / 60000)}|${dnL0(b)}${DN.east}${DN.north}${dnKnown(b)}`;
   st._dn = st._dn || {}; if (st._dn.key === key) return st._dn.v;
   const par = S.byId.get(S.parentOf.get(b.bodyId)), toStar = par && par.type === "Star";
   const day = dnDayLen(b);
-  if (!DN.lonKnown) {          // v0.99.41: only what holds at any longitude
+  if (!dnKnown(b)) {          // v0.99.41: only what holds at any longitude
     const cyc = !toStar && day ? dnCycle(b, st, day) : null;
     const v = { lonOk: false, day, toStar, cyc, always: cyc ? cyc.always : "" };
     st._dn.key = key; st._dn.v = v; return v;
@@ -171,7 +176,7 @@ function dnBlock(b, st, compact) {
     : [d.rise && `<span class="dnr" data-ev="rise" data-t="${d.rise}">Sunrise ${esc(dnWhen(d.rise))}</span>`, d.set && `<span class="dnr" data-ev="set" data-t="${d.set}">Sunset ${esc(dnWhen(d.set))}</span>`].filter(Boolean).sort((a, z) => +a.match(/data-t="(\d+)/)[1] - +z.match(/data-t="(\d+)/)[1]).join("");
   const pl = n.par && n.pAlt != null ? `<span>${esc(shortName(n.par, S.sys.name))} in the sky: ${n.pAlt > 0 ? `yes, always ${fmt(n.pAlt, 0)}° high` : "no, it stays below the horizon"}</span>` : "";
   const dl = d.day && !d.toStar ? `<span>One day here lasts ${dnDur(d.day)}</span>` : "";
-  return `<div class="dnb ${state.toLowerCase()}"><b>${ico} ${state} now</b><span>${sun}${ecl}</span>${nextEv}${dl}${pl}${DN.checked ? "" : `<em title="How the game numbers longitude on a locked moon (which side faces its planet, which way is east) is assumed here and still to be checked in the game">assumed facing · being checked</em>`}</div>`;
+  return `<div class="dnb ${state.toLowerCase()}"><b>${ico} ${state} now</b><span>${sun}${ecl}</span>${nextEv}${dl}${pl}${DN.checked ? "" : DN_L0[b.name] != null ? `<em title="Which side of this body faces what it orbits is not in the data. It was measured in the game (3 Dec 2026) with the star height at the settlements.">facing measured in the game</em>` : `<em title="How the game numbers longitude on a locked moon (which side faces its planet, which way is east) is assumed here and still to be checked in the game">assumed facing · being checked</em>`}</div>`;
 }
 // the Sky tab: every settlement on the body
 function dnSky(b) {
@@ -179,6 +184,6 @@ function dnSky(b) {
   if (!sts.length || b.type === "Star") return "";
   if (!dnLocked(b)) return chart("Day and night at the settlements", dnBlock(b, sts[0]));
   return chart("Day and night at the settlements", sts.slice(0, 12).map(st => `<div class="dns" data-st="${esc(st.name)}" data-b="${b.bodyId}"><i>${esc(st.name)}</i>${dnBlock(b, st, true)}</div>`).join(""),
-    DN.lonKnown ? `Tidally locked: ${esc(shortName(b, S.sys.name))} keeps one face to what it orbits, so the sky at each spot follows from the orbits. Sunrise is when the top edge of the star clears a flat horizon. Eclipses by other bodies are included.`
+    dnKnown(b) ? `Tidally locked: ${esc(shortName(b, S.sys.name))} keeps one face to what it orbits, so the sky at each spot follows from the orbits. Sunrise is when the top edge of the star clears a flat horizon. Eclipses by other bodies are included.`
       : `Tidally locked: ${esc(shortName(b, S.sys.name))} keeps one face to what it orbits. Its poles are worked out from its axial tilt, and which meridian faces the star is not in the data, so only what holds at every longitude is shown: polar day or night, how high the star climbs, how long it is up. Sunrise is when the top edge of the star clears a flat horizon. Eclipses are not counted here.`);
 }

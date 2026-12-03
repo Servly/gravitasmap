@@ -84,6 +84,22 @@ async function runSelfTest(names) {
       add(sys, "system map draws cleanly", $("smapBody").querySelectorAll(".smo").length === S.bodies.length && !/NaN|undefined/.test(html), `${$("smapBody").querySelectorAll(".smo").length} bodies drawn`);
       if (!was) setMap(false, false);
     } catch (e) { add(sys, "system map", false, e.message); }
+    // v0.99.43: every body with 3 or more placed surface sites shows them in the game's handedness (0.99.41 shipped a mirror image on locked bodies)
+    try {
+      const std = (la, lo) => { const p = la * DEG, l = lo * DEG; return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]; };
+      const det = (a, b, c) => (a[1] * b[2] - a[2] * b[1]) * c[0] + (a[2] * b[0] - a[0] * b[2]) * c[1] + (a[0] * b[1] - a[1] * b[0]) * c[2];
+      const by = new Map(); for (const q of S.surfSites || []) if (q.known) { if (!by.has(q.b.bodyId)) by.set(q.b.bodyId, []); by.get(q.b.bodyId).push(q); }
+      const bad = []; let nb = 0;
+      for (const arr of by.values()) {
+        if (arr.length < 3) continue; const a = arr.slice(0, 8); let ag = 0, tot = 0;
+        for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) for (let k = j + 1; k < a.length; k++) {
+          const t = [a[i], a[j], a[k]], d1 = det(...t.map(q => std(q.st.latitude, q.st.longitude))), d2 = det(...t.map(q => { const v = q.beacon.position.clone().normalize(); return [v.x, v.y, v.z]; }));
+          if (Math.abs(d1) < 0.03 || Math.abs(d2) < 0.03) continue; tot++; if (Math.sign(d1) === Math.sign(d2)) ag++;
+        }
+        if (tot) { nb++; if (ag !== tot) bad.push(`${shortName(arr[0].b, sys)} ${ag}/${tot}`); }
+      }
+      add(sys, "surface sites are not mirrored", !bad.length, bad.length ? bad.slice(0, 5).join(", ") : (nb ? `${nb} bodies checked` : "no body with 3 sites"));
+    } catch (e) { add(sys, "surface sites are not mirrored", false, e.message); }
     await wait(800);
     add(sys, "no script errors", errs.length === e0, errs.slice(e0, e0 + 3).join(" | "));
   }
