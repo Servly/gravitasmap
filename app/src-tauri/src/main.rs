@@ -469,6 +469,8 @@ fn bgs_fmap_get() -> serde_json::Value { bgs::fmap_get() }
 #[tauri::command(async)]
 fn bgs_fmap_refresh(force: bool) -> serde_json::Value { bgs::fmap_refresh(force) }
 #[tauri::command(async)]
+fn bgs_fmap_bodies(system: String) -> serde_json::Value { bgs::fmap_bodies(&system) }
+#[tauri::command(async)]
 fn bgs_export_csv() -> serde_json::Value { bgs::export_csv() }
 #[tauri::command(async)]
 fn bgs_forget() -> serde_json::Value { bgs::forget() }
@@ -588,6 +590,17 @@ fn set_auto_update(on: bool) {
 
 /// What's new: which version this is, which one the player last saw the notes of, and whether this is a first install (nothing to say then).
 static TRAY: std::sync::OnceLock<tauri::tray::TrayIcon> = std::sync::OnceLock::new();
+
+/// Takes the icon out of the Windows tray now (NIM_DELETE). Safe to call twice.
+pub fn remove_tray_icon() {
+    if let Some(t) = TRAY.get() { let _ = t.set_visible(false); }
+}
+
+/// The one way the app quits: the tray icon is removed first, so no ghost icon is left behind.
+pub fn quit_app(app: &tauri::AppHandle) {
+    remove_tray_icon();
+    app.exit(0);
+}
 static FRESH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 #[tauri::command]
@@ -624,6 +637,30 @@ fn menu_collapse(on: bool, app: tauri::AppHandle) { let a = app.clone(); let _ =
 /// The editor layer was clicked: the menu goes back on top of it.
 #[tauri::command]
 fn menu_raise(app: tauri::AppHandle) { let a = app.clone(); let _ = app.run_on_main_thread(move || menu::raise_menu(&a)); }
+
+/// The app's window is under the game (the game is in front and its window covers this one): nobody can see it, so its page is told it is hidden (it stops drawing and
+/// running timers, and the browser keeps little memory) until the game is not in front any more. One look a second.
+static OCC_HID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn start_occlusion_watch(app: tauri::AppHandle) {
+    std::thread::Builder::new()
+        .name("GRAVITAS occlusion".into())
+        .spawn(move || guard::keep_running("occlusion", || {
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(1000));
+                let Some(w) = app.get_webview_window("main") else { continue };
+                let on_screen = w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
+                if !on_screen { OCC_HID.store(false, std::sync::atomic::Ordering::SeqCst); continue; }   // (the tray and the taskbar minimise tell the page themselves)
+                let covered = match (overlay::game_rect(), w.outer_position(), w.outer_size()) {
+                    (overlay::Game::Window { x, y, w: gw, h: gh, front: true }, Ok(p), Ok(s)) =>
+                        p.x >= x - 8 && p.y >= y - 8 && p.x + s.width as i32 <= x + gw + 8 && p.y + s.height as i32 <= y + gh + 8,
+                    _ => false,
+                };
+                if covered != OCC_HID.load(std::sync::atomic::Ordering::SeqCst) { OCC_HID.store(covered, std::sync::atomic::Ordering::SeqCst); menu::set_visible(&w, !covered); store::log(&format!("app window {}", if covered { "is under the game: paused" } else { "is not under the game: awake" })); }
+            }
+        }))
+        .ok();
+}
 
 /// The app's window goes to the Windows tray (by the clock and the volume), the app keeps running.
 #[tauri::command]
@@ -741,10 +778,12 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = menu::APP.set(handle.clone());
+            if let Some(w) = app.get_webview_window("main") { menu::set_visible(&w, true); }   // (the low memory level from the first moment)
             if appprefs::started_hidden() {   // started by Windows at sign-in: stay in the tray until the player opens the window
                 if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); menu::set_visible(&w, false); }
             }
             updater::start(handle.clone(), true);
+            start_occlusion_watch(handle.clone());
             {
                 use tauri::menu::{MenuBuilder, MenuItemBuilder};
                 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -756,7 +795,7 @@ fn main() {
                     .on_menu_event(|app, ev| match ev.id().as_ref() {
                         "show" => { store::log("tray: Show GRAVITAS"); menu::show_main(app) }
                         "menu" => { store::log("tray: menu"); menu::request_toggle() }
-                        "quit" => app.exit(0),
+                        "quit" => quit_app(app),
                         _ => {}
                     })
                     .on_tray_icon_event(|tray, ev| {
@@ -827,8 +866,22 @@ fn main() {
         .on_window_event(|window, event| {
             // the app's window is never destroyed: the close button and Alt+F4 take it to the tray (Quit is in the tray's menu)
             if window.label() == "main" {
+                // the window got the focus (the player came back from the game): awake at once, not at the next look of the watch
+                if let tauri::WindowEvent::Focused(true) = event {
+                    if OCC_HID.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                        if let Some(w) = window.app_handle().get_webview_window("main") { menu::set_visible(&w, true); }
+                    }
+                }
+                // minimised to the taskbar: the page is told it is hidden (and suspended) like in the tray; back up: it wakes
+                if let tauri::WindowEvent::Resized(_) = event {
+                    if let Some(w) = window.app_handle().get_webview_window("main") {
+                        let min = w.is_minimized().unwrap_or(false);
+                        static WAS_MIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                        if WAS_MIN.swap(min, std::sync::atomic::Ordering::SeqCst) != min { menu::set_visible(&w, !min); }
+                    }
+                }
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    if !appprefs::close_to_tray() { window.app_handle().exit(0); return; }   // (the player turned "keep running in the tray" off: closing quits)
+                    if !appprefs::close_to_tray() { quit_app(window.app_handle()); return; }   // (the player turned "keep running in the tray" off: closing quits)
                     api.prevent_close();
                     let _ = window.hide();
                     if let Some(w) = window.app_handle().get_webview_window("main") { menu::set_visible(&w, false); }
@@ -851,9 +904,13 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences])
-        .run(tauri::generate_context!())
-        .expect("error while running GRAVITAS");
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences])
+        .build(tauri::generate_context!())
+        .expect("error while building GRAVITAS")
+        .run(|_app, event| {
+            // however the app ends, the tray icon goes with it (a static is never dropped, and Windows 10 keeps a dead icon until the mouse passes over it)
+            if let tauri::RunEvent::Exit = event { remove_tray_icon(); }
+        });
 }
 
 #[cfg(test)]

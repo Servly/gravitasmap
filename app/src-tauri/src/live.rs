@@ -953,7 +953,9 @@ fn animate(slots: &mut HashMap<String, Slot>, game: Game, an: &mut Anim, dt_ms: 
         let final_a = a_m * (if sl.op >= 0.0 { sl.op } else { an.opacity }) as f64 * fade.max(if an.hud_shown { 0.0 } else { 1.0 }) * sl.hover as f64 * fx_alpha;
         let a = (final_a * 255.0).round().clamp(0.0, 255.0) as u8;
         win.alpha = a as f32;
-        if a > 0 || sl.hover < 1.0 && a_m > 0.0 { busy = true; }
+        // busy (the quick 15 ms steps) only while something on the screen is really changing: a window that is shown and still has not moved or changed its
+        // shade needs no more work, and the loop slows down (before, any window on the screen kept it at 66 steps a second for as long as the game ran)
+        if (a > 0 && (!win.shown || !win.has_picture || win.at != (x, y, a))) || sl.hover < 1.0 && a_m > 0.0 { busy = true; }
         unsafe {
             if a == 0 {
                 if win.shown {

@@ -252,6 +252,8 @@ pub fn start(app: AppHandle, state: Arc<Mutex<crate::journal::State>>) {
             let mut last_cap = Instant::now() - Duration::from_secs(60);
             let mut asked: Option<Instant> = None;
             let mut last_hash = 0u64;
+            let mut unwanted_since: Option<Instant> = None;
+            let mut shown = true;
             let dbg = crate::devenv::var_os("GRAVITAS_MAP_DEBUG").is_some();
             let sink: Sink = Arc::new(Mutex::new(None));
             let mut last = Instant::now();
@@ -276,10 +278,25 @@ pub fn start(app: AppHandle, state: Arc<Mutex<crate::journal::State>>) {
                     if seen == game_menu { menu_votes = 0; } else { menu_votes += 1; if menu_votes >= 5 { game_menu = seen; menu_votes = 0; } }
                 }
                 let want = on && !hand_off && gh > 0 && (front || crate::menu::is_open()) && !game_menu;
-                if !want { continue; } // (nothing is asked of the page while the card is not wanted)
+                if !want {
+                    // (nothing is asked of the page while the card is not wanted. Its window is told it is hidden at once (no drawing, no GPU) and, after 20 seconds, closed:
+                    // a picture page left running far off the screen kept the graphics card busy for a game that was not even showing the card)
+                    let since = *unwanted_since.get_or_insert_with(Instant::now);
+                    if let Some(win) = app.get_webview_window("sysmap") {
+                        if shown { crate::menu::set_visible(&win, false); shown = false; }
+                        if since.elapsed() > Duration::from_secs(20) {
+                            let _ = win.destroy();
+                            sent_system.clear(); built_at = None; sized = None; dirty_at = Some(Instant::now()); asked = None;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(170)); // (30 ms is for the card on screen; not wanted, a look every 200 ms is plenty)
+                    continue;
+                }
+                unwanted_since = None;
                 // the picture window is as big as the card will be on the screen (design pixels times what the game window scales them by)
                 let sc = crate::hud::pieces::scale(gh as f64, size_pct(gh) / 100.0);
                 let (pw, ph) = ((c.w * sc).round().max(200.0) as u32, (c.h * sc).round().max(120.0) as u32);
+                if let Some(win) = app.get_webview_window("sysmap") { if !shown { crate::menu::set_visible(&win, true); shown = true; dirty_at = Some(Instant::now() + Duration::from_millis(300)); } }
                 let Some(win) = app.get_webview_window("sysmap") else {
                     let sys = state.lock().map(|s| s.system.clone()).unwrap_or_default();
                     build_capture_window(&app, &sys, pw, ph);

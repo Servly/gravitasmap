@@ -276,7 +276,7 @@ pub fn start(app: tauri::AppHandle, auto_default: bool) {
                                 match rehash_ok(&f, &want).and_then(|_| run_installer(&f)) {
                                     Ok(()) => {
                                         std::thread::sleep(Duration::from_millis(1500));
-                                        app.exit(0);
+                                        crate::quit_app(&app);
                                         return;
                                     }
                                     Err(e) => { set(|u| { u.status = "error".into(); u.error = e; }); pending = None; }

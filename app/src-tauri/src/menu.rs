@@ -64,8 +64,24 @@ fn game_hwnd() -> Option<HWND> {
 /// Tells the window's WebView2 that it is shown or hidden. A window hidden with hide() (the menu, the editor, the app in the tray) is otherwise still "visible" to its page,
 /// which keeps running its timers and polls for nothing; once it knows it is hidden the page stops by itself (document.visibilityState becomes "hidden").
 pub fn set_visible(w: &tauri::WebviewWindow, on: bool) {
+    let main = w.label() == "main";
     let _ = w.with_webview(move |wv| unsafe {
-        let _ = wv.controller().SetIsVisible(on);
+        use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+        use windows::core::Interface;
+        let ctl = wv.controller();
+        let _ = ctl.SetIsVisible(on);
+        let Ok(core) = ctl.CoreWebView2() else { return };
+        // out of sight: the browser is asked to keep as little memory as it can, and the main page is suspended (no timers, no drawing, no GPU) until it is shown again
+        if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
+            // (the app's own page is a plain interface: it always asks for the low level. The other windows only while they are hidden)
+            let _ = c19.SetMemoryUsageTargetLevel(if on && !main { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW });
+        }
+        if main {
+            if let Ok(c3) = core.cast::<ICoreWebView2_3>() {
+                if on { let _ = c3.Resume(); }
+                else { let h = webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))); let _ = c3.TrySuspend(&h); }
+            }
+        }
     });
 }
 

@@ -165,12 +165,31 @@
         var grp = {}, order = [], fcs = [];
         s.st.forEach(function (x) { if (/carrier/i.test(x.t || "")) { fcs.push(x); return; } var k = x.c || ""; if (!grp[k]) { grp[k] = []; order.push(k); } grp[k].push(x); });
         order.sort(function (a, b) { return (V.fac && b === V.fac) - (V.fac && a === V.fac) || grp[b].length - grp[a].length; });
-        var row = function (x) { return '<div class="fm-st"><b>' + esc(x.n) + "</b><span>" + esc((x.t || "") + (x.d != null ? " · " + Math.round(x.d) + " ls" : "")) + "</span></div>"; };
+        var row = function (x) { return '<div class="fm-st" data-sn="' + esc((x.n || "").toLowerCase()) + '"><b>' + esc(x.n) + "</b><span>" + esc((x.t || "") + (x.d != null ? " · " + Math.round(x.d) + " ls" : "")) + '<em class="fm-bd"></em></span></div>'; };
         var det = function (title, arr, open, mine) { return '<details class="fm-grp"' + (open ? " open" : "") + "><summary" + (mine ? ' class="mine"' : "") + ">" + esc(title) + " <em>" + arr.length + "</em></summary>" + arr.map(row).join("") + "</details>"; };
         order.forEach(function (k) { o += det(k || tr("bgs.fm.nofac"), grp[k], false, V.fac && k === V.fac); });
         if (fcs.length) o += det(tr("bgs.fm.fc"), fcs, false, false);
       }
+      var openG = {}, sc0 = side.scrollTop; [].forEach.call(side.querySelectorAll("details.fm-grp[open] > summary"), function (el) { openG[el.firstChild ? el.firstChild.textContent.trim() : ""] = 1; });
+      var same = side.getAttribute("data-sys") === name; side.setAttribute("data-sys", name);
       side.innerHTML = o;
+      if (same) { [].forEach.call(side.querySelectorAll("details.fm-grp"), function (el) { if (openG[el.firstChild ? el.firstChild.textContent.trim() : ""]) el.open = true; }); side.scrollTop = sc0; }
+      bodies(name);
+    }
+    // on which body each station is (Spansh's page for this one system, asked when its panel opens, kept for the session)
+    function fillBodies(name) {
+      var mp = st.bodies && st.bodies[name.toLowerCase()]; if (!mp || typeof mp !== "object") return;
+      [].forEach.call(side.querySelectorAll(".fm-st[data-sn]"), function (el) {
+        var b = mp[el.getAttribute("data-sn")], em = el.querySelector(".fm-bd"); if (!b || !em) return;
+        em.textContent = " · " + (b.x ? "" : "≈ ") + b.b; if (!b.x) em.title = tr("bgs.fm.nearbody");
+      });
+    }
+    function bodies(name) {
+      st.bodies = st.bodies || {}; var key = name.toLowerCase(), cur = st.bodies[key];
+      if (cur) { fillBodies(name); return; }
+      if (!invoke || !st.data || st.data.off || st.bodyAsk === key) return;
+      st.bodyAsk = key;
+      invoke("bgs_fmap_bodies", { system: name }).then(function (r) { st.bodies[key] = r && r.ok && r.map ? r.map : {}; if (st.sel === name) fillBodies(name); }).catch(function () { st.bodies[key] = {}; });
     }
 
     // ----- pan, zoom, click -----
@@ -209,7 +228,13 @@
     var lastRev = -1;
     function tick() {
       if (!root.isConnected || !root.offsetParent) return;
-      var w = Math.round(svgBox.clientWidth || 800); if (w > 200 && !st.measured) { st.measured = true; if (Math.abs(w - st.W) > 8) { st.W = w; st.H = Math.max(420, Math.round(w * 0.64)); st.fit = true; lastRev = -1; } }
+      // the stage is as wide as its box and no taller than what is left of the window below it (so the edge markers at the bottom are never under the fold);
+      // measured when the tab first shows and again only when the window itself changes size (opening the drawer never changes it)
+      var w = Math.round(svgBox.clientWidth || 800), key = window.innerWidth + "x" + window.innerHeight;
+      if (w > 200 && st.key !== key) {
+        st.key = key; var top = svgBox.getBoundingClientRect().top, avail = Math.floor(window.innerHeight - Math.max(0, top) - 28), h = Math.max(380, Math.min(Math.round(w * 0.9), avail));
+        if (Math.abs(w - st.W) > 8 || Math.abs(h - st.H) > 8) { st.W = w; st.H = h; st.fit = true; lastRev = -1; }
+      }
       var rev = BG.store ? BG.store.rev : 0;
       if (rev !== lastRev) { lastRev = rev; if (!st.asked && model()) first(); draw(); }
     }

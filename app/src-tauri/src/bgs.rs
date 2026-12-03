@@ -9,6 +9,7 @@ pub mod csvimport;
 pub mod decode;
 pub mod gates;
 pub mod fmap;
+pub mod fmapbody;
 pub mod pop;
 pub mod glyphs;
 pub mod grammar;
@@ -128,6 +129,12 @@ pub fn fmap_refresh(force: bool) -> Value {
         Ok(f) => fmap_json(&f, false),
         Err(e) => err(e),
     }
+}
+
+/// On which body the stations of one system are (Spansh's page for that system; only its name goes out). Off when the Spansh switch is off.
+pub fn fmap_bodies(system: &str) -> Value {
+    if !settings::get().population { return json!({"ok": false, "off": true}); }
+    fmapbody::bodies_of(system)
 }
 
 pub fn settings_set(key: &str, v: &Value) -> Value {

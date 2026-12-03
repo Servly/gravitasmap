@@ -3,6 +3,9 @@
 // Add a new release at the top of the newest quarter.
 export const CHANGES = [
   { q: "2026 Q4", rel: [
+    { v: "v0.99.45", k: "minor", d: "4 Dec 2026", t: [
+      "Changed: the credit now reads: Developed by CMDR Hongark, CMDR Cyanidex and Claude, an AI by Anthropic. The two commanders link to their Inara pages.",
+    ] },
     { v: "v0.99.44", k: "minor", d: "3 Dec 2026", t: [
       "New: day and night is now right for five tidally locked bodies: Hyades Sector ZU-Y d68 4 b, Col 285 Sector XK-O d6-90 2 a, Sosong B 1 a, Col 285 Sector FQ-L b9-3 4 c and 4 d. Which meridian faces the body they orbit is not in the game's data, so it was measured in the game: from a cockpit picture of 4 b (the ship's place and the camera were fitted from the distances and screen places of the three construction sites, the sun's direction from the lit part of the disc) and from the star's height at the spots on the others. On 4 b the Devil's Tower is dark and Drakhyr Point and Camp Bucky are lit, as in the game. Their cards now say Day or Night right now and give sunrise and sunset, and the blue pin on the 3D map stands on the true face. Every other tidally locked body still says unknown, because no formula for this meridian was found. More bodies will be added as they are measured."
     ] },

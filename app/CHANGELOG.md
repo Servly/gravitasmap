@@ -2,6 +2,15 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.69
+- Light on the PC: when the window is in the tray, minimised or under the game, its page is paused and the browser keeps little memory (in our test about 85 MB instead of about 460 MB, and almost no processor).
+- Light on the PC: the System map picture window closes when the card is not on the screen, and the overlay loop rests while nothing on the screen changes.
+- The app now opens maximised.
+- Windows 10: quitting the app now removes its tray icon (a dead icon could stay until the mouse passed over it).
+- Faction map: the map fits the window, so Sagittarius A* and Colonia are never below the visible part (they seemed to disappear after Turn 180°).
+- Faction map: each station and settlement now shows its body (an orbital station or carrier shows the nearest body, marked with ≈). Open groups stay open when you move the map.
+- About: Developed by CMDR Hongark, CMDR Cyanidex and Claude, an AI by Anthropic, with links to the two Inara pages.
+
 ## 0.9.68
 - Faction map: in the system panel your own faction's influence now comes from your screenshots (it showed Spansh's older number). The others still come from Spansh, with a short note that the sum may not be 100.
 - Faction map: the system panel is a drawer that slides over the map, so the map keeps its size.

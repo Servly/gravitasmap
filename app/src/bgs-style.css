@@ -153,3 +153,4 @@ svg circle[data-tip]:hover,svg rect[data-tip]:not([fill="transparent"]):hover{st
 .fm-kv span{white-space:nowrap}.fm-kv b{text-align:right}.fm-kv b .fm-mine{display:table;margin:3px 0 0 auto;white-space:nowrap}
 .fm-side h4{margin:16px 0 6px}.fm-side h4:first-of-type{margin-top:14px}
 .fm-grp summary{display:flex;align-items:center;gap:6px}.fm-grp summary::before{content:"\25B8";color:var(--dim);font-size:11px}.fm-grp[open] summary::before{content:"\25BE"}.fm-grp summary::-webkit-details-marker{display:none}.fm-grp summary em{margin-left:auto}
+.fm-st .fm-bd{font-style:normal;color:var(--dim)}

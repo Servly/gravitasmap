@@ -250,12 +250,20 @@
   }
   setInterval(devPoll, 5000);   // (only while the Modes page shows and the window is visible: no call to the server otherwise)
   /* ---------- About: thanks and the tools we support (names stay as they are, the sentences are translated) ---------- */
-  var THANKS = [["TRGE: Turkish Galactic Empire Squadron", "", "thanks.trge"], ["CMDR Cyanidex", "", "thanks.cyanidex"], ["Taha Koçer", "", "thanks.taha"], ["CMDR Nermesos", "", "thanks.nermesos"], ["CMDR War Khan", "", "thanks.warkhan"],
+  var THANKS = [["TRGE: Turkish Galactic Empire Squadron", "", "thanks.trge"], ["CMDR Cyanidex", "https://inara.cz/elite/cmdr/175753/", "thanks.cyanidex"], ["Taha Koçer", "", "thanks.taha"], ["CMDR Nermesos", "", "thanks.nermesos"], ["CMDR War Khan", "", "thanks.warkhan"],
     ["Spansh, Gareth Harper", "https://spansh.co.uk/", "thanks.spansh"], ["Canonn Science", "https://science.canonn.tech/", "thanks.canonn"],
     ["Frontier Developments, Elite Dangerous", "https://www.elitedangerous.com/", "thanks.frontier"], ["Anthropic, Claude", "https://www.anthropic.com/claude", "thanks.claude"]];
   var APPS = [["Inara", "https://inara.cz/", "apps.inara"], ["EDSY", "https://edsy.org/", "apps.edsy"], ["SRV Survey", "https://github.com/njthomson/SrvSurvey", "apps.srv"],
     ["EDOMH", "https://github.com/jixxed/ed-odyssey-materials-helper", "apps.edomh"], ["ED-UP", "https://github.com/characterecho-sean/ed-unofficial-patch", "apps.edup"]];
+  // "Developed by CMDR Hongark, CMDR Cyanidex and Claude": the two commanders link to their Inara pages (opened in the browser, like the other links)
+  function renderBy() {
+    var el = $("#abBy"); if (!el) return;
+    var link = function (name, url) { return '<a href="' + url + '" data-ext title="' + esc2(t("tip.about.link")) + '">' + name + "</a>"; };
+    el.innerHTML = esc2(t("about.by")).replace("{h}", link("CMDR Hongark", "https://inara.cz/elite/cmdr/88456/")).replace("{c}", link("CMDR Cyanidex", "https://inara.cz/elite/cmdr/175753/")).replace("{ai}", "<b>" + esc2(t("about.ai")) + "</b>");
+  }
+  function esc2(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function renderAbout() {
+    renderBy();
     [["#thanks", THANKS], ["#apps", APPS]].forEach(function (g) {
       var ul = $(g[0]); if (!ul) return; ul.innerHTML = "";
       g[1].forEach(function (r) {

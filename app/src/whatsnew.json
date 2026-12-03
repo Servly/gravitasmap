@@ -1,6 +1,63 @@
 {
   "versions": [
     {
+      "v": "0.9.69",
+      "en": [
+        "Light on the PC: when the window is in the tray, minimised or under the game, its page is paused and the browser keeps little memory (in our test about 85 MB instead of about 460 MB, and almost no processor).",
+        "Light on the PC: the System map picture window closes when the card is not on the screen, and the overlay loop rests while nothing on the screen changes.",
+        "The app now opens maximised.",
+        "Windows 10: quitting the app now removes its tray icon (a dead icon could stay until the mouse passed over it).",
+        "Faction map: the map fits the window, so Sagittarius A* and Colonia are never below the visible part (they seemed to disappear after Turn 180°).",
+        "Faction map: each station and settlement now shows its body (an orbital station or carrier shows the nearest body, marked with ≈). Open groups stay open when you move the map.",
+        "About: Developed by CMDR Hongark, CMDR Cyanidex and Claude, an AI by Anthropic, with links to the two Inara pages."
+      ],
+      "de": [
+        "Schonend für den PC: Liegt das Fenster im Tray, ist minimiert oder unter dem Spiel, wird seine Seite angehalten und der Browser hält wenig Speicher (in unserem Test etwa 85 MB statt etwa 460 MB und fast keine Prozessorlast).",
+        "Schonend für den PC: Das Bildfenster der Systemkarte schließt sich, wenn die Karte nicht auf dem Bildschirm ist, und die Overlay-Schleife ruht, solange sich auf dem Bildschirm nichts ändert.",
+        "Die App öffnet sich jetzt maximiert.",
+        "Windows 10: Beim Beenden der App wird jetzt ihr Tray-Symbol entfernt (ein totes Symbol konnte bleiben, bis die Maus darüber fuhr).",
+        "Fraktionskarte: Die Karte passt in das Fenster, daher liegen Sagittarius A* und Colonia nie unterhalb des sichtbaren Bereichs (sie schienen nach „180° drehen“ zu verschwinden).",
+        "Fraktionskarte: Jede Station und Siedlung zeigt jetzt ihren Körper (eine Orbitalstation oder ein Carrier zeigt den nächsten Körper, mit ≈ markiert). Geöffnete Gruppen bleiben offen, wenn du die Karte bewegst.",
+        "Über: Entwickelt von CMDR Hongark, CMDR Cyanidex und Claude, einer KI von Anthropic, mit Links zu den beiden Inara-Seiten."
+      ],
+      "es": [
+        "Ligera para el PC: cuando la ventana está en la bandeja, minimizada o debajo del juego, su página se detiene y el navegador guarda poca memoria (en nuestra prueba unos 85 MB en lugar de unos 460 MB, y casi nada de procesador).",
+        "Ligera para el PC: la ventana de imagen del mapa del sistema se cierra cuando la tarjeta no está en pantalla, y el bucle del overlay descansa mientras nada cambia en pantalla.",
+        "La app ahora se abre maximizada.",
+        "Windows 10: al cerrar la app ahora se quita su icono de la bandeja (un icono muerto podía quedarse hasta que el ratón pasaba por encima).",
+        "Mapa de facciones: el mapa se ajusta a la ventana, así que Sagittarius A* y Colonia nunca quedan fuera de la parte visible (parecían desaparecer tras Girar 180°).",
+        "Mapa de facciones: cada estación y asentamiento muestra ahora su cuerpo (una estación orbital o un portaaeronaves muestra el cuerpo más cercano, marcado con ≈). Los grupos abiertos siguen abiertos al mover el mapa.",
+        "Acerca de: Desarrollado por CMDR Hongark, CMDR Cyanidex y Claude, una IA de Anthropic, con enlaces a las dos páginas de Inara."
+      ],
+      "fr": [
+        "Léger pour le PC : quand la fenêtre est dans la zone de notification, réduite ou sous le jeu, sa page est mise en pause et le navigateur garde peu de mémoire (dans notre test environ 85 Mo au lieu d'environ 460 Mo, et presque aucun processeur).",
+        "Léger pour le PC : la fenêtre d'image de la carte du système se ferme quand la carte n'est pas à l'écran, et la boucle de l'overlay se repose tant que rien ne change à l'écran.",
+        "L'application s'ouvre maintenant agrandie.",
+        "Windows 10 : quitter l'application retire maintenant son icône de la zone de notification (une icône morte pouvait rester jusqu'au passage de la souris).",
+        "Carte des factions : la carte s'adapte à la fenêtre, donc Sagittarius A* et Colonia ne sont jamais sous la partie visible (ils semblaient disparaître après Tourner de 180°).",
+        "Carte des factions : chaque station et colonie indique maintenant son corps (une station orbitale ou un porte-vaisseaux indique le corps le plus proche, marqué ≈). Les groupes ouverts restent ouverts quand vous déplacez la carte.",
+        "À propos : Développé par CMDR Hongark, CMDR Cyanidex et Claude, une IA d'Anthropic, avec des liens vers les deux pages Inara."
+      ],
+      "pt-br": [
+        "Leve para o PC: quando a janela está na bandeja, minimizada ou sob o jogo, sua página é pausada e o navegador guarda pouca memória (no nosso teste cerca de 85 MB em vez de cerca de 460 MB, e quase nenhum processador).",
+        "Leve para o PC: a janela de imagem do mapa do sistema fecha quando o cartão não está na tela, e o laço do overlay descansa enquanto nada muda na tela.",
+        "O app agora abre maximizado.",
+        "Windows 10: ao sair do app, o ícone dele na bandeja agora é removido (um ícone morto podia ficar até o mouse passar por cima).",
+        "Mapa de facções: o mapa se ajusta à janela, então Sagittarius A* e Colonia nunca ficam abaixo da parte visível (pareciam sumir depois de Girar 180°).",
+        "Mapa de facções: cada estação e assentamento agora mostra seu corpo (uma estação orbital ou porta-aviões mostra o corpo mais próximo, marcado com ≈). Os grupos abertos continuam abertos ao mover o mapa.",
+        "Sobre: Desenvolvido por CMDR Hongark, CMDR Cyanidex e Claude, uma IA da Anthropic, com links para as duas páginas do Inara."
+      ],
+      "ru": [
+        "Бережно к ПК: когда окно в трее, свёрнуто или под игрой, его страница приостанавливается, а браузер держит мало памяти (в нашем тесте около 85 МБ вместо около 460 МБ и почти нет нагрузки на процессор).",
+        "Бережно к ПК: окно с картинкой карты системы закрывается, когда карточки нет на экране, а цикл оверлея отдыхает, пока на экране ничего не меняется.",
+        "Приложение теперь открывается развёрнутым.",
+        "Windows 10: при выходе из приложения теперь убирается его значок в трее (мёртвый значок мог оставаться, пока мышь не пройдёт над ним).",
+        "Карта фракций: карта подстраивается под окно, поэтому Sagittarius A* и Colonia никогда не оказываются ниже видимой части (они как будто пропадали после «Повернуть на 180°»).",
+        "Карта фракций: каждая станция и поселение теперь показывает своё тело (орбитальная станция или носитель показывает ближайшее тело, отмечено ≈). Открытые группы остаются открытыми, когда вы двигаете карту.",
+        "О программе: Разработано CMDR Hongark, CMDR Cyanidex и Claude, ИИ от Anthropic, со ссылками на две страницы Inara."
+      ]
+    },
+    {
       "v": "0.9.68",
       "en": [
         "Faction map: in the system panel your own faction's influence now comes from your screenshots (it showed Spansh's older number). The others still come from Spansh, with a short note that the sum may not be 100.",
