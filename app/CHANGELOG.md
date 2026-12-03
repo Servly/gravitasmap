@@ -2,6 +2,13 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.68
+- Faction map: in the system panel your own faction's influence now comes from your screenshots (it showed Spansh's older number). The others still come from Spansh, with a short note that the sum may not be 100.
+- Faction map: the system panel is a drawer that slides over the map, so the map keeps its size.
+- Faction map: Sagittarius A* and Colonia are shown at the edge, in their real direction and distance from the centre system. A new Turn 180° button turns the map (shared with the Visits map).
+- Faction map: a 500 ly ring, an Extra ring box (type 600 or any distance), and a search box: type a system name, press Enter, the map zooms in and opens its panel.
+- Faction map: tidier panel (the your faction tag, the faction groups).
+
 ## 0.9.67
 - Faction map: opening a system no longer zooms the map out. The zoom stays as you set it.
 - Faction map: click empty space to close the side panel.

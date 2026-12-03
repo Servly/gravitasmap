@@ -12,14 +12,17 @@
   var FM = BG.fmap = {};
   // The squadron's faction is the one whose influence in Spansh's list matches the value you read from the game, in most systems.
   FM.guessFaction = function (sysList, infOf) {
-    var cnt = {};
+    var w = {};   // Spansh can be hours behind your screenshots: an exact match counts 3, the nearest presence within 12 points counts 1
     sysList.forEach(function (s) {
       var v = infOf(s.name); if (v == null || !s.pres) return;
-      s.pres.forEach(function (p) { if (p.n && p.i != null && Math.abs(p.i * 100 - v) <= 0.35) cnt[p.n] = (cnt[p.n] || 0) + 1; });
+      var near = null, nd = 1e9;
+      s.pres.forEach(function (p) { if (!p.n || p.i == null) return; var d = Math.abs(p.i * 100 - v); if (d <= 0.35) w[p.n] = (w[p.n] || 0) + 3; if (d < nd) { nd = d; near = p.n; } });
+      if (near && nd <= 12) w[near] = (w[near] || 0) + 1;
     });
-    var best = null, bc = 0; Object.keys(cnt).forEach(function (k) { if (cnt[k] > bc) { bc = cnt[k]; best = k; } });
-    return bc >= 2 || (bc === 1 && sysList.length === 1) ? best : null;
+    var best = null, bc = 0; Object.keys(w).forEach(function (k) { if (w[k] > bc) { bc = w[k]; best = k; } });
+    return bc >= 2 || (bc >= 1 && sysList.length === 1) ? best : null;
   };
+
   FM.dist = function (a, b) { var dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z; return Math.sqrt(dx * dx + dy * dy + dz * dz); };
   // position of every system around the centre c: radius = the real distance in ly, direction = the direction on the galactic plane (+x right, +z up)
   FM.layout = function (sysList, c) {
@@ -39,7 +42,8 @@
     }
     return out;
   };
-  FM.nice = function (maxLy) { var steps = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000], r = [], i; for (i = 0; i < steps.length; i++) { if (steps[i] <= maxLy * 1.05) r.push(steps[i]); } return r.slice(-4); };
+  FM.LAND = [{ n: "Sagittarius A*", x: 25.2, y: -20.9, z: 25899 }, { n: "Colonia", x: -9530, y: -910, z: 19808 }];   // real StarPos (Spansh), x is not mirrored
+  FM.nice = function (maxLy) { var steps = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000], r = [], i; for (i = 0; i < steps.length; i++) { if (steps[i] <= Math.max(maxLy * 1.05, 500)) r.push(steps[i]); } return r.slice(-5); };   // 500 ly is always offered
 
   function pct(x) { return x == null ? "" : (Math.round(x * 10) / 10).toFixed(1); }
   function sgn(x) { return (x > 0 ? "+" : x < 0 ? "-" : "") + Math.abs(Math.round(x * 10) / 10).toFixed(1); }
@@ -48,13 +52,17 @@
   function section(parent, h) {
     var mk = h.mk, tr = h.tr, root = mk("div", "fm-wrap"), msg = mk("p", "bg-msg fm-msg"), bar = mk("div", "fm-bar"), stage = mk("div", "fm-stage"), side = mk("aside", "fm-side");
     parent.appendChild(root); root.appendChild(bar); root.appendChild(msg); root.appendChild(stage); stage.appendChild(side);
-    var st = { data: null, busy: false, err: "", center: LS.get("gvFmCenter") || "", range: +LS.get("gvFmRange") || 20, sel: null, zoom: 1, ox: 0, oy: 0, fit: true, sig: "", asked: false, W: 800, H: 560 };
+    var st = { data: null, busy: false, err: "", center: LS.get("gvFmCenter") || "", range: +LS.get("gvFmRange") || 20, sel: null, zoom: 1, ox: 0, oy: 0, fit: true, sig: "", asked: false, W: 800, H: 560, flip: LS.get("gvVisView") === "game", ring: +LS.get("gvFmRing") || 0, focus: null };
 
-    var selC = h.tip(mk("select", "bg-in fm-center"), "tip.bgs.fm.center"), rng = h.tip(mk("input", "bg-num"), "tip.bgs.fm.link"), refB = h.tip(mk("button", "btn", tr("bgs.fm.refresh")), "tip.bgs.fm.refresh"), fitB = h.tip(mk("button", "btn", tr("bgs.fm.fit")), "tip.bgs.fm.fit");
-    refB.type = "button"; fitB.type = "button"; rng.type = "text"; rng.setAttribute("inputmode", "decimal"); rng.value = st.range;
+    var selC = h.tip(mk("select", "bg-in fm-center"), "tip.bgs.fm.center"), rng = h.tip(mk("input", "bg-num"), "tip.bgs.fm.link"), refB = h.tip(mk("button", "btn", tr("bgs.fm.refresh")), "tip.bgs.fm.refresh"), fitB = h.tip(mk("button", "btn", tr("bgs.fm.fit")), "tip.bgs.fm.fit"), ringI = h.tip(mk("input", "bg-num"), "tip.bgs.fm.ring"), srch = h.tip(mk("input", "bg-in fm-search"), "tip.bgs.fm.search"), flipB = h.tip(mk("button", "btn", tr("bgs.fm.flip")), "tip.bgs.fm.flip");
+    refB.type = "button"; fitB.type = "button"; flipB.type = "button"; flipB.classList.toggle("on", st.flip); rng.type = "text"; rng.setAttribute("inputmode", "decimal"); rng.value = st.range;
     var l1 = mk("label"); l1.appendChild(document.createTextNode(tr("bgs.fm.center") + " ")); l1.appendChild(selC);
     var l2 = mk("label"); l2.appendChild(document.createTextNode(tr("bgs.fm.link") + " ")); l2.appendChild(rng);
-    bar.appendChild(l1); bar.appendChild(l2); bar.appendChild(fitB); bar.appendChild(refB);
+    ringI.type = "text"; ringI.setAttribute("inputmode", "decimal"); ringI.value = st.ring || "";
+    var l3 = mk("label"); l3.appendChild(document.createTextNode(tr("bgs.fm.ring") + " ")); l3.appendChild(ringI);
+    srch.type = "search"; srch.placeholder = tr("bgs.fm.search"); srch.setAttribute("list", "fm-names"); srch.autocomplete = "off";
+    var dl = mk("datalist"); dl.id = "fm-names";
+    bar.appendChild(l1); bar.appendChild(srch); bar.appendChild(dl); bar.appendChild(l2); bar.appendChild(l3); bar.appendChild(fitB); bar.appendChild(flipB); bar.appendChild(refB);
     var legend = mk("p", "note fm-legend", tr("bgs.fm.legend")); root.appendChild(legend);
     var svgBox = mk("div", "fm-svg"); stage.insertBefore(svgBox, side);
 
@@ -95,14 +103,19 @@
       var names = g.map(function (s) { return s.name; });
       if (!st.center || names.indexOf(st.center) < 0) { var best = g.slice().sort(function (a, b) { var x = infs[a.name.toLowerCase()], y = infs[b.name.toLowerCase()]; return (y ? y.last : -1) - (x ? x.last : -1); })[0]; st.center = best.name; }
       var sig = names.join("|"); if (sig !== st.sig || !selC.options.length) { st.sig = sig; selC.innerHTML = names.slice().sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).map(function (n) { return "<option>" + esc(n) + "</option>"; }).join(""); }
-      selC.value = st.center;
+      selC.value = st.center; if (dl.getAttribute('data-sig') !== sig) { dl.setAttribute('data-sig', sig); dl.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join(''); }
       var c = g.filter(function (s) { return s.name === st.center; })[0], L = FM.layout(g, c), maxD = Math.max(10, Math.max.apply(0, L.map(function (q) { return q.d; })));
       var W = st.W, Hh = st.H, k0 = Math.min(W, Hh) / 2 * 0.86 / maxD;
       if (st.fit) { st.zoom = 1; st.ox = W / 2; st.oy = Hh / 2; st.fit = false; }
+      if (st.focus) {   // the search: zoom in on that system, in the middle of the part the drawer leaves free
+        var fq = L.filter(function (q) { return q.s.name === st.focus; })[0], ff = st.flip ? -1 : 1; st.focus = null;
+        if (fq) { st.zoom = Math.max(st.zoom, 4); var kk = k0 * st.zoom, bw = svgBox.clientWidth || W, scx = W / Math.max(1, bw), tx = bw > 720 ? (bw - 340) / 2 * scx : W / 2; st.ox = tx - ff * fq.px * kk; st.oy = Hh / 2 - ff * fq.py * kk; }
+      }
       var k = k0 * st.zoom, links = FM.links(g, st.range, 2), o = "";
       o += '<svg viewBox="0 0 ' + W + " " + Hh + '" class="fm-canvas" xmlns="http://www.w3.org/2000/svg"><defs>' + [["up", "#7dff9b"], ["dn", "#ff6a7d"], ["fl", "#a77bff"]].map(function (g) { return '<radialGradient id="fmg-' + g[0] + '"><stop offset="0" stop-color="' + g[1] + '" stop-opacity=".55"/><stop offset="1" stop-color="' + g[1] + '" stop-opacity="0"/></radialGradient>'; }).join("") + '</defs>';
-      FM.nice(maxD).forEach(function (rg) { o += '<circle class="fm-ring" cx="' + st.ox.toFixed(1) + '" cy="' + st.oy.toFixed(1) + '" r="' + (rg * k).toFixed(1) + '"/><text class="fm-rt" x="' + (st.ox + rg * k + 4).toFixed(1) + '" y="' + (st.oy - 3).toFixed(1) + '">' + rg + " ly</text>"; });
-      var P = L.map(function (q) { return { x: st.ox + q.px * k, y: st.oy + q.py * k }; });
+      var rings = FM.nice(maxD); if (st.ring > 0 && rings.indexOf(st.ring) < 0) rings = rings.concat([st.ring]).sort(function (a, b) { return a - b; });
+      rings.forEach(function (rg) { o += '<circle class="fm-ring" cx="' + st.ox.toFixed(1) + '" cy="' + st.oy.toFixed(1) + '" r="' + (rg * k).toFixed(1) + '"/><text class="fm-rt" x="' + (st.ox + rg * k + 4).toFixed(1) + '" y="' + (st.oy - 3).toFixed(1) + '">' + rg + " ly</text>"; });
+      var f = st.flip ? -1 : 1, P = L.map(function (q) { return { x: st.ox + f * q.px * k, y: st.oy + f * q.py * k }; });
       links.forEach(function (e) { o += '<line class="fm-link" x1="' + P[e[0]].x.toFixed(1) + '" y1="' + P[e[0]].y.toFixed(1) + '" x2="' + P[e[1]].x.toFixed(1) + '" y2="' + P[e[1]].y.toFixed(1) + '"><title>' + esc(g[e[0]].name + " - " + g[e[1]].name + ": " + pct(e[2]) + " ly") + "</title></line>"; });
       var showNames = g.length <= 70 || st.zoom >= 2.5;
       L.forEach(function (q, i) {
@@ -113,6 +126,14 @@
           '<circle class="fm-glow" r="' + (r * 2.3).toFixed(1) + '" fill="url(#fmg-' + cls + ')"/><circle class="fm-dot" r="' + r.toFixed(1) + '"/>' + (cur ? '<circle class="fm-home" r="' + (r + 5).toFixed(1) + '"/>' : "") +
           (showNames || cur || st.sel === s.name ? '<text class="fm-lb" y="' + (-r - 5).toFixed(1) + '">' + esc(s.name) + "</text>" : "") +
           "<title>" + esc(s.name + (v == null ? "" : " · " + pct(v) + " %") + (d == null ? "" : " (" + sgn(d) + ")") + " · " + pct(q.d) + " ly") + "</title></g>";
+      });
+      // Sagittarius A* and Colonia: far outside the map, so each one is a marker on the edge, in its real direction from the centre system (a compass)
+      FM.LAND.forEach(function (m) {
+        var dx = m.x - c.x, dz = m.z - c.z, th = Math.atan2(dz, dx), ux = f * Math.cos(th), uy = -f * Math.sin(th), pad = 30, hx = W / 2 - pad, hy = Hh / 2 - pad;
+        var tt = Math.min(Math.abs(ux) > 1e-6 ? hx / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-6 ? hy / Math.abs(uy) : 1e9), X = W / 2 + ux * tt, Y = Hh / 2 + uy * tt, ang = Math.atan2(uy, ux) * 180 / Math.PI;
+        var vert = (Math.abs(uy) > 1e-6 ? hy / Math.abs(uy) : 1e9) <= (Math.abs(ux) > 1e-6 ? hx / Math.abs(ux) : 1e9), dist = Math.round(FM.dist(m, c)).toLocaleString(BG.lang || undefined);
+        var an = vert ? "middle" : ux < 0 ? "start" : "end", tx = vert ? 0 : ux < 0 ? 12 : -12, ty = vert ? (uy < 0 ? 20 : -26) : -2;
+        o += '<g class="fm-land" transform="translate(' + X.toFixed(1) + " " + Y.toFixed(1) + ')"><g transform="rotate(' + ang.toFixed(1) + ')"><path d="M-8 -6 L6 0 L-8 6 Z"/></g><text x="' + tx + '" y="' + ty + '" text-anchor="' + an + '">' + esc(m.n) + '</text><text class="fm-ld" x="' + tx + '" y="' + (ty + 12) + '" text-anchor="' + an + '">' + dist + ' ly</text></g>';
       });
       svgBox.innerHTML = o + "</svg>";
       st.view = { L: L, g: g, fac: fac, infs: infs, c: c };
@@ -135,8 +156,8 @@
         o += '<div class="fm-inf"><span>' + esc(tr("bgs.fm.inf")) + "</span><b>" + pct(m.last) + ' %</b><em class="' + (m.d == null || Math.abs(m.d) < 0.05 ? "" : m.d > 0 ? "up" : "dn") + '">' + (m.d != null && Math.abs(m.d) >= 0.05 ? (m.d > 0 ? "▲ " : "▼ ") : "") + esc(chg) + "</em></div>";
       }
       if (s.pres && s.pres.length) {
-        o += "<h4>" + esc(tr("bgs.fm.pres")) + "</h4>";
-        s.pres.slice().sort(function (a, b) { return (b.i || 0) - (a.i || 0); }).forEach(function (p) { o += '<div class="fm-pr"><span class="' + (V.fac && p.n === V.fac ? "mine" : "") + '">' + esc(p.n) + '</span><i style="width:' + Math.round((p.i || 0) * 100) + '%"></i><b>' + pct((p.i || 0) * 100) + "</b></div>"; });
+        o += "<h4>" + esc(tr("bgs.fm.pres")) + '</h4><p class="fm-pnote">' + esc(tr("bgs.fm.presnote")) + "</p>";
+        s.pres.map(function (p) { return { n: p.n, i: (V.fac && p.n === V.fac && m) ? m.last / 100 : p.i }; }).sort(function (a, b) { return (b.i || 0) - (a.i || 0); }).forEach(function (p) { o += '<div class="fm-pr"><span class="' + (V.fac && p.n === V.fac ? "mine" : "") + '">' + esc(p.n) + '</span><i style="width:' + Math.round((p.i || 0) * 100) + '%"></i><b>' + pct((p.i || 0) * 100) + "</b></div>"; });
       }
       o += "<h4>" + esc(tr("bgs.fm.st")) + "</h4>";
       if (!s.st || !s.st.length) o += '<p class="note">' + esc(tr("bgs.fm.nost")) + "</p>";
@@ -170,8 +191,17 @@
       if (st.sel && !st.moved && e.target.closest && svgBox.contains(e.target)) { st.sel = null; draw(); }
     });
     selC.onchange = function () { st.center = selC.value; LS.set("gvFmCenter", st.center); st.fit = true; draw(); };
+    ringI.onchange = function () { var v = parseFloat(String(ringI.value).replace(",", ".")); st.ring = isFinite(v) && v > 0 ? Math.min(100000, v) : 0; ringI.value = st.ring || ""; LS.set("gvFmRing", st.ring || ""); draw(); };
+    function find(q) { // exact name first, then names that start with the text, then names that hold it
+      q = String(q || "").trim().toLowerCase(); if (!q || !st.view) return null;
+      var g = st.view.g, a = g.filter(function (s) { return s.name.toLowerCase() === q; })[0] || g.filter(function (s) { return s.name.toLowerCase().indexOf(q) === 0; })[0] || g.filter(function (s) { return s.name.toLowerCase().indexOf(q) >= 0; })[0];
+      return a ? a.name : null;
+    }
+    srch.addEventListener("keydown", function (e) { if (e.key !== "Enter") return; e.preventDefault(); var n = find(srch.value); srch.classList.toggle("bad", !n); if (!n) return; srch.value = n; st.sel = n; st.focus = n; draw(); });
+    srch.addEventListener("input", function () { srch.classList.remove("bad"); });
     rng.onchange = function () { var v = parseFloat(String(rng.value).replace(",", ".")); if (!isFinite(v)) { rng.value = st.range; return; } st.range = Math.max(1, Math.min(500, v)); rng.value = st.range; LS.set("gvFmRange", st.range); draw(); };
     fitB.onclick = function () { st.fit = true; draw(); };
+    flipB.onclick = function () { st.flip = !st.flip; LS.set("gvVisView", st.flip ? "game" : "core"); flipB.classList.toggle("on", st.flip); st.fit = true; draw(); };
     refB.onclick = function () { load(true); };
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && st.sel && root.offsetParent) { st.sel = null; draw(); } });
 

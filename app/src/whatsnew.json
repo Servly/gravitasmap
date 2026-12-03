@@ -1,6 +1,51 @@
 {
   "versions": [
     {
+      "v": "0.9.68",
+      "en": [
+        "Faction map: in the system panel your own faction's influence now comes from your screenshots (it showed Spansh's older number). The others still come from Spansh, with a short note that the sum may not be 100.",
+        "Faction map: the system panel is a drawer that slides over the map, so the map keeps its size.",
+        "Faction map: Sagittarius A* and Colonia are shown at the edge, in their real direction and distance from the centre system. A new Turn 180° button turns the map (shared with the Visits map).",
+        "Faction map: a 500 ly ring, an Extra ring box (type 600 or any distance), and a search box: type a system name, press Enter, the map zooms in and opens its panel.",
+        "Faction map: tidier panel (the your faction tag, the faction groups)."
+      ],
+      "de": [
+        "Fraktionskarte: Im Systempanel kommt der Einfluss deiner eigenen Fraktion jetzt aus deinen Screenshots (vorher stand dort Spanshs älterer Wert). Die anderen kommen weiter von Spansh, mit einem kurzen Hinweis, dass die Summe nicht 100 sein muss.",
+        "Fraktionskarte: Das Systempanel ist eine Schublade, die über die Karte gleitet, die Karte behält ihre Größe.",
+        "Fraktionskarte: Sagittarius A* und Colonia stehen am Rand, in ihrer echten Richtung und Entfernung vom Zentrumssystem. Neu: Knopf 180° drehen (geteilt mit der Besuchskarte).",
+        "Fraktionskarte: ein 500-ly-Ring, ein Feld für einen Zusatzring (zum Beispiel 600) und eine Suche: Systemname eingeben, Enter, die Karte zoomt hinein und öffnet das Panel.",
+        "Fraktionskarte: aufgeräumteres Panel (das Etikett deiner Fraktion, die Fraktionsgruppen)."
+      ],
+      "es": [
+        "Mapa de facción: en el panel del sistema, la influencia de tu propia facción ahora viene de tus capturas (mostraba el dato más antiguo de Spansh). Las demás siguen viniendo de Spansh, con una nota breve de que la suma puede no ser 100.",
+        "Mapa de facción: el panel del sistema es un cajón que se desliza sobre el mapa, así el mapa mantiene su tamaño.",
+        "Mapa de facción: Sagittarius A* y Colonia aparecen en el borde, en su dirección y distancia reales desde el sistema central. Nuevo botón Girar 180° (compartido con el mapa de visitas).",
+        "Mapa de facción: un anillo de 500 ly, una casilla de anillo extra (por ejemplo 600) y un buscador: escribe un sistema, pulsa Enter y el mapa se acerca y abre su panel.",
+        "Mapa de facción: panel más ordenado (la etiqueta de tu facción, los grupos de facciones)."
+      ],
+      "fr": [
+        "Carte de faction : dans le panneau du système, l'influence de ta propre faction vient maintenant de tes captures (elle montrait l'ancienne valeur de Spansh). Les autres viennent toujours de Spansh, avec une courte note disant que la somme peut ne pas faire 100.",
+        "Carte de faction : le panneau du système est un tiroir qui glisse sur la carte, la carte garde sa taille.",
+        "Carte de faction : Sagittarius A* et Colonia sont affichés au bord, dans leur direction et distance réelles depuis le système central. Nouveau bouton Tourner de 180° (partagé avec la carte des visites).",
+        "Carte de faction : un anneau de 500 al, une case anneau en plus (par exemple 600) et une recherche : tape un système, Entrée, la carte zoome et ouvre son panneau.",
+        "Carte de faction : panneau mieux rangé (l'étiquette de ta faction, les groupes de factions)."
+      ],
+      "pt-br": [
+        "Mapa de facção: no painel do sistema, a influência da sua própria facção agora vem dos seus prints (mostrava o valor mais antigo do Spansh). As outras continuam vindo do Spansh, com uma nota curta dizendo que a soma pode não dar 100.",
+        "Mapa de facção: o painel do sistema é uma gaveta que desliza sobre o mapa, e o mapa mantém seu tamanho.",
+        "Mapa de facção: Sagittarius A* e Colonia aparecem na borda, na direção e distância reais a partir do sistema central. Novo botão Girar 180° (compartilhado com o mapa de visitas).",
+        "Mapa de facção: um anel de 500 ly, uma caixa de anel extra (por exemplo 600) e uma busca: digite um sistema, Enter, o mapa dá zoom e abre o painel.",
+        "Mapa de facção: painel mais organizado (a etiqueta da sua facção, os grupos de facções)."
+      ],
+      "ru": [
+        "Карта фракции: в панели системы влияние вашей фракции теперь берётся из ваших скриншотов (раньше показывалось более старое значение Spansh). Остальные по-прежнему из Spansh, с короткой пометкой, что сумма может не быть 100.",
+        "Карта фракции: панель системы стала выдвижной шторкой поверх карты, карта сохраняет размер.",
+        "Карта фракции: Sagittarius A* и Colonia показаны у края, в реальном направлении и на реальном расстоянии от центральной системы. Новая кнопка поворота на 180° (общая с картой посещений).",
+        "Карта фракции: кольцо 500 св. лет, поле для дополнительного кольца (например 600) и поиск: введите систему, Enter, карта приблизит её и откроет панель.",
+        "Карта фракции: панель стала аккуратнее (метка вашей фракции, группы фракций)."
+      ]
+    },
+    {
       "v": "0.9.67",
       "en": [
         "Faction map: opening a system no longer zooms the map out. The zoom stays as you set it.",
