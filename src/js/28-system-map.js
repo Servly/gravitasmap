@@ -802,7 +802,7 @@ function otipHide() { const t = $("otip"); if (t) t.style.display = "none"; OT.f
 function siteTip(q) {
   const on = esc(shortName(q.b, S.sys.name));
   return `<b>${esc(q.name)}</b> <span>${esc(q.kind)}</span><div>On the surface of ${on}</div>` +
-    (q.known ? `<div>${fmt(q.st.latitude, 2)}°, ${fmt(q.st.longitude, 2)}° (from Spansh)</div><div class="dim">Which way ${on} faces right now is not in the data, so the spot turns with an illustrative spin.</div>`
+    (q.known ? `<div>${fmt(q.st.latitude, 2)}°, ${fmt(q.st.longitude, 2)}° (from Spansh)</div><div class="dim">${typeof dn3dOn === "function" && dn3dOn(q.b) ? `${on} keeps one face to what it orbits. Latitude is placed from the axial tilt, and which meridian faces the star is not in the data.` : `Which way ${on} faces right now is not in the data, so the spot turns with an illustrative spin.`}</div>`
       : `<div class="dim">Spansh has no position for it. Placed for the picture only.</div>`) + (padTxt(q.st) ? `<div>Pads ${padTxt(q.st)}</div>` : "");
 }
 function otipAt(e) {

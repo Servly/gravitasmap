@@ -3,6 +3,12 @@
 // Add a new release at the top of the newest quarter.
 export const CHANGES = [
   { q: "2026 Q4", rel: [
+    { v: "v0.99.41", k: "minor", d: "3 Dec 2026", t: [
+      "Fix: tidally locked bodies no longer say \"Always day\" when it is dark. A user reported the Devil's Tower construction site on Hyades Sector ZU-Y d68 4 b, which is dark in the game. The pole of a locked body was turned the wrong way for many bodies. A new rule, found by measuring the star's height from the surface on five bodies in the game, now gives the right pole and the right polar day or night.",
+      "Changed: for a tidally locked body the Sky tab now shows only what the data can tell: polar day or night, the star's highest and lowest height, the share of the day that is lit and the day length. Whether it is day at one spot right now, and sunrise times there, say unknown, because the meridian that faces the parent is not in the data. The sunrise and sunset events of those bodies are gone from the event list for the same reason.",
+      "New: on the 3D map a tidally locked body now has its pole up and keeps one meridian toward what it orbits, so its lit and dark sides match the card. Add ?dn3d=0 to the address to turn this off.",
+      "New: How it works has a new part, Day and night on a tidally locked body, with the pole rule and the formula for the star's height. Accuracy lists the in-game checks."
+    ] },
     { v: "v0.99.40", k: "minor", d: "28 Nov 2026", t: [
       "Tip: to clear your target in the system you are in, target the Nav Beacon and let it go.",
       "Fix: only the Nav Beacon and the Compromised Navigation Beacon clear the target now. Resource Extraction Sites and wreckage are targets like any other place again."

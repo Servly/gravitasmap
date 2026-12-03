@@ -174,6 +174,7 @@ function updateScene() {
     }
     S.shadowGeo.setDrawRange(0, n * 2); S.shadowGeo.attributes.position.needsUpdate = true; } catch (e) { console.warn("shadow lines:", e); }
   if ($("vSpin").checked) for (const b of S.bodies) { const P = b.rotationalPeriod; if (P) b._mesh.rotation.y = ((simTime / 86400000) / P % 1) * 2 * Math.PI; }
+  if (typeof DN3D !== "undefined" && DN3D) for (const b of S.bodies) if (dn3dOn(b)) dn3dTurn(b);   // locked: the face to the parent stays put
   const showM = $("vMoonLabels").checked;
   for (const b of S.bodies) {
     let vis = true;

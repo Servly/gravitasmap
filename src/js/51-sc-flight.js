@@ -186,4 +186,4 @@ function scfTick(mapMode) {
   } catch (e) { if (!SCF.err) { SCF.err = true; logErr(`route arrows: ${e.message}`); } scfHide(); }
 }
 // the test door: only with ?scftest=1 in the address (nothing else ever sees it)
-if (/[?&]scftest=1(&|$)/.test(location.search)) window.__scf = { SCF, SYNC, S: () => S, YAH, TGT, camera, controls, scfV3, scfEnds, yahUpdate, tgtUpdate, jrnHops, scfPlace };
+if (/[?&]scftest=1(&|$)/.test(location.search)) window.__scf = { dnAt: (...a) => dnAt(...a), simT: () => simTime, THREE, SCF, SYNC, S: () => S, YAH, TGT, camera, controls, scfV3, scfEnds, yahUpdate, tgtUpdate, jrnHops, scfPlace };

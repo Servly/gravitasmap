@@ -457,7 +457,7 @@ function yahPin(p, b) {
     YAH.pin.renderOrder = 6;
   }
   if (YAH.pinB !== b) { YAH.pin.removeFromParent(); b._mesh.add(YAH.pin); YAH.pinB = b; }
-  const la = p.lat * DEG, lo = p.lon * DEG;
+  const la = (typeof dn3dLat === "function" ? dn3dLat(b, p.lat) : p.lat) * DEG, lo = p.lon * DEG;
   YAH.pin.position.set(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo)).multiplyScalar(1.006);
   YAH.pin.visible = true; yahPinTick();
 }
