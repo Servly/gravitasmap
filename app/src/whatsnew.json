@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "v": "0.9.62",
+      "en": [
+        "Rebuilt for a cleaner antivirus result. Nothing changes for you: same features as 0.9.61."
+      ],
+      "de": [
+        "Neu gebaut für ein sauberes Antivirus-Ergebnis. Für dich ändert sich nichts: gleiche Funktionen wie 0.9.61."
+      ],
+      "es": [
+        "Reconstruida para un resultado limpio del antivirus. Para ti no cambia nada: las mismas funciones que la 0.9.61."
+      ],
+      "fr": [
+        "Reconstruite pour un résultat antivirus plus net. Rien ne change pour toi : mêmes fonctions que la 0.9.61."
+      ],
+      "pt-br": [
+        "Recompilada para um resultado limpo do antivírus. Nada muda para você: mesmas funções da 0.9.61."
+      ],
+      "ru": [
+        "Пересобрана для чистого результата антивируса. Для вас ничего не меняется: те же функции, что и в 0.9.61."
+      ]
+    },
+    {
       "v": "0.9.61",
       "en": [
         "BGS WATCH: the time of every snapshot is now the time you took the screenshots, and nothing else. The game's \"LAST UPDATED\" text on the page is wrong, so it is no longer read and no longer used anywhere. Snapshots are put in order by that time (before, two checks with the same data time could swap places, a later check landing before an earlier one), and the tick estimate is built on those times. Your saved snapshots are moved to their screenshot times by themselves, once."

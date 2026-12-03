@@ -100,7 +100,7 @@ function appInfoFill() {
 // v0.99.14 scan note: /gravitas-app/scan.json is written by tools/scan_note.py after a release has been scanned. It is shown ONLY when its sha256 is the sha256 of the
 // installer offered above, so a version that was not scanned never carries the claim. The VirusTotal link only when the file was uploaded there (virustotal: true).
 function appScanFill(sha) {
-  let kas = "", flaggedNow = 0;
+  let kas = "", flaggedNow = 0, kasFlag = false;
   const vtOk = n => n && Number.isInteger(n.flagged) && Number.isInteger(n.total) && n.total > 0 && n.flagged >= 0 && n.flagged <= n.total;
   const vtText = (n, checked) => { const by = Array.isArray(n.by) ? n.by.filter(z => typeof z === "string" && /^[\w .+-]{1,30}$/.test(z)).slice(0, 10) : [];
     return "VirusTotal: " + n.flagged + " of " + n.total + " engines flagged this file" + (n.flagged && by.length ? " (" + by.join(", ") + ")" : "") + (/^\d{4}-\d{2}-\d{2}$/.test(checked || "") ? ", checked " + checked : "") + "."; };
@@ -109,11 +109,14 @@ function appScanFill(sha) {
     if (!parts.length) return;
     $("appScanT").textContent = parts.join(" "); $("appScan").hidden = false;
     if (vt) { const l = $("appVt"); l.href = "https://www.virustotal.com/gui/file/" + sha; l.hidden = false; }
-    $("appScanNote").hidden = !(vt && flaggedNow > 0);
+    $("appScanNote").hidden = !((vt && flaggedNow > 0) || kasFlag);
   };
   fetch("/gravitas-app/scan.json", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject()).then(x => {
     if (!x || x.sha256 !== sha) return;
     if (x.kaspersky === "clean" && /^\d{4}-\d{2}-\d{2}$/.test(x.date || "")) kas = "Scanned with Kaspersky Premium on " + x.date + ": no threat found.";
+    // v0.99.42: the same file was found clean once and is flagged now: say both, as they are (no "no threat found" claim any more)
+    else if (x.kaspersky === "flagged" && /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") && /^\d{4}-\d{2}-\d{2}$/.test(x.clean_date || "") && /^[A-Za-z0-9:.\-]{3,60}$/.test(x.detection || "")) { kasFlag = true;
+      kas = "Kaspersky Premium found no threat in this file on " + x.clean_date + ". On " + x.date + " it started to flag the same file as " + x.detection + ", a generic detection. The file did not change, and the source code is public on GitHub."; }
     if (x.virustotal === true && vtOk(x.vt)) flaggedNow = x.vt.flagged;
     show(x.virustotal === true && vtOk(x.vt) ? vtText(x.vt, "") : "");
   }).catch(() => {}).then(() => {

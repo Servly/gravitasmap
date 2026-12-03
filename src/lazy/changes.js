@@ -3,6 +3,9 @@
 // Add a new release at the top of the newest quarter.
 export const CHANGES = [
   { q: "2026 Q4", rel: [
+    { v: "v0.99.42", k: "minor", d: "3 Dec 2026", t: [
+      "Fix: the GRAVITAS APP window said that Kaspersky Premium found no threat in the installer. That was true on 28 Nov, but since 29 Nov Kaspersky flags the same file with a generic detection (UDS:Trojan-PSW.Win32.Fusory.h). The window now says both, as they are, next to the VirusTotal numbers. The file did not change, and the source code is public on GitHub."
+    ] },
     { v: "v0.99.41", k: "minor", d: "3 Dec 2026", t: [
       "Fix: tidally locked bodies no longer say \"Always day\" when it is dark. A user reported the Devil's Tower construction site on Hyades Sector ZU-Y d68 4 b, which is dark in the game. The pole of a locked body was turned the wrong way for many bodies. A new rule, found by measuring the star's height from the surface on five bodies in the game, now gives the right pole and the right polar day or night.",
       "Changed: for a tidally locked body the Sky tab now shows only what the data can tell: polar day or night, the star's highest and lowest height, the share of the day that is lit and the day length. Whether it is day at one spot right now, and sunrise times there, say unknown, because the meridian that faces the parent is not in the data. The sunrise and sunset events of those bodies are gone from the event list for the same reason.",
