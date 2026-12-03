@@ -275,3 +275,26 @@ fn new_ss_sets_get_their_screenshot_times() {
     }
     assert!(out[0] < out[1], "the 01:42 set comes before the 02:01 set: {out:?}");
 }
+
+/// The live Pictures folder (3 Dec 2026: 78 systems, the 78th has no star): prints the proposal the app would show.
+#[test]
+#[ignore]
+fn live_pictures_folder() {
+    let dir = std::env::var("USERPROFILE").map(|h| format!(r"{h}\Pictures\Frontier Developments\Elite Dangerous")).unwrap_or_default();
+    let dir = dir.as_str();
+    stats(dir);
+    let t = super::tpl::bundled().unwrap();
+    let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "bmp")).collect();
+    files.sort();
+    let mut ins = Vec::new();
+    for f in &files {
+        let im_ = decode_file(f).unwrap();
+        let pr = read_screen(&Img::new(super::decode::Rgb { w: im_.w, h: im_.h, px: im_.px.clone() }), t).expect("layout");
+        println!("{} page {:?}/{:?} systems {:?} rows {}", f.file_name().unwrap().to_string_lossy(), pr.page, pr.pages, pr.systems, pr.rows.len());
+        ins.push(super::gates::PageIn { file: f.file_name().unwrap().to_string_lossy().to_string(), taken: 1000 + ins.len() as i64 * 10, read: pr });
+    }
+    let known: Vec<String> = Vec::new();
+    let p = super::gates::build(ins, &super::gates::Ctx { known: &known, prev: None, jump_x10: 30 });
+    println!("rows {} complete {} issues {:?}", p.rows.len(), p.complete, p.issues.iter().map(|i| (i.code, i.blocking)).collect::<Vec<_>>());
+    for r in p.rows.iter().filter(|r| r.uncertain || !r.star) { println!("  {} | {:?} | inf {:?} star {} unc {} {:?}", r.pos, r.system, r.inf_x10, r.star, r.uncertain, r.reasons); }
+}

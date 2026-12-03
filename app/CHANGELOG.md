@@ -2,6 +2,15 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.66
+- BGS Watch, fixed: saving a snapshot failed with 'invalid type: null, expected a boolean' as soon as one system in the list had no star (for example a newly added system).
+- BGS Watch handles big squadrons: up to 600 screenshots per scan, 500 pages and 5000 systems per snapshot (it was 64, 20 and 500), and the population call covers up to 5000 systems.
+- New Faction map tab (between Report and Edit): only your squadron's systems as a network around a centre system you choose, at their real distance in light years. Balloon size is the influence from your screenshots, green is up, red is down. Click a system for its controller, state, population, factions, stations and settlements, and the change in points and percent. Positions come from Spansh (names only go out).
+- Monthly pages: every month is its own page with arrows, the newest month opens first. The last reading of the month before is kept as the first column, so the first reading of a new month can still be compared.
+- The Edit table now shows the newest snapshot on the left, older ones pile up to the right.
+- The two readings that are compared are shown in two colours (blue is the earlier one, pink the newest) in the bar and on the charts. Green, red and yellow keep their meaning.
+- Fewer rows to check: systems of your last saved snapshot count as known names, and a new button saves the unsure rows as read (they stay marked as not looked at in the Edit table).
+
 ## 0.9.62
 - Rebuilt for a cleaner antivirus result. Nothing changes for you: same features as 0.9.61.
 

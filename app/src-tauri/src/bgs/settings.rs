@@ -43,7 +43,7 @@ pub fn get() -> Settings { from_value(crate::store::read().get("bgs")) }
 
 pub fn from_value(v: Option<&Value>) -> Settings {
     let mut s: Settings = v.and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-    s.n = s.n.clamp(1, 64);
+    s.n = s.n.clamp(1, 600);
     s.window_min = s.window_min.clamp(1, 60);
     s
 }
@@ -54,7 +54,7 @@ pub fn apply(mut s: Settings, key: &str, v: &Value) -> Result<Settings, String> 
     match key {
         "use_learned" => s.use_learned = v.as_bool().ok_or("use_learned must be true or false")?,
         "on" => s.on = v.as_bool().ok_or("on must be true or false")?,
-        "n" => s.n = num(1.0, 64.0)?.round() as u32,
+        "n" => s.n = num(1.0, 600.0)?.round() as u32,
         "window_min" => s.window_min = num(1.0, 60.0)?.round() as u32,
         "low" => s.low = num(0.0, 100.0)? as f32,
         "high" => s.high = num(0.0, 100.0)? as f32,

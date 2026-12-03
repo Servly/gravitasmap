@@ -38,7 +38,7 @@ pub fn build(mut pages: Vec<PageIn>, ctx: &Ctx) -> Proposal {
     let mut issues: Vec<Issue> = Vec::new();
     if pages.is_empty() { p.issues.push(issue("no_pages", "no page of the faction list was read", None, true)); return p; }
     pages.sort_by(|a, b| a.taken.cmp(&b.taken).then(a.file.cmp(&b.file)));
-    let total = mode(&pages.iter().filter_map(|x| x.read.pages).filter(|&m| (1..=20).contains(&m)).collect::<Vec<_>>());
+    let total = mode(&pages.iter().filter_map(|x| x.read.pages).filter(|&m| (1..=500).contains(&m)).collect::<Vec<_>>());
     p.pages_total = total;
     p.systems_read = mode(&pages.iter().filter_map(|x| x.read.systems).collect::<Vec<_>>());
     p.resolution = format!("{}x{}", pages[0].read.width, pages[0].read.height);

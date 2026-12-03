@@ -120,6 +120,10 @@
       return s;
     }).filter(Boolean);
     var M = { st: st, snaps: snaps, K: K, first: first, sys: sys, nS: nS, squad: data.squad };
+    // 0.9.66: the two readings the "Compare with" choice sets side by side: a = the reading most systems are compared with, b = the newest. Drawn in two colours.
+    var cnt = {}, bc = 0, ba = -1;
+    sys.forEach(function (s) { if (s.bi >= 0) { cnt[s.bi] = (cnt[s.bi] || 0) + 1; if (cnt[s.bi] > bc) { bc = cnt[s.bi]; ba = s.bi; } } });
+    M.cmp = { a: ba, b: K };
     // per snapshot: zone counts, mean, median, quartiles over the systems that were read
     M.fleet = snaps.map(function (sn, i) {
       var a = [], z = { low: 0, in: 0, high: 0 }; sys.forEach(function (s) { var x = s.v[i]; if (x != null) { a.push(x); z[x < st.lo ? "low" : x > st.hi ? "high" : "in"]++; } });

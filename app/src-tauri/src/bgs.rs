@@ -8,6 +8,7 @@ pub mod crops;
 pub mod csvimport;
 pub mod decode;
 pub mod gates;
+pub mod fmap;
 pub mod pop;
 pub mod glyphs;
 pub mod grammar;
@@ -104,6 +105,31 @@ pub fn pop_refresh(force: bool) -> Value {
     }
 }
 
+fn fmap_json(f: &fmap::Fmap, off: bool) -> Value {
+    json!({"ok": true, "off": off, "count": f.systems.len(), "updated_utc": if f.updated > 0 { timeutil::fmt_iso(f.updated) } else { String::new() }, "systems": f.systems.values().collect::<Vec<_>>()})
+}
+
+/// The faction map's saved data (no network).
+pub fn fmap_get() -> Value {
+    let off = !settings::get().population;
+    let Some(dir) = names_dir() else { return err("no data folder") };
+    fmap_json(&fmap::load(&dir), off)
+}
+
+/// The faction map's data from Spansh (names of the newest snapshot go out, nothing else). Off when the Spansh switch in the BGS Setup is off. `force` skips the 6 hour rule.
+pub fn fmap_refresh(force: bool) -> Value {
+    if !settings::get().population { return fmap_get(); }
+    let Some(dir) = names_dir() else { return err("no data folder") };
+    let Some(st) = store() else { return err("the snapshots could not be opened") };
+    let all = st.all();
+    let Some(newest) = all.iter().max_by(|a, b| snapstore::order(a, b)) else { return json!({"ok": true, "empty": true, "systems": []}) };
+    let names: Vec<String> = newest.rows.iter().map(|r| r.system.clone()).collect();
+    match fmap::refresh(&dir, &names, force, timeutil::now()) {
+        Ok(f) => fmap_json(&f, false),
+        Err(e) => err(e),
+    }
+}
+
 pub fn settings_set(key: &str, v: &Value) -> Value {
     match settings::set(key, v) { Ok(s) => json!({"ok": true, "settings": s}), Err(e) => err(e) }
 }
@@ -194,7 +220,13 @@ pub fn scan(handoff: bool) -> Value {
     for g in groups.into_iter().take(4) {
         let first = g.iter().map(|p| p.taken).min().unwrap_or(0);
         let prev = st.as_ref().and_then(|x| x.previous(first));
-        let ctx = gates::Ctx { known: &nf.names, prev: prev.as_ref(), jump_x10: (s.jump * 10.0).round() as i32 };
+        // 0.9.66: the systems of the last saved snapshot are known names too (a squadron's list is never typed in by hand): a system you confirmed once is not doubted again
+        let mut known: Vec<String> = nf.names.clone();
+        if let Some(pv) = prev.as_ref() {
+            let have: std::collections::HashSet<String> = known.iter().cloned().collect();
+            for r in &pv.rows { if !have.contains(&r.system) { known.push(r.system.clone()); } }
+        }
+        let ctx = gates::Ctx { known: &known, prev: prev.as_ref(), jump_x10: (s.jump * 10.0).round() as i32 };
         let mut p = gates::build(g, &ctx);
         if let Some(x) = &st {
             p.already_saved = x.all().iter().any(|o| same_scan(o, &p.taken_utc, p.files.len()));
@@ -268,7 +300,7 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
     s.v = 1;
     s.reader = "bgs1".into();
     // file names only
-    s.sources = s.sources.iter().take(64).map(|f| f.rsplit(['\\', '/']).next().unwrap_or("").chars().take(128).collect::<String>()).filter(|f| !f.is_empty()).collect();
+    s.sources = s.sources.iter().take(600).map(|f| f.rsplit(['\\', '/']).next().unwrap_or("").chars().take(128).collect::<String>()).filter(|f| !f.is_empty()).collect();
     s.resolution = s.resolution.chars().filter(|c| c.is_ascii_digit() || *c == 'x').take(12).collect();
     // learn from the corrections (only rows the player confirmed)
     let mut learned_add = 0;
@@ -314,11 +346,29 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
     }
 }
 
-pub fn snapshots(n: usize) -> Value {
+pub fn snapshots(n: usize, month: Option<&str>) -> Value {
     let Some(st) = store() else { return err("the BGS folder is not available") };
     let all = st.all();
-    let from = all.len().saturating_sub(n.clamp(1, 500));
-    json!({"ok": true, "snapshots": all[from..].iter().rev().collect::<Vec<_>>()})
+    match month {
+        Some(m) => json!({"ok": true, "snapshots": month_of(&all, m).iter().rev().collect::<Vec<_>>()}),
+        None => {
+            let from = all.len().saturating_sub(n.clamp(1, 500));
+            json!({"ok": true, "snapshots": all[from..].iter().rev().collect::<Vec<_>>()})
+        }
+    }
+}
+
+/// The monthly page (0.9.66): every snapshot whose data time is in the UTC month "YYYY-MM", plus the LAST snapshot before that month as the first one,
+/// so the first reading of a new month can still be compared with the end of the month before. `all` is oldest first.
+pub fn month_of(all: &[Snapshot], month: &str) -> Vec<Snapshot> {
+    if month.len() != 7 || !month.chars().enumerate().all(|(i, c)| if i == 4 { c == '-' } else { c.is_ascii_digit() }) { return Vec::new(); }
+    let in_month: Vec<&Snapshot> = all.iter().filter(|s| s.data_utc.starts_with(month)).collect();
+    let first = in_month.first().map(|s| s.data_utc.as_str()).unwrap_or("");
+    let carry = all.iter().filter(|s| s.data_utc.as_str() < month && (first.is_empty() || s.data_utc.as_str() < first)).last();
+    let mut out: Vec<Snapshot> = Vec::new();
+    if let Some(c) = carry { out.push(c.clone()); }
+    out.extend(in_month.into_iter().cloned());
+    out
 }
 
 pub fn snapshot(id: &str) -> Value {
@@ -425,4 +475,21 @@ pub fn forget() -> Value {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *HANDOFF.lock().unwrap_or_else(|e| e.into_inner()) = None;
     json!({"ok": true, "files_removed": n})
+}
+
+#[cfg(test)]
+mod month_tests {
+    use super::*;
+    fn snap(id: &str, data: &str) -> Snapshot { Snapshot { id: id.into(), taken_utc: data.into(), data_utc: data.into(), ..Default::default() } }
+
+    #[test]
+    fn a_month_page_holds_its_snapshots_and_the_last_one_of_the_month_before() {
+        let all = vec![snap("a", "2026-10-30T10:00:00Z"), snap("b", "2026-11-29T08:00:00Z"), snap("c", "2026-11-30T23:00:00Z"), snap("d", "2026-12-01T05:00:00Z"), snap("e", "2026-12-02T05:00:00Z")];
+        let ids = |m: &str| month_of(&all, m).iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids("2026-12"), vec!["c", "d", "e"], "the first reading of December can be compared with the end of November");
+        assert_eq!(ids("2026-11"), vec!["a", "b", "c"]);
+        assert_eq!(ids("2026-10"), vec!["a"], "the oldest month has nothing before it");
+        assert!(ids("2027-01").iter().all(|i| i == "e"), "a month with no snapshot holds at most the carried one");
+        assert!(month_of(&all, "2026-1").is_empty() && month_of(&all, "bogus!!").is_empty() && month_of(&all, "").is_empty(), "a bad month text gives nothing");
+    }
 }

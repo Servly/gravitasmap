@@ -104,7 +104,7 @@
       };
       form.appendChild(l);
     }
-    num("n", tr("bgs.n"), "tip.bgs.n", 1, 64, 1, tr("bgs.n.d"));
+    num("n", tr("bgs.n"), "tip.bgs.n", 1, 600, 1, tr("bgs.n.d"));
     num("window_min", tr("bgs.win"), "tip.bgs.window", 1, 60, 1, tr("bgs.win.d"));
     num("low", tr("bgs.low"), "tip.bgs.band", 0, 100, 0.5); num("high", tr("bgs.high"), "tip.bgs.band", 0, 100, 0.5);
     num("jump", tr("bgs.jump"), "tip.bgs.jump", 0.1, 50, 0.1, tr("bgs.jump.d"));

@@ -64,7 +64,7 @@ pub fn plan(text: &str, st: &Store, known: &[String], window_s: i64) -> Result<P
     groups.sort_by_key(|g| g.t);
     let have: Vec<i64> = st.all().iter().filter_map(|s| timeutil::parse_iso(&s.data_utc)).collect();
     for g in groups.iter_mut() {
-        if g.rows.len() > 500 { return Err("a snapshot in the file has more than 500 systems".into()); }
+        if g.rows.len() > 5000 { return Err("a snapshot in the file has more than 5000 systems".into()); }
         if have.iter().any(|h| (h - g.t).abs() <= window_s) { g.skip = "already_have"; }
     }
     if groups.is_empty() { return Err("no usable rows were found in the file".into()); }

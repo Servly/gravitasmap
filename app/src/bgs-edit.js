@@ -36,7 +36,7 @@
       if (!invoke || st.busy) return Promise.resolve();
       return invoke("bgs_snapshots", { n: 500 }).then(function (r) {
         if (!r || !r.ok) { say(BG.errText ? BG.errText(r && r.error) : "", "err"); return; }
-        var list = r.snapshots.slice().reverse();                 // oldest first = columns A, B, C ...
+        var list = r.snapshots.slice();                           // 0.9.66: NEWEST FIRST (the backend sends newest first): a new snapshot appears on the left, the older ones pile up to the right
         var sig = JSON.stringify(list.map(function (s) { return [s.id, s.data_utc, s.rows.length, s.rows.reduce(function (a, x) { return a + (x.inf_x10 || 0); }, 0)]; }));
         if (sig === st.sig && !st.force) return;
         if (nChanges() && !st.force) return;                      // never replace the table under unsaved typing
@@ -54,7 +54,7 @@
       if (!st.cols.length) { wrap.innerHTML = ""; body.textContent = tr("bgs.ed.none"); body.className = "bg-empty"; return; }
       body.textContent = ""; body.className = "";
       var o = '<table class="bg-ed"><thead><tr><th class="bg-corner"></th><th class="bg-sysh"></th>';
-      st.cols.forEach(function (col, ci) { o += '<th class="bg-colh">' + colName(ci) + "</th>"; });
+      st.cols.forEach(function (col, ci) { o += '<th class="bg-colh">' + colName(st.cols.length - 1 - ci) + "</th>"; });   // the letter stays with its snapshot: the oldest is A
       o += '</tr><tr><th class="bg-corner"></th><th class="bg-sysh">' + esc(tr("bgs.ed.system")) + "</th>";
       st.cols.forEach(function (col, ci) {
         var tt = st.pendT[col.id] ? fmtT(st.pendT[col.id]) : fmtT(col.t);

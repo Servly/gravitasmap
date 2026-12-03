@@ -315,6 +315,7 @@
     fillPane("pvp-overview", ["pvpmode", "pvpwin"]); fillPane("pvp-past", ["pvpfights"]); fillPane("pvp-cmp", ["pvpcompare"]);
     fillPane("bgs-setup", ["bgssetup", "bgsscan"]);
     ["defend", "changes", "overview", "trends", "squad", "tick", "report"].forEach(function (k) { fillPane("bgs-" + k, [["bgsview", k]]); });
+    fillPane("bgs-fmap", ["bgsfmap"]);
     fillPane("bgs-edit", ["bgsedit"]);
     fillPane("foot-overview", [["soon", "nav.foot"]]);         fillPane("foot-past", [["soon", "tab.past.foot"]]);
   }

@@ -83,9 +83,10 @@
     var n = M.K - M.first + 1, L = 200, RH = 13, CH = 86, W = 900, cw = Math.max(6, Math.min(24, Math.floor((W - L - 10) / n))), H = CH + ord.length * RH + 6, o = "", k;
     var every = Math.max(1, Math.ceil(13 / cw));   // a vertical label needs about 13 px of width
     for (k = M.first; k <= M.K; k++) {
-      if ((k - M.first) % every && k !== M.K) continue;
+      if ((k - M.first) % every && k !== M.K && !(M.cmp && k === M.cmp.a)) continue;
       var lx = L + (k - M.first) * cw + cw / 2 + 4;
-      o += '<text class="bg-ax" transform="rotate(-90 ' + lx + " " + (CH - 6) + ')" x="' + lx + '" y="' + (CH - 6) + '"' + tip(when(M.snaps[k].t)) + ">" + esc(C.dl(M.snaps[k].t)) + (M.snaps[k].n > 1 ? " ×" + M.snaps[k].n : "") + "</text>";
+      var cm = M.cmp && k === M.cmp.a ? "var(--cmpA)" : M.cmp && k === M.cmp.b && M.cmp.a >= 0 ? "var(--cmpB)" : "";
+      o += '<text class="bg-ax" transform="rotate(-90 ' + lx + " " + (CH - 6) + ')" x="' + lx + '" y="' + (CH - 6) + '"' + (cm ? ' style="fill:' + cm + ';font-weight:700"' : "") + tip(when(M.snaps[k].t)) + ">" + esc(C.dl(M.snaps[k].t)) + (M.snaps[k].n > 1 ? " ×" + M.snaps[k].n : "") + "</text>";
     }
     ord.forEach(function (s, ri) {
       var y = CH + ri * RH;

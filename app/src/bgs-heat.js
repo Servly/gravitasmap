@@ -13,7 +13,9 @@
     var Hh = top + a.length * rh + 30, o = '<defs><pattern id="bghat" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="' + COL.ink + '"/><line x1="0" y1="0" x2="0" y2="5" stroke="' + COL.faint + '" stroke-width="2"/></pattern></defs>';
     for (i = M.first; i <= M.K; i++) {
       var sn = M.snaps[i];
-      o += S.T(xs[i] + cw / 2, 14, C.dml(sn.t), { anchor: "middle", size: 10, fill: COL.dim }) + S.T(xs[i] + cw / 2, 27, C.hml(sn.t), { anchor: "middle", size: 10, fill: COL.faint });
+      var cc = M.cmp && i === M.cmp.a ? "var(--cmpA)" : M.cmp && i === M.cmp.b && M.cmp.a >= 0 ? "var(--cmpB)" : null;   // 0.9.66: the two compared readings
+      if (cc) o += '<rect x="' + (xs[i] + 1).toFixed(1) + '" y="1" width="' + (cw - 3) + '" height="33" rx="4" fill="none" stroke="' + cc + '" stroke-width="2"/>';
+      o += S.T(xs[i] + cw / 2, 14, C.dml(sn.t), { anchor: "middle", size: 10, fill: cc || COL.dim, w: cc ? 700 : 0 }) + S.T(xs[i] + cw / 2, 27, C.hml(sn.t), { anchor: "middle", size: 10, fill: cc || COL.faint, w: cc ? 700 : 0 });
       if (!sn.complete) o += '<text x="' + (xs[i] + cw / 2) + '" y="37" fill="' + COL.warn + '" font-size="11" text-anchor="middle" font-weight="700" data-tip="' + esc(t("tip.bgs.incomplete", { n: sn.missing })) + '">!</text>';
       if (i > M.first && M.snaps[i].t - M.snaps[i - 1].t > 36 * H) o += S.T(xs[i] - 8, 37, "≈" + C.ago(M.snaps[i].t - M.snaps[i - 1].t), { anchor: "middle", size: 9, fill: COL.faint });
     }

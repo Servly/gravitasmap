@@ -65,7 +65,7 @@ pub fn newest(pictures: &Path, journal: Option<&Path>, n: usize) -> Vec<Shot> {
             Some((mtime(&e.path())?, name, e.path()))
         }).collect();
     files.sort_by(|a, b| b.cmp(a));
-    files.truncate(n.clamp(1, 64));
+    files.truncate(n.clamp(1, 600));
     let events = journal.map(|j| journal_events(j, 4)).unwrap_or_default();
     let mut out: Vec<Shot> = files.into_iter().map(|(mt, name, path)| {
         // the event nearest in time to the file (a name can come back after the game's counter restarted)

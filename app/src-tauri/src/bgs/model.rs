@@ -1,15 +1,19 @@
 //! BGS Watch, the data shapes: what is stored (numbers only) and what a scan proposes to the confirm table.
 use serde::{Deserialize, Serialize};
 
+/// A JSON null counts as "not set" (the page once sent star = null for a system without a star and the whole snapshot was refused)
+fn null_false<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> { Ok(Option::<bool>::deserialize(d)?.unwrap_or(false)) }
+fn null_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::Error> { Ok(Option::<f32>::deserialize(d)?.unwrap_or(0.0)) }
+
 /// one system of a stored snapshot
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct StoredRow {
     pub system: String,
     /// influence times ten (66.9 % = 669), None when it could not be read and the player left it open
     pub inf_x10: Option<i32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_false")]
     pub star: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_zero")]
     pub conf: f32,
     /// the player looked at this row (confirmed or corrected it)
     #[serde(default)]
@@ -141,4 +145,16 @@ pub struct Proposal {
 pub struct Skipped {
     pub file: String,
     pub why: String,
+}
+
+#[cfg(test)]
+mod null_tests {
+    use super::*;
+    #[test]
+    fn a_row_with_a_null_star_is_accepted() {
+        let r: StoredRow = serde_json::from_str(r#"{"system":"Col 285 Sector AB-C d1-2","inf_x10":500,"star":null,"conf":null,"confirmed":true}"#).unwrap();
+        assert!(!r.star && r.conf == 0.0 && r.confirmed);
+        let r: StoredRow = serde_json::from_str(r#"{"system":"X","inf_x10":null,"star":true,"conf":0.9}"#).unwrap();
+        assert!(r.star && r.inf_x10.is_none());
+    }
 }

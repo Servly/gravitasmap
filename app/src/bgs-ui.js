@@ -9,7 +9,7 @@
   var panes = [];
 
   // snapshots (newest first, from the backend) -> the shape bgs-calc.js wants
-  function toData(list) {
+  function toData(list, sel) {
     // oldest first, by the snapshot time = when the screenshots were taken (then the time they were taken, then the id): the order never depends on the order the backend sent them in
     var tms = function (x) { return Date.parse(x) || 0; };
     var a = list.slice().sort(function (x, y) { return (tms(x.data_utc) - tms(y.data_utc)) || (tms(x.taken_utc) - tms(y.taken_utc)) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0); }), by = {}, order = [], N = 0;
@@ -17,7 +17,7 @@
     var snaps = a.map(function (sn, i) {
       var got = 0;
       sn.rows.forEach(function (r) { var o = by[r.system]; if (!o) { o = by[r.system] = { n: r.system, v: [], f: [] }; order.push(o); } if (r.inf_x10 != null) got++; });
-      return { t: Date.parse(sn.data_utc || sn.taken_utc), tk: Date.parse(sn.taken_utc || sn.data_utc), complete: !!sn.complete, missing: Math.max(0, N - got), id: sn.id };
+      return { t: Date.parse(sn.data_utc || sn.taken_utc), tk: Date.parse(sn.taken_utc || sn.data_utc), complete: !!sn.complete, missing: Math.max(0, N - got), id: sn.id, carry: !!sel && String(sn.data_utc || sn.taken_utc).slice(0, 7) !== sel };
     });
     a.forEach(function (sn, i) {
       order.forEach(function (o) { o.v[i] = null; o.f[i] = ""; });
@@ -86,7 +86,11 @@
     store.busy = true;
     return invoke("bgs_get").then(function (g) {
       var sig = JSON.stringify([g.snapshots.map(function (x) { return x.id; }), g.settings && [g.settings.low, g.settings.high, g.settings.on, g.settings.population], g.pop && g.pop.updated_utc]);
-      var changedSnaps = JSON.stringify(g.snapshots.map(function (x) { return x.id; })) !== store.snapIds;
+      var ms = {}; g.snapshots.forEach(function (x) { ms[String(x.data_utc || x.taken_utc).slice(0, 7)] = 1; });
+      store.months = Object.keys(ms).sort();
+      store.sel = store.months.indexOf(ui.month) >= 0 ? ui.month : store.months[store.months.length - 1];       // the newest month opens first
+      var idsKey = JSON.stringify(g.snapshots.map(function (x) { return x.id; })) + "|" + store.sel;
+      var changedSnaps = idsKey !== store.snapIds;
       store.g = g;
       BG.popMap = (g.pop && g.pop.map) || {};
       if (g.settings && g.settings.population !== false && g.snapshots.length && Date.now() - (store.popAt || 0) > 20 * 60e3) {
@@ -94,9 +98,9 @@
         invoke("bgs_pop_refresh", { force: false }).then(function (r) { if (r && r.ok && !r.off && !r.empty) { BG.dirty = true; store.popAt = Date.now(); load(true); } }, function () {});
       }
       if (!changedSnaps && !force && !BG.dirty) { if (sig !== store.sig) { store.sig = sig; build(); store.rev++; } return; }
-      BG.dirty = false; store.snapIds = JSON.stringify(g.snapshots.map(function (x) { return x.id; })); store.sig = sig;
+      BG.dirty = false; store.snapIds = idsKey; store.sig = sig;
       if (!g.snapshots.length) { store.data = null; build(); store.rev++; return; }
-      return invoke("bgs_snapshots", { n: 500 }).then(function (r) { store.data = r && r.ok ? toData(r.snapshots) : null; build(); store.rev++; });
+      return invoke("bgs_snapshots", { n: 500, month: store.sel }).then(function (r) { store.data = r && r.ok ? toData(r.snapshots, store.sel) : null; build(); store.rev++; });
     }).catch(function () {}).then(function () { store.busy = false; store.last = Date.now(); });
   }
   BG.bandChanged = function () { load(true); };
@@ -138,6 +142,22 @@
     return '<span>' + t("bgs.dq.newest") + ' <b data-tip="' + esc(C.dt(sn.t) + " UTC") + '">' + C.tm(sn.t, true) + "</b></span><span>" + (sn.complete ? t("bgs.dq.complete") + " <b>" + M.fleet[M.K].n + " / " + tot + "</b>" : "<b class='w'>" + t("bgs.dq.incomplete", { n: sn.missing }) + "</b>") + "</span><span><b>" + M.nS + "</b> " + t("bgs.dq.snaps") + (M.nS > 1 ? " " + t("bgs.dq.over", { s: C.ago(sn.t - M.snaps[0].t) }) : "") + "</span>" +
       (fw ? "<span class='w'>" + t("bgs.dq.warn", { n: fw }) + "</span>" : "") + (M.nS > 1 ? "<span>" + t("bgs.dq.inc", { n: M.snaps.filter(function (x) { return !x.complete; }).length }) + "</span>" : "") + "<span class='bg-fl'>" + t("bgs.dq.utc") + "</span>";
   }
+  // 0.9.66: the monthly page. One page per UTC month, the newest month opens first. The last reading of the month before is the first column, so the first reading
+  // of a new month can still be compared with it.
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function monthName(m) { return MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4); }
+  function monthHtml() {
+    var ms = store.months || [], i = ms.indexOf(store.sel);
+    if (ms.length < 2 || i < 0) return "";
+    return '<span class="bg-mon" data-tip="' + esc(t("tip.bgs.month")) + '"><button type="button" class="bg-mbtn" data-mon="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="' + esc(t("bgs.mon.older")) + '">‹</button><b>' + esc(monthName(store.sel)) +
+      '</b><button type="button" class="bg-mbtn" data-mon="1"' + (i === ms.length - 1 ? " disabled" : "") + ' aria-label="' + esc(t("bgs.mon.newer")) + '">›</button></span>';
+  }
+  // 0.9.66: the two readings that are compared, in their own colours (the same colours are drawn on the charts)
+  function cmpChip(M) {
+    if (!M.cmp || M.cmp.a < 0 || M.nS < 2) return "";
+    var a = M.snaps[M.cmp.a], b = M.snaps[M.cmp.b];
+    return '<span class="bg-cmp" data-tip="' + esc(t("tip.bgs.cmp")) + '"><i class="a"></i>' + esc(C.tm(a.t, true)) + ' <span class="bg-fl">→</span> <i class="b"></i>' + esc(C.tm(b.t, true)) + "</span>";
+  }
   // the slim bar: one quality chip, the three filters that matter, everything else under "more"
   function pin(M) {
     var sn = M.snaps[M.K], chip = M.fleet[M.K].n + "/" + M.sys.length + " · " + t("bgs.dq.shots", { t: C.tm(sn.t, true) });
@@ -152,7 +172,7 @@
       lab("tip.bgs.bar.tick", t("bgs.bar.tick"), '<input type="text" inputmode="decimal" class="bg-num" autocomplete="off" id="btick" value="' + ui.tickPct + '">');
     var names = M.sys.map(function (x) { return x.n; }).sort();
     var srch = '<input type="search" id="bgq" class="bg-search" list="bgnames" autocomplete="off" spellcheck="false" placeholder="' + esc(t("bgs.search.ph")) + '" value="' + esc(ui.sq || "") + '" data-tip="' + esc(t("tip.bgs.search")) + '"><datalist id="bgnames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
-    return '<div class="bg-pin">' + srch + '<span class="bg-qchip" data-tip="' + esc(t("tip.bgs.qchip")) + '">' + esc(chip) + "</span>" + main +
+    return '<div class="bg-pin">' + srch + monthHtml() + '<span class="bg-qchip" data-tip="' + esc(t("tip.bgs.qchip")) + '">' + esc(chip) + "</span>" + main + cmpChip(M) +
       '<details class="bg-more"><summary data-tip="' + esc(t("tip.bgs.more")) + '">' + t("bgs.more") + '</summary><div class="bg-moreb"><div class="bg-dq">' + head(M) + '</div><div class="bg-bar">' + more + "</div></div></details></div>";
   }
   function empty() {
@@ -204,6 +224,11 @@
       var x = e.target, b;
       if ((b = x.closest("[data-gosetup]"))) { var tb = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="setup"]'); if (tb) tb.click(); return; }
       if ((b = x.closest("[data-seg] button"))) { ui[b.parentNode.dataset.seg] = b.dataset.v; persistUi(); renderAll(); return; }
+      if ((b = x.closest("[data-mon]"))) {
+        var ms = store.months || [], j = ms.indexOf(store.sel) + (+b.dataset.mon);
+        if (j >= 0 && j < ms.length) { ui.month = ms[j]; load(true).then(renderAll); }
+        return;
+      }
       if (x.closest("[data-close]")) { closeSys(); return; }
       if ((b = x.closest("[data-save]"))) { var sv = b.closest(".bg-card").querySelector("svg"); if (sv) savePng(sv); return; }
       if ((b = x.closest("[data-csv]"))) { if (store.M) dl("bgs-" + b.dataset.csv + ".csv", new Blob([V.csv(store.M, b.dataset.csv)], { type: "text/csv;charset=utf-8" })); return; }

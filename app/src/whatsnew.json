@@ -1,6 +1,63 @@
 {
   "versions": [
     {
+      "v": "0.9.66",
+      "en": [
+        "BGS Watch, fixed: saving a snapshot failed with 'invalid type: null, expected a boolean' as soon as one system in the list had no star (for example a newly added system).",
+        "BGS Watch handles big squadrons: up to 600 screenshots per scan, 500 pages and 5000 systems per snapshot (it was 64, 20 and 500), and the population call covers up to 5000 systems.",
+        "New Faction map tab (between Report and Edit): only your squadron's systems as a network around a centre system you choose, at their real distance in light years. Balloon size is the influence from your screenshots, green is up, red is down. Click a system for its controller, state, population, factions, stations and settlements, and the change in points and percent. Positions come from Spansh (names only go out).",
+        "Monthly pages: every month is its own page with arrows, the newest month opens first. The last reading of the month before is kept as the first column, so the first reading of a new month can still be compared.",
+        "The Edit table now shows the newest snapshot on the left, older ones pile up to the right.",
+        "The two readings that are compared are shown in two colours (blue is the earlier one, pink the newest) in the bar and on the charts. Green, red and yellow keep their meaning.",
+        "Fewer rows to check: systems of your last saved snapshot count as known names, and a new button saves the unsure rows as read (they stay marked as not looked at in the Edit table)."
+      ],
+      "de": [
+        "BGS Watch, behoben: Das Speichern eines Snapshots schlug mit 'invalid type: null, expected a boolean' fehl, sobald ein System der Liste keinen Stern hatte (zum Beispiel ein neu hinzugefügtes System).",
+        "BGS Watch kommt mit großen Squadrons klar: bis zu 600 Screenshots pro Scan, 500 Seiten und 5000 Systeme pro Snapshot (vorher 64, 20 und 500). Auch die Einwohnerabfrage deckt bis zu 5000 Systeme ab.",
+        "Neuer Tab Fraktionskarte (zwischen Bericht und Bearbeiten): nur die Systeme deiner Squadron als Netz um ein von dir gewähltes Zentrumssystem, in ihrer echten Entfernung in Lichtjahren. Die Ballongröße ist der Einfluss aus deinen Screenshots, Grün steigt, Rot fällt. Ein Klick auf ein System zeigt Kontrolleur, Zustand, Einwohner, Fraktionen, Stationen und Siedlungen sowie die Änderung in Punkten und Prozent. Die Positionen kommen von Spansh (es gehen nur Namen raus).",
+        "Monatsseiten: Jeder Monat ist eine eigene Seite mit Pfeilen, der neueste Monat öffnet zuerst. Die letzte Messung des Vormonats bleibt als erste Spalte erhalten, so lässt sich die erste Messung eines neuen Monats noch vergleichen.",
+        "Die Bearbeiten-Tabelle zeigt den neuesten Snapshot jetzt links, ältere sammeln sich rechts.",
+        "Die zwei verglichenen Messungen werden in zwei Farben gezeigt (Blau ist die frühere, Pink die neueste), in der Leiste und in den Diagrammen. Grün, Rot und Gelb behalten ihre Bedeutung.",
+        "Weniger Zeilen zu prüfen: Systeme deines letzten gespeicherten Snapshots gelten als bekannte Namen, und eine neue Schaltfläche speichert die unsicheren Zeilen wie gelesen (sie bleiben in der Bearbeiten-Tabelle als nicht geprüft markiert)."
+      ],
+      "es": [
+        "BGS Watch, corregido: guardar una instantánea fallaba con 'invalid type: null, expected a boolean' en cuanto un sistema de la lista no tenía estrella (por ejemplo un sistema recién añadido).",
+        "BGS Watch admite escuadrones grandes: hasta 600 capturas por lectura, 500 páginas y 5000 sistemas por instantánea (antes 64, 20 y 500), y la consulta de población cubre hasta 5000 sistemas.",
+        "Nueva pestaña Mapa de facción (entre Informe y Editar): solo los sistemas de tu escuadrón como una red alrededor de un sistema central que eliges, a su distancia real en años luz. El tamaño del globo es la influencia de tus capturas, verde sube, rojo baja. Pulsa un sistema para ver controlador, estado, población, facciones, estaciones y asentamientos, y el cambio en puntos y porcentaje. Las posiciones vienen de Spansh (solo salen nombres).",
+        "Páginas mensuales: cada mes es su propia página con flechas, el mes más reciente se abre primero. La última lectura del mes anterior se conserva como primera columna, así la primera lectura de un mes nuevo aún se puede comparar.",
+        "La tabla de edición muestra ahora la instantánea más reciente a la izquierda, las anteriores se acumulan a la derecha.",
+        "Las dos lecturas que se comparan se muestran en dos colores (azul la anterior, rosa la más reciente) en la barra y en los gráficos. Verde, rojo y amarillo mantienen su significado.",
+        "Menos filas que revisar: los sistemas de tu última instantánea guardada cuentan como nombres conocidos, y un botón nuevo guarda las filas dudosas como se leyeron (quedan marcadas como no revisadas en la tabla de edición)."
+      ],
+      "fr": [
+        "BGS Watch, corrigé : l'enregistrement d'un instantané échouait avec 'invalid type: null, expected a boolean' dès qu'un système de la liste n'avait pas d'étoile (par exemple un système récemment ajouté).",
+        "BGS Watch gère les grands escadrons : jusqu'à 600 captures par lecture, 500 pages et 5000 systèmes par instantané (avant 64, 20 et 500), et la requête de population couvre jusqu'à 5000 systèmes.",
+        "Nouvel onglet Carte de faction (entre Rapport et Modifier) : seulement les systèmes de ton escadron, en réseau autour d'un système central de ton choix, à leur vraie distance en années-lumière. La taille du ballon est l'influence lue sur tes captures, vert monte, rouge baisse. Clique sur un système pour voir contrôleur, état, population, factions, stations et colonies, et le changement en points et en pourcentage. Les positions viennent de Spansh (seuls les noms sortent).",
+        "Pages mensuelles : chaque mois est sa propre page avec des flèches, le mois le plus récent s'ouvre d'abord. La dernière lecture du mois précédent reste en première colonne : la première lecture d'un nouveau mois peut encore être comparée.",
+        "Le tableau de modification montre maintenant l'instantané le plus récent à gauche, les plus anciens s'accumulent à droite.",
+        "Les deux lectures comparées sont montrées en deux couleurs (bleu la plus ancienne, rose la plus récente) dans la barre et sur les graphiques. Vert, rouge et jaune gardent leur sens.",
+        "Moins de lignes à vérifier : les systèmes de ton dernier instantané enregistré comptent comme noms connus, et un nouveau bouton enregistre les lignes douteuses telles que lues (elles restent marquées comme non vérifiées dans le tableau de modification)."
+      ],
+      "pt-br": [
+        "BGS Watch, corrigido: salvar um instantâneo falhava com 'invalid type: null, expected a boolean' assim que um sistema da lista não tinha estrela (por exemplo um sistema recém-adicionado).",
+        "O BGS Watch aceita esquadrões grandes: até 600 capturas por leitura, 500 páginas e 5000 sistemas por instantâneo (antes 64, 20 e 500), e a consulta de população cobre até 5000 sistemas.",
+        "Nova aba Mapa da facção (entre Relatório e Editar): só os sistemas do seu esquadrão como uma rede em volta de um sistema central que você escolhe, na distância real em anos-luz. O tamanho do balão é a influência das suas capturas, verde sobe, vermelho cai. Clique num sistema para ver controlador, estado, população, facções, estações e assentamentos, e a mudança em pontos e porcentagem. As posições vêm do Spansh (só os nomes saem).",
+        "Páginas mensais: cada mês é uma página própria com setas, o mês mais recente abre primeiro. A última leitura do mês anterior fica como primeira coluna, assim a primeira leitura de um mês novo ainda pode ser comparada.",
+        "A tabela de edição agora mostra o instantâneo mais recente à esquerda, os mais antigos se acumulam à direita.",
+        "As duas leituras comparadas aparecem em duas cores (azul a anterior, rosa a mais recente) na barra e nos gráficos. Verde, vermelho e amarelo mantêm o significado.",
+        "Menos linhas para conferir: os sistemas do seu último instantâneo salvo contam como nomes conhecidos, e um botão novo salva as linhas incertas como lidas (elas ficam marcadas como não verificadas na tabela de edição)."
+      ],
+      "ru": [
+        "BGS Watch, исправлено: сохранение снимка падало с 'invalid type: null, expected a boolean', как только у одной системы в списке не было звезды (например, у только что добавленной).",
+        "BGS Watch работает с большими эскадрильями: до 600 скриншотов за чтение, 500 страниц и 5000 систем в снимке (было 64, 20 и 500), запрос населения охватывает до 5000 систем.",
+        "Новая вкладка «Карта фракции» (между «Отчётом» и «Правкой»): только системы вашей эскадрильи в виде сети вокруг выбранной центральной системы, на реальном расстоянии в световых годах. Размер шара — влияние по вашим скриншотам, зелёный — рост, красный — падение. Нажмите на систему, чтобы увидеть контролёра, состояние, население, фракции, станции и поселения, а также изменение в пунктах и процентах. Позиции берутся из Spansh (уходят только названия).",
+        "Страницы по месяцам: каждый месяц — отдельная страница со стрелками, самый новый месяц открывается первым. Последнее чтение предыдущего месяца остаётся первым столбцом, поэтому первое чтение нового месяца можно сравнить.",
+        "Таблица правки теперь показывает самый новый снимок слева, старые копятся справа.",
+        "Два сравниваемых чтения показаны двумя цветами (синий — более раннее, розовый — самое новое) в панели и на графиках. Зелёный, красный и жёлтый сохраняют своё значение.",
+        "Меньше строк для проверки: системы последнего сохранённого снимка считаются известными названиями, а новая кнопка сохраняет сомнительные строки как прочитано (в таблице правки они остаются помеченными как непроверенные)."
+      ]
+    },
+    {
       "v": "0.9.62",
       "en": [
         "Rebuilt for a cleaner antivirus result. Nothing changes for you: same features as 0.9.61."

@@ -213,7 +213,7 @@ impl Store {
 
 /// checks rows the player sends before they are stored
 pub fn check_rows(rows: &[StoredRow]) -> Result<(), String> {
-    if rows.is_empty() || rows.len() > 500 { return Err("a snapshot has 1 to 500 systems".into()); }
+    if rows.is_empty() || rows.len() > 5000 { return Err("a snapshot has 1 to 5000 systems".into()); }
     let mut seen = std::collections::HashSet::new();
     for r in rows {
         if !super::names::valid(r.system.trim()) { return Err(format!("\"{}\" is not a valid system name", r.system)); }

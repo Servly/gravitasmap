@@ -11,7 +11,7 @@ pub const FRESH_S: i64 = 6 * 3600;
 /// names per request
 const CHUNK: usize = 100;
 /// most names asked in one refresh
-const MAX_NAMES: usize = 400;
+const MAX_NAMES: usize = 5000;   // 0.9.66: was 400 (a squadron with more than a thousand systems)
 /// the biggest answer read (a page of 100 systems is about 1.2 MB)
 const MAX_BYTES: u64 = 8_000_000;
 
@@ -51,14 +51,16 @@ pub fn parse(v: &Value) -> BTreeMap<String, u64> {
 }
 
 /// the names to ask for: unique, trimmed, no control characters, at most MAX_NAMES
-pub fn clean_names(names: &[String]) -> Vec<String> {
+pub fn clean_names(names: &[String]) -> Vec<String> { clean_names_max(names, MAX_NAMES) }
+
+pub fn clean_names_max(names: &[String], max: usize) -> Vec<String> {
     let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
     for n in names {
         let t = n.split_whitespace().collect::<Vec<_>>().join(" ");
         if t.is_empty() || t.len() > 60 || t.chars().any(|c| c.is_control()) { continue; }
         if seen.insert(t.to_lowercase()) { out.push(t); }
-        if out.len() >= MAX_NAMES { break; }
+        if out.len() >= max { break; }
     }
     out
 }
@@ -125,7 +127,7 @@ mod t {
     fn names_are_cleaned_and_capped() {
         let n: Vec<String> = vec!["Serra".into(), " serra ".into(), "A\u{0}B".into(), "".into(), "Col  285 Sector".into()];
         assert_eq!(clean_names(&n), vec!["Serra".to_string(), "Col 285 Sector".to_string()]);
-        let many: Vec<String> = (0..1000).map(|i| format!("S{i}")).collect();
+        let many: Vec<String> = (0..6000).map(|i| format!("S{i}")).collect();
         assert_eq!(clean_names(&many).len(), MAX_NAMES);
     }
 

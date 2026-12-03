@@ -471,7 +471,7 @@ pub(super) fn real_csv_names() -> Option<Vec<String>> {
 fn the_real_inara_export_gives_the_squadrons_systems() {
     let Some(n) = real_csv_names() else { eprintln!("SKIPPED: the Inara CSV is not in Downloads"); return };
     println!("CSV names: {}", n.len());
-    assert_eq!(n.len(), 77);
+    assert!(n.len() >= 77, "the squadron had 77 systems on 26 Nov and 78 on 3 Dec");
 }
 
 #[test]
@@ -488,7 +488,7 @@ fn settings_are_checked() {
     assert!(apply(s.clone(), "window_min", &json!(0)).is_err());
     assert!(apply(s.clone(), "bogus", &json!(1)).is_err());
     assert!(apply(s.clone(), "shots_dir", &json!("D:\\Shots")).is_ok());
-    assert_eq!(from_value(Some(&json!({"n": 500}))).n, 64);
+    assert_eq!(from_value(Some(&json!({"n": 5000}))).n, 600);
     assert!(!from_value(None).on, "off by default");
 }
 
