@@ -16,7 +16,11 @@ const DN_SCAN = 480;
 // meridian that is in the game is not in the data, so L0 stays 0. Switch off: ?dn3d=0.
 const DN3D = !/[?&]dn3d=0(&|$)/.test(location.search);
 const dn3dOn = b => DN3D && dnLocked(b);
-const dn3dLat = (b, lat) => dn3dOn(b) && dnNorth(b) < 0 ? -lat : lat;           // north: -1 with east: -1 is the same picture as latitude turned over
+const dn3dLat = (b, lat) => dn3dOn(b) && dnNorth(b) < 0 ? -lat : lat;
+// v0.99.43: the same turn needs the longitude turned too. Turning only the latitude gave the MIRROR IMAGE of the surface (found by Burak on Hyades Sector
+// ZU-Y d68 4 b: the three construction sites stand in the order the game shows them only when both are turned, which is a turn of the globe by 180 degrees
+// about the meridian that faces the parent, not a mirror). Bodies that spin freely and the locked bodies with a barycentre above were always right.
+const dn3dLon = (b, lon) => dn3dOn(b) && dnNorth(b) < 0 ? -lon : lon;           // north: -1 with east: -1 is the same picture as latitude turned over
 const _dn3q = new THREE.Quaternion(), _dn3v = new THREE.Vector3(), _dn3x = new THREE.Vector3(), _dn3z = new THREE.Vector3(), _dn3m = new THREE.Matrix4();
 function dn3dTurn(b) {                                          // sets the globe's own turn: pole up, meridian DN.L0 towards the parent
   const W = S.world, pb = W.get(b.bodyId), pp = W.get(S.parentOf.get(b.bodyId)); if (!pb || !pp) return false;
@@ -27,7 +31,20 @@ function dn3dTurn(b) {                                          // sets the glob
   if (_dn3x.lengthSq() < 1e-18) return false; _dn3x.normalize();
   _dn3x.applyAxisAngle(y, DN.L0 * DEG);                          // lon L0 faces the parent: turn the zero meridian away from it by L0
   _dn3z.crossVectors(_dn3x, y);
-  _dn3m.makeBasis(_dn3x, y, _dn3z); b._mesh.quaternion.setFromRotationMatrix(_dn3m); return true;
+  _dn3m.makeBasis(_dn3x, y, _dn3z); b._mesh.quaternion.setFromRotationMatrix(_dn3m); dn3dPin(b); return true;
+}
+// a short cyan pin on the point that faces the parent, so a viewer sees at once that the face stays put while time runs fast
+function dn3dPin(b) {
+  const m = b._mesh; let g = b._dnPin;
+  if (!g) {
+    const R = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius || 1;
+    g = new THREE.Group(); g.userData.pin = true;
+    const mat = new THREE.LineBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: .95, depthTest: false });
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(R, 0, 0), new THREE.Vector3(R * 1.9, 0, 0)]), mat); line.renderOrder = 9;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(R * .06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, depthTest: false })); dot.position.set(R * 1.9, 0, 0); dot.renderOrder = 9;
+    g.add(line, dot); m.add(g); b._dnPin = g;
+  }
+  g.rotation.y = -DN.L0 * DEG; g.visible = true;                 // mesh x turned by L0 about the pole: the pin goes back to the parent's own direction
 }
 const dnLocked = b => !!(b && b.type !== "Star" && b.rotationalPeriodTidallyLocked && b._F && S.parentOf.get(b.bodyId) !== undefined);
 // the star that lights the body: the nearest one

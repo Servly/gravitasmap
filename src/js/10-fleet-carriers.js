@@ -311,7 +311,7 @@ function buildSurfaceSites() {
     if (!b._mesh || b.type === "Star") continue;
     (b.stations || []).forEach((st, i) => {
       const k = surfKind(st), known = st.latitude != null && st.longitude != null;
-      const lat = (known ? (typeof dn3dLat === "function" ? dn3dLat(b, st.latitude) : st.latitude) : ((i * 37 + b.bodyId * 13) % 120) - 60) * DEG, lon = (known ? st.longitude : (i * 83 + 20) % 360) * DEG;
+      const lat = (known ? (typeof dn3dLat === "function" ? dn3dLat(b, st.latitude) : st.latitude) : ((i * 37 + b.bodyId * 13) % 120) - 60) * DEG, lon = (known ? (typeof dn3dLon === "function" ? dn3dLon(b, st.longitude) : st.longitude) : (i * 83 + 20) % 360) * DEG;
       const n = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
       const v = surfVariant(st, k.k), m = surfaceModel(v); m.quaternion.setFromUnitVectors(up, n); m.position.copy(n).multiplyScalar(0.998); m.scale.setScalar(0.035);   // v0.62: the mesh is a unit sphere scaled by the radius, so these are in radii
       const bc = new THREE.Sprite(new THREE.SpriteMaterial({ map: beaconTex(), color: k.k === "sbuild" ? 0xc9b6ea : 0x8fe3a0, transparent: true, depthWrite: false, sizeAttenuation: false, blending: THREE.AdditiveBlending }));

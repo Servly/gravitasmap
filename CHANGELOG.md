@@ -4,6 +4,10 @@ Every GRAVITAS release, newest first. The same notes are in the site's **About G
 
 ## 2026 Q4
 
+### v0.99.43 · minor · 3 Dec 2026
+- Fix: on some tidally locked bodies the construction sites, ports and settlements stood on the 3D globe as a mirror image of the game. A user compared the three sites on Hyades Sector ZU-Y d68 4 b with the game: the game shows them in one order, the map in the opposite order. Since 0.99.41 the 3D globe of a locked body whose pole is turned over (see How it works, section 4) turned only the latitude of every spot, which is a mirror, not a turn. The longitude is now turned too. Checked by computer on every body with three or more known sites in Colonia (10 bodies, all right now, 4 of them were mirrored) and on 4 b. Bodies that spin freely were always right.
+- New: a tidally locked body now says so. Its label shows "tidally locked" when you select it, and on the 3D map a short blue pin stands on the spot that faces the body it orbits. When time runs fast, the pin stays on the same side of the parent while the parent moves around, so you can see that the same face always looks at it.
+
 ### v0.99.42 · minor · 3 Dec 2026
 - Fix: the GRAVITAS APP window said that Kaspersky Premium found no threat in the installer. That was true on 28 Nov, but since 29 Nov Kaspersky flags the same file with a generic detection (UDS:Trojan-PSW.Win32.Fusory.h). The window now says both, as they are, next to the VirusTotal numbers. The file did not change, and the source code is public on GitHub.
 
