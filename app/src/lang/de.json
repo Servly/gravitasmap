@@ -1503,6 +1503,8 @@
   "bgs.fm.pres": "Fraktionen im System",
   "bgs.fm.st": "Stationen und Siedlungen",
   "bgs.fm.nost": "Keine Station bekannt.",
+  "bgs.fm.fc": "Flottenträger",
+  "bgs.fm.nofac": "Ohne Fraktion",
   "tip.bgs.tab.edit": "Eine Tabelle aller gespeicherten Momentaufnahmen, in der du einen Wert, eine Zeit korrigieren oder eine Momentaufnahme löschen kannst.",
   "bgs.search.ph": "System suchen...",
   "tip.bgs.search": "Systemnamen (oder einen Teil) eingeben und Enter drücken, um seine Daten zu öffnen: jede Messung mit Zeit, Trend und letzter Änderung.",

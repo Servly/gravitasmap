@@ -1503,6 +1503,8 @@
   "bgs.fm.pres": "Factions in the system",
   "bgs.fm.st": "Stations and settlements",
   "bgs.fm.nost": "No station known.",
+  "bgs.fm.fc": "Fleet Carriers",
+  "bgs.fm.nofac": "No faction",
   "tip.bgs.tab.edit": "A table of every saved snapshot where you can correct a value, a time, or delete a snapshot.",
   "bgs.search.ph": "Search a system...",
   "tip.bgs.search": "Type a system name (or part of it) and press Enter to open its data: every reading with the time, its trend and when it last changed.",

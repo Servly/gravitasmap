@@ -87,13 +87,30 @@ pub fn summary(p: &Plan) -> Value {
 /// Saves the new snapshots (the skipped ones are not touched). Returns the ids.
 pub fn apply(p: &Plan, st: &Store, known_count: usize) -> Result<Vec<String>, String> {
     let mut ids = Vec::new();
+    let biggest = p.groups.iter().map(|g| g.rows.len()).max().unwrap_or(0);
     for g in p.groups.iter().filter(|g| g.skip.is_empty()) {
         super::snapstore::check_rows(&g.rows)?;
         let s = Snapshot {
             v: 1, id: timeutil::fmt_id(g.t), taken_utc: timeutil::fmt_iso(g.t), data_utc: timeutil::fmt_iso(g.t), legacy_minutes: None, resolution: String::new(),
-            sources: Vec::new(), pages: None, complete: known_count == 0 || g.rows.len() >= known_count, rows: g.rows.clone(), reader: "csv".into(), imported: true, proposal_id: String::new(),
+            sources: Vec::new(), pages: None, complete: is_complete(g.rows.len(), known_count, biggest), rows: g.rows.clone(), reader: "csv".into(), imported: true, proposal_id: String::new(),
         };
         ids.push(st.save(s)?);
     }
     Ok(ids)
+}
+
+/// 0.9.66: an imported snapshot is complete when it has as many systems as the list you know now, OR as many as the biggest snapshot in the same file. An old file written when the
+/// squadron had 77 systems stays complete after the 78th arrived (it was marked incomplete before: yellow "!" columns and "N incomplete" in the bar).
+pub fn is_complete(rows: usize, known_count: usize, biggest_in_file: usize) -> bool { known_count == 0 || rows >= known_count || rows >= biggest_in_file }
+
+#[cfg(test)]
+mod complete_tests {
+    use super::is_complete;
+    #[test]
+    fn an_old_77_row_file_stays_complete_when_the_list_has_grown_to_78() {
+        assert!(is_complete(77, 78, 77), "all snapshots of the file have 77 systems");
+        assert!(is_complete(78, 78, 78));
+        assert!(!is_complete(60, 78, 77), "a really partial snapshot stays incomplete");
+        assert!(is_complete(5, 0, 5), "no known list: nothing to compare with");
+    }
 }

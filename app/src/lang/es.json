@@ -1503,6 +1503,8 @@
   "bgs.fm.pres": "Facciones en el sistema",
   "bgs.fm.st": "Estaciones y asentamientos",
   "bgs.fm.nost": "No se conoce ninguna estación.",
+  "bgs.fm.fc": "Portaaviones de flota",
+  "bgs.fm.nofac": "Sin facción",
   "tip.bgs.tab.edit": "Una tabla de todas las instantáneas guardadas donde puedes corregir un valor, una hora o borrar una instantánea.",
   "bgs.search.ph": "Buscar un sistema...",
   "tip.bgs.search": "Escribe el nombre de un sistema (o parte) y pulsa Enter para abrir sus datos: cada lectura con su hora, su tendencia y cuándo cambió por última vez.",

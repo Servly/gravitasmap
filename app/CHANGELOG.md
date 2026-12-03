@@ -2,6 +2,12 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.67
+- Faction map: opening a system no longer zooms the map out. The zoom stays as you set it.
+- Faction map: click empty space to close the side panel.
+- Faction map: stations and settlements are grouped under their faction and open with a click. Fleet carriers are shown in one group of their own.
+- BGS Watch: an old file you import (for example with 77 systems) stays complete when the list of your systems has grown since.
+
 ## 0.9.66
 - BGS Watch, fixed: saving a snapshot failed with 'invalid type: null, expected a boolean' as soon as one system in the list had no star (for example a newly added system).
 - BGS Watch handles big squadrons: up to 600 screenshots per scan, 500 pages and 5000 systems per snapshot (it was 64, 20 and 500), and the population call covers up to 5000 systems.

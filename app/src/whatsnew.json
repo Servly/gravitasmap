@@ -1,6 +1,45 @@
 {
   "versions": [
     {
+      "v": "0.9.67",
+      "en": [
+        "Faction map: opening a system no longer zooms the map out. The zoom stays as you set it.",
+        "Faction map: click empty space to close the side panel.",
+        "Faction map: stations and settlements are grouped under their faction and open with a click. Fleet carriers are shown in one group of their own.",
+        "BGS Watch: an old file you import (for example with 77 systems) stays complete when the list of your systems has grown since."
+      ],
+      "de": [
+        "Fraktionskarte: Beim Öffnen eines Systems zoomt die Karte nicht mehr heraus. Der Zoom bleibt, wie du ihn gesetzt hast.",
+        "Fraktionskarte: Ein Klick auf leere Fläche schließt die Seitenleiste.",
+        "Fraktionskarte: Stationen und Siedlungen sind unter ihrer Fraktion gruppiert und öffnen sich per Klick. Flottenträger stehen in einer eigenen Gruppe.",
+        "BGS Watch: Eine importierte alte Datei (zum Beispiel mit 77 Systemen) bleibt vollständig, auch wenn die Liste deiner Systeme inzwischen gewachsen ist."
+      ],
+      "es": [
+        "Mapa de facción: abrir un sistema ya no aleja el zoom. El zoom se queda como lo pusiste.",
+        "Mapa de facción: un clic en el espacio vacío cierra el panel lateral.",
+        "Mapa de facción: las estaciones y asentamientos se agrupan bajo su facción y se abren con un clic. Los portaaviones de flota van en un grupo propio.",
+        "BGS Watch: un archivo antiguo importado (por ejemplo con 77 sistemas) sigue completo aunque la lista de tus sistemas haya crecido."
+      ],
+      "fr": [
+        "Carte de faction : ouvrir un système n'éloigne plus le zoom. Le zoom reste comme tu l'as réglé.",
+        "Carte de faction : un clic dans le vide ferme le panneau latéral.",
+        "Carte de faction : les stations et colonies sont regroupées sous leur faction et s'ouvrent d'un clic. Les porte-vaisseaux de flotte ont leur propre groupe.",
+        "BGS Watch : un ancien fichier importé (par exemple de 77 systèmes) reste complet même si la liste de tes systèmes a grandi."
+      ],
+      "pt-br": [
+        "Mapa de facção: abrir um sistema não afasta mais o zoom. O zoom fica como você definiu.",
+        "Mapa de facção: clicar no espaço vazio fecha o painel lateral.",
+        "Mapa de facção: estações e assentamentos ficam agrupados sob a facção e abrem com um clique. Os porta-frotas ficam em um grupo próprio.",
+        "BGS Watch: um arquivo antigo importado (por exemplo com 77 sistemas) continua completo mesmo que a lista dos seus sistemas tenha crescido."
+      ],
+      "ru": [
+        "Карта фракции: открытие системы больше не отдаляет масштаб. Масштаб остаётся таким, как вы его задали.",
+        "Карта фракции: клик по пустому месту закрывает боковую панель.",
+        "Карта фракции: станции и поселения сгруппированы по фракции и раскрываются по клику. Флотоносцы собраны в отдельную группу.",
+        "BGS Watch: импортированный старый файл (например, с 77 системами) остаётся полным, даже если список ваших систем вырос."
+      ]
+    },
+    {
       "v": "0.9.66",
       "en": [
         "BGS Watch, fixed: saving a snapshot failed with 'invalid type: null, expected a boolean' as soon as one system in the list had no star (for example a newly added system).",

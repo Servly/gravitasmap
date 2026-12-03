@@ -140,14 +140,22 @@
       }
       o += "<h4>" + esc(tr("bgs.fm.st")) + "</h4>";
       if (!s.st || !s.st.length) o += '<p class="note">' + esc(tr("bgs.fm.nost")) + "</p>";
-      else s.st.forEach(function (x) { o += '<div class="fm-st"><b>' + esc(x.n) + "</b><span>" + esc((x.t || "") + (x.c ? " · " + x.c : "") + (x.d != null ? " · " + Math.round(x.d) + " ls" : "")) + "</span></div>"; });
+      else {
+        var grp = {}, order = [], fcs = [];
+        s.st.forEach(function (x) { if (/carrier/i.test(x.t || "")) { fcs.push(x); return; } var k = x.c || ""; if (!grp[k]) { grp[k] = []; order.push(k); } grp[k].push(x); });
+        order.sort(function (a, b) { return (V.fac && b === V.fac) - (V.fac && a === V.fac) || grp[b].length - grp[a].length; });
+        var row = function (x) { return '<div class="fm-st"><b>' + esc(x.n) + "</b><span>" + esc((x.t || "") + (x.d != null ? " · " + Math.round(x.d) + " ls" : "")) + "</span></div>"; };
+        var det = function (title, arr, open, mine) { return '<details class="fm-grp"' + (open ? " open" : "") + "><summary" + (mine ? ' class="mine"' : "") + ">" + esc(title) + " <em>" + arr.length + "</em></summary>" + arr.map(row).join("") + "</details>"; };
+        order.forEach(function (k) { o += det(k || tr("bgs.fm.nofac"), grp[k], false, V.fac && k === V.fac); });
+        if (fcs.length) o += det(tr("bgs.fm.fc"), fcs, false, false);
+      }
       side.innerHTML = o;
     }
 
     // ----- pan, zoom, click -----
     var drag = null;
-    svgBox.addEventListener("pointerdown", function (e) { if (e.target.closest && e.target.closest("[data-fm]")) return; drag = { x: e.clientX, y: e.clientY, ox: st.ox, oy: st.oy }; try { svgBox.setPointerCapture(e.pointerId); } catch (er) {} });
-    svgBox.addEventListener("pointermove", function (e) { if (!drag) return; var r = svgBox.getBoundingClientRect(), sc = st.W / Math.max(1, r.width); st.ox = drag.ox + (e.clientX - drag.x) * sc; st.oy = drag.oy + (e.clientY - drag.y) * sc; draw(); });
+    svgBox.addEventListener("pointerdown", function (e) { if (e.target.closest && e.target.closest("[data-fm]")) return; drag = { x: e.clientX, y: e.clientY, ox: st.ox, oy: st.oy }; st.moved = false; try { svgBox.setPointerCapture(e.pointerId); } catch (er) {} });
+    svgBox.addEventListener("pointermove", function (e) { if (!drag) return; if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) st.moved = true; var r = svgBox.getBoundingClientRect(), sc = st.W / Math.max(1, r.width); st.ox = drag.ox + (e.clientX - drag.x) * sc; st.oy = drag.oy + (e.clientY - drag.y) * sc; draw(); });
     svgBox.addEventListener("pointerup", function () { drag = null; });
     svgBox.addEventListener("pointercancel", function () { drag = null; });
     svgBox.addEventListener("wheel", function (e) {
@@ -158,7 +166,8 @@
     root.addEventListener("click", function (e) {
       var n = e.target.closest && e.target.closest("[data-fm]");
       if (n) { st.sel = n.getAttribute("data-fm"); draw(); return; }
-      if (e.target.closest && e.target.closest("[data-fmx]")) { st.sel = null; draw(); }
+      if (e.target.closest && e.target.closest("[data-fmx]")) { st.sel = null; draw(); return; }
+      if (st.sel && !st.moved && e.target.closest && svgBox.contains(e.target)) { st.sel = null; draw(); }
     });
     selC.onchange = function () { st.center = selC.value; LS.set("gvFmCenter", st.center); st.fit = true; draw(); };
     rng.onchange = function () { var v = parseFloat(String(rng.value).replace(",", ".")); if (!isFinite(v)) { rng.value = st.range; return; } st.range = Math.max(1, Math.min(500, v)); rng.value = st.range; LS.set("gvFmRange", st.range); draw(); };
@@ -170,7 +179,7 @@
     var lastRev = -1;
     function tick() {
       if (!root.isConnected || !root.offsetParent) return;
-      var w = Math.round(svgBox.clientWidth || 800); if (w > 200 && Math.abs(w - st.W) > 8) { st.W = w; st.H = Math.max(420, Math.round(w * 0.64)); st.fit = true; lastRev = -1; }
+      var w = Math.round(svgBox.clientWidth || 800); if (w > 200 && !st.measured) { st.measured = true; if (Math.abs(w - st.W) > 8) { st.W = w; st.H = Math.max(420, Math.round(w * 0.64)); st.fit = true; lastRev = -1; } }
       var rev = BG.store ? BG.store.rev : 0;
       if (rev !== lastRev) { lastRev = rev; if (!st.asked && model()) first(); draw(); }
     }

@@ -142,4 +142,5 @@ svg circle[data-tip]:hover,svg rect[data-tip]:not([fill="transparent"]):hover{st
 .fm-pr span.mine{color:var(--good);font-weight:600}.fm-pr i{display:block;height:5px;border-radius:3px;background:rgba(var(--vi-rgb),.5)}.fm-pr b{text-align:right;font-weight:500}
 .fm-st{padding:3px 0;border-top:1px solid var(--line);font-size:12px}.fm-st b{display:block;font-weight:600}.fm-st span{color:var(--dim)}
 .fm-legend{margin:6px 0 0}
+.fm-grp{border-top:1px solid var(--line)}.fm-grp summary{cursor:pointer;padding:5px 0;font-weight:600;font-size:12.5px}.fm-grp summary.mine{color:#7dff9b}.fm-grp summary em{font-style:normal;color:var(--dim);font-weight:400;margin-left:4px}.fm-grp .fm-st{padding-left:10px}
 @media(max-width:900px){.fm-stage{flex-direction:column}.fm-side{flex-basis:auto;max-height:none}}
