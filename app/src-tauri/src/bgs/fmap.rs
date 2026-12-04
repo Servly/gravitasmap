@@ -48,6 +48,7 @@ pub fn compact(r: &Value) -> Option<(String, Value)> {
     let mut o = Map::new();
     o.insert("name".into(), json!(name));
     o.insert("x".into(), json!(x)); o.insert("y".into(), json!(y)); o.insert("z".into(), json!(z));
+    if let Some(id) = r.get("id64").and_then(|v| v.as_u64()) { o.insert("id".into(), json!(id.to_string())); }
     o.insert("ctrl".into(), s(r, "controlling_minor_faction"));
     o.insert("state".into(), s(r, "controlling_minor_faction_state"));
     o.insert("pop".into(), r.get("population").and_then(|v| v.as_u64()).map(|n| json!(n)).unwrap_or(Value::Null));

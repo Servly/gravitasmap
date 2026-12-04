@@ -48,6 +48,24 @@
           "url": "https://inara.cz/elite/minorfaction-presence/*"
         },
         {
+          "url": "https://inara.cz/elite/cmdr/*"
+        },
+        {
+          "url": "https://inara.cz/elite/starsystem/*"
+        },
+        {
+          "url": "https://inara.cz/elite/starsystem/?search=*"
+        },
+        {
+          "url": "https://spansh.co.uk/search/*"
+        },
+        {
+          "url": "https://spansh.co.uk/system/*"
+        },
+        {
+          "url": "https://spansh.co.uk/system/*#system-factions"
+        },
+        {
           "url": "https://edsy.org/"
         },
         {

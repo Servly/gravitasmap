@@ -2,6 +2,11 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.71
+- Fixed: the Spansh and Inara links in the Faction map panel now open in your default browser (they were blocked). Spansh opens the system's page on its Factions section.
+- Fixed: the two Inara commander links on the About page now open, and the thanks list is tidy (names stay on one line).
+- Faction map: a fleet carrier in the system panel shows its own name (for example [TRGE] ZULUMKAR) with its call sign, when Spansh has the name.
+
 ## 0.9.70
 - Faction map: next to the system name a button copies the name, and links open the system on Spansh or Inara (you choose).
 - Start-up: the GRAVITAS logo shows while the window loads, and the window starts dark instead of white.

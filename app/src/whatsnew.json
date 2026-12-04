@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "v": "0.9.71",
+      "en": [
+        "Fixed: the Spansh and Inara links in the Faction map panel now open in your default browser (they were blocked). Spansh opens the system's page on its Factions section.",
+        "Fixed: the two Inara commander links on the About page now open, and the thanks list is tidy (names stay on one line).",
+        "Faction map: a fleet carrier in the system panel shows its own name (for example [TRGE] ZULUMKAR) with its call sign, when Spansh has the name."
+      ],
+      "de": [
+        "Behoben: Die Spansh- und Inara-Links im Panel der Fraktionskarte öffnen sich jetzt in deinem Standardbrowser (sie waren blockiert). Spansh öffnet die Seite des Systems bei den Fraktionen.",
+        "Behoben: Die beiden Inara-Kommandanten-Links auf der Über-Seite öffnen sich jetzt, und die Danksagungsliste ist aufgeräumt (Namen bleiben in einer Zeile).",
+        "Fraktionskarte: Ein Fleet Carrier im Systempanel zeigt seinen eigenen Namen (zum Beispiel [TRGE] ZULUMKAR) mit seinem Rufzeichen, wenn Spansh den Namen hat."
+      ],
+      "es": [
+        "Corregido: los enlaces de Spansh e Inara en el panel del mapa de facciones ya se abren en tu navegador predeterminado (estaban bloqueados). Spansh abre la página del sistema en su sección de facciones.",
+        "Corregido: los dos enlaces de comandantes de Inara en la página Acerca de ya se abren, y la lista de agradecimientos queda ordenada (los nombres caben en una línea).",
+        "Mapa de facciones: un portaaviones de flota en el panel del sistema muestra su propio nombre (por ejemplo [TRGE] ZULUMKAR) con su indicativo, cuando Spansh tiene el nombre."
+      ],
+      "fr": [
+        "Corrigé : les liens Spansh et Inara du panneau de la carte des factions s'ouvrent maintenant dans ton navigateur par défaut (ils étaient bloqués). Spansh ouvre la page du système sur sa section des factions.",
+        "Corrigé : les deux liens de commandants Inara de la page À propos s'ouvrent maintenant, et la liste des remerciements est mieux alignée (les noms tiennent sur une ligne).",
+        "Carte des factions : un porte-vaisseaux de flotte dans le panneau du système affiche son propre nom (par exemple [TRGE] ZULUMKAR) avec son indicatif, quand Spansh a le nom."
+      ],
+      "pt-br": [
+        "Corrigido: os links do Spansh e do Inara no painel do mapa de facções agora abrem no seu navegador padrão (estavam bloqueados). O Spansh abre a página do sistema na seção de facções.",
+        "Corrigido: os dois links de comandantes do Inara na página Sobre agora abrem, e a lista de agradecimentos ficou organizada (os nomes cabem em uma linha).",
+        "Mapa de facções: um porta-aviões de frota no painel do sistema mostra o próprio nome (por exemplo [TRGE] ZULUMKAR) com o indicativo, quando o Spansh tem o nome."
+      ],
+      "ru": [
+        "Исправлено: ссылки на Spansh и Inara в панели карты фракций теперь открываются в вашем браузере по умолчанию (они были заблокированы). Spansh открывает страницу системы на разделе фракций.",
+        "Исправлено: две ссылки на командиров Inara на странице «О программе» теперь открываются, а список благодарностей аккуратнее (имена в одну строку).",
+        "Карта фракций: флотский носитель в панели системы показывает своё имя (например [TRGE] ZULUMKAR) и позывной, если имя есть у Spansh."
+      ]
+    },
+    {
       "v": "0.9.70",
       "en": [
         "Faction map: next to the system name a button copies the name, and links open the system on Spansh or Inara (you choose).",

@@ -182,7 +182,8 @@
       var mp = st.bodies && st.bodies[name.toLowerCase()]; if (!mp || typeof mp !== "object") return;
       [].forEach.call(side.querySelectorAll(".fm-st[data-sn]"), function (el) {
         var b = mp[el.getAttribute("data-sn")], em = el.querySelector(".fm-bd"); if (!b || !em) return;
-        em.textContent = " · " + (b.x ? "" : "≈ ") + b.b; if (!b.x) em.title = tr("bgs.fm.nearbody");
+        if (b.n && !el.getAttribute("data-fn")) { var nb = el.querySelector("b"), sp = el.querySelector("span"); if (nb && sp && sp.firstChild) { sp.firstChild.textContent = nb.textContent + " · " + sp.firstChild.textContent; nb.textContent = b.n; el.setAttribute("data-fn", "1"); } }
+        if (b.b) { em.textContent = " · " + (b.x ? "" : "≈ ") + b.b; if (!b.x) em.title = tr("bgs.fm.nearbody"); }
       });
     }
     function bodies(name) {
@@ -190,7 +191,7 @@
       if (cur) { fillBodies(name); return; }
       if (!invoke || !st.data || st.data.off || st.bodyAsk === key) return;
       st.bodyAsk = key;
-      invoke("bgs_fmap_bodies", { system: name }).then(function (r) { st.bodies[key] = r && r.ok && r.map ? r.map : {}; if (st.sel === name) fillBodies(name); }).catch(function () { st.bodies[key] = {}; });
+      invoke("bgs_fmap_bodies", { system: name }).then(function (r) { st.ids = st.ids || {}; if (r && r.ok && r.id) st.ids[key] = r.id; st.bodies[key] = r && r.ok && r.map ? r.map : {}; if (st.sel === name) fillBodies(name); }).catch(function () { st.bodies[key] = {}; });
     }
 
     // ----- pan, zoom, click -----
@@ -217,7 +218,8 @@
       var lk = e.target.closest && e.target.closest("[data-fmu]");
       if (lk && st.sel) {
         e.preventDefault(); var q = encodeURIComponent(st.sel);
-        BG.openUrl(lk.getAttribute("data-fmu") === "s" ? "https://spansh.co.uk/search/" + q : "https://inara.cz/elite/starsystem/?search=" + q);
+        var V = st.view, sy = V && V.g.filter(function (x) { return x.name === st.sel; })[0], sid = (sy && sy.id) || (st.ids && st.ids[st.sel.toLowerCase()]);
+        BG.openUrl(lk.getAttribute("data-fmu") === "s" ? (/^\d+$/.test(sid || "") ? "https://spansh.co.uk/system/" + sid + "#system-factions" : "https://spansh.co.uk/search/" + q) : "https://inara.cz/elite/starsystem/?search=" + q);
         return;
       }
       if (st.sel && !st.moved && e.target.closest && svgBox.contains(e.target)) { st.sel = null; draw(); }
