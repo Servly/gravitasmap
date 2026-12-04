@@ -36,6 +36,7 @@ mod hud;
 mod pyval;
 mod journal;
 mod overlay;
+mod splash;
 mod live;
 mod menu;
 mod updater;
@@ -219,7 +220,7 @@ fn send_feedback(args: serde_json::Value) -> Result<String, String> {
 #[tauri::command(async)]
 fn prefs_get() -> serde_json::Value {
     serde_json::json!({
-        "autostart": { "supported": !cfg!(feature = "store"), "on": !cfg!(feature = "store") && appprefs::autostart_on() },
+        "autostart": { "supported": false, "on": false },   // start with Windows was removed from every build (4 Dec 2026)
         "minimize_to_tray": appprefs::minimize_to_tray(),
         "close_to_tray": appprefs::close_to_tray(),
         "folders": appprefs::folders(),
@@ -232,9 +233,9 @@ fn theme_get() -> serde_json::Value { appprefs::theme_get() }
 #[tauri::command]
 fn theme_set(value: serde_json::Value) -> bool { appprefs::theme_set(&value) }
 
-/// Start with Windows on or off (current user only). Returns whether it is now as asked.
+/// Start with Windows was removed (4 Dec 2026): turning it on is refused, turning it off deletes an old entry. Kept so an old page script does not fail.
 #[tauri::command(async)]
-fn autostart_set(on: bool) -> bool { !cfg!(feature = "store") && appprefs::autostart_set(on) }
+fn autostart_set(on: bool) -> bool { if on { false } else { appprefs::autostart_remove() } }
 
 /// The two tray switches (nothing else can be set through here).
 #[tauri::command]
@@ -774,14 +775,17 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .on_page_load(|wv, p| { if wv.label() == "main" && matches!(p.event(), tauri::webview::PageLoadEvent::Finished) { splash::close(); } })   // (the start-up logo goes once the main page has loaded)
         .manage(shared)
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = menu::APP.set(handle.clone());
+            if !appprefs::started_hidden() { splash::show(); }   // the start-up logo (not when Windows started the app hidden in the tray)
             if let Some(w) = app.get_webview_window("main") { menu::set_visible(&w, true); }   // (the low memory level from the first moment)
             if appprefs::started_hidden() {   // started by Windows at sign-in: stay in the tray until the player opens the window
                 if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); menu::set_visible(&w, false); }
             }
+            let _ = appprefs::autostart_remove();   // an older version may have left a start-with-Windows entry: delete it (nothing else is touched)
             updater::start(handle.clone(), true);
             start_occlusion_watch(handle.clone());
             {
@@ -810,7 +814,7 @@ fn main() {
             }
             if let Some(p) = settings_file(&handle) {
                 let _ = FRESH.set(!p.exists()); // (before anything writes: a first install has no settings file yet)
-                if let Some(d) = p.parent() { history::init(d.join("combats.json")); history::init_hunts(d.join("hunts.json")); history::init_debriefs(d.join("debriefs.json")); }
+                if let Some(d) = p.parent() { history::init(d.join("combats.json")); history::init_hunts(d.join("hunts.json")); /* DEBRIEF records are NOT saved to disk (Burak, 4 Dec 2026): no history::init_debriefs, so DHIST stays None and no debriefs.json is ever written. The report of the fight just ended still shows in the game from memory (debrief.rs end() sets `last`). */ }
                 store::init(p);
             }
             if !load_flag(&handle, "auto_update", true) {

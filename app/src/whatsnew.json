@@ -1,6 +1,51 @@
 {
   "versions": [
     {
+      "v": "0.9.70",
+      "en": [
+        "Faction map: next to the system name a button copies the name, and links open the system on Spansh or Inara (you choose).",
+        "Start-up: the GRAVITAS logo shows while the window loads, and the window starts dark instead of white.",
+        "Start with Windows is removed (the app no longer adds itself to Windows start-up, and removes an entry made by an older version).",
+        "Debrief: the report of each fight now stays in memory only and is not saved to a file.",
+        "Fixed: after changing the language, the Journal card could show a raw key (journal.empty) instead of its text."
+      ],
+      "de": [
+        "Fraktionskarte: Neben dem Systemnamen kopiert eine Schaltfläche den Namen, und Links öffnen das System auf Spansh oder Inara (du wählst).",
+        "Start: Das GRAVITAS-Logo erscheint, während das Fenster lädt, und das Fenster startet dunkel statt weiß.",
+        "Start mit Windows entfernt (die App trägt sich nicht mehr in den Windows-Start ein und entfernt einen Eintrag einer älteren Version).",
+        "Debrief: Der Bericht jedes Kampfes bleibt nur im Speicher und wird nicht in eine Datei gespeichert.",
+        "Behoben: Nach dem Sprachwechsel konnte die Journal-Karte einen Rohschlüssel (journal.empty) statt ihres Textes zeigen."
+      ],
+      "es": [
+        "Mapa de facciones: junto al nombre del sistema un botón copia el nombre, y unos enlaces abren el sistema en Spansh o Inara (tú eliges).",
+        "Inicio: el logo de GRAVITAS aparece mientras carga la ventana, y la ventana arranca oscura en lugar de blanca.",
+        "Se quita Iniciar con Windows (la app ya no se añade al inicio de Windows y elimina una entrada creada por una versión anterior).",
+        "Debrief: el informe de cada combate queda solo en memoria y no se guarda en un archivo.",
+        "Corregido: tras cambiar el idioma, la tarjeta del Diario podía mostrar una clave sin traducir (journal.empty) en lugar de su texto."
+      ],
+      "fr": [
+        "Carte des factions : à côté du nom du système, un bouton copie le nom, et des liens ouvrent le système sur Spansh ou Inara (au choix).",
+        "Démarrage : le logo GRAVITAS s'affiche pendant le chargement de la fenêtre, et la fenêtre démarre sombre au lieu de blanche.",
+        "Le démarrage avec Windows est retiré (l'application ne s'ajoute plus au démarrage de Windows et supprime une entrée faite par une ancienne version).",
+        "Debrief : le rapport de chaque combat reste seulement en mémoire et n'est pas enregistré dans un fichier.",
+        "Corrigé : après un changement de langue, la carte Journal pouvait afficher une clé brute (journal.empty) au lieu de son texte."
+      ],
+      "pt-br": [
+        "Mapa de facções: ao lado do nome do sistema um botão copia o nome, e links abrem o sistema no Spansh ou no Inara (você escolhe).",
+        "Início: o logo do GRAVITAS aparece enquanto a janela carrega, e a janela começa escura em vez de branca.",
+        "Iniciar com o Windows foi removido (o app não se adiciona mais à inicialização do Windows e remove uma entrada feita por uma versão antiga).",
+        "Debrief: o relatório de cada luta fica só na memória e não é salvo em arquivo.",
+        "Corrigido: após trocar o idioma, o cartão Diário podia mostrar uma chave crua (journal.empty) em vez do texto."
+      ],
+      "ru": [
+        "Карта фракций: рядом с названием системы кнопка копирует название, а ссылки открывают систему на Spansh или Inara (на ваш выбор).",
+        "Запуск: пока окно загружается, показывается логотип GRAVITAS, а окно запускается тёмным, а не белым.",
+        "Запуск вместе с Windows убран (приложение больше не добавляет себя в автозагрузку Windows и удаляет запись, сделанную старой версией).",
+        "Debrief: отчёт о каждом бою остаётся только в памяти и не сохраняется в файл.",
+        "Исправлено: после смены языка карточка Журнала могла показывать сырой ключ (journal.empty) вместо текста."
+      ]
+    },
+    {
       "v": "0.9.69",
       "en": [
         "Light on the PC: when the window is in the tray, minimised or under the game, its page is paused and the browser keeps little memory (in our test about 85 MB instead of about 460 MB, and almost no processor).",

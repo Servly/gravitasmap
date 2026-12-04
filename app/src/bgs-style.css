@@ -136,6 +136,8 @@ svg circle[data-tip]:hover,svg rect[data-tip]:not([fill="transparent"]):hover{st
 @media(prefers-reduced-motion:reduce){.fm-side{transition-duration:.01ms}}
 .fm-side h3{margin:0 24px 8px 0;font-size:16px}
 .fm-side h4{margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.fm-cp{background:transparent;border:1px solid var(--line,#ffffff22);border-radius:5px;color:var(--dim);font-size:12px;line-height:1;padding:2px 6px;margin-left:6px;cursor:pointer;vertical-align:middle}.fm-cp:hover{color:var(--text,#fff)}
+.fm-lk{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-size:12px;color:var(--dim)}.fm-lk a{color:var(--accent,#9b8cff);text-decoration:underline;cursor:pointer}
 .fm-x{position:absolute;top:8px;right:10px;background:transparent;border:0;color:var(--dim);font-size:20px;cursor:pointer}
 .fm-kv{display:flex;justify-content:space-between;gap:10px;padding:2px 0}.fm-kv span{color:var(--dim)}.fm-kv.fm-sub{color:var(--faint);font-size:12px}
 .fm-mine{font-style:normal;font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--good);color:var(--good);margin-left:4px}

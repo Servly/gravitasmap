@@ -2,6 +2,13 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.70
+- Faction map: next to the system name a button copies the name, and links open the system on Spansh or Inara (you choose).
+- Start-up: the GRAVITAS logo shows while the window loads, and the window starts dark instead of white.
+- Start with Windows is removed (the app no longer adds itself to Windows start-up, and removes an entry made by an older version).
+- Debrief: the report of each fight now stays in memory only and is not saved to a file.
+- Fixed: after changing the language, the Journal card could show a raw key (journal.empty) instead of its text.
+
 ## 0.9.69
 - Light on the PC: when the window is in the tray, minimised or under the game, its page is paused and the browser keeps little memory (in our test about 85 MB instead of about 460 MB, and almost no processor).
 - Light on the PC: the System map picture window closes when the card is not on the screen, and the overlay loop rests while nothing on the screen changes.

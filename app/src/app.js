@@ -30,7 +30,7 @@
     $$("[data-i18n-title]").forEach(function (e) { e.title = t(e.dataset.i18nTitle); });
     $("#ribbon").textContent = t("ribbon") + " \u00b7 v" + version;
     $("#ver").textContent = t("about.version", { v: version });
-    renderHello(); renderModes(); renderLangs(); renderLog(); renderChip(); renderSyncCard(); renderAbout(); buildPages(); var uc = $("#updCard"); if (uc) { uc._built = false; renderUpdates(); }
+    renderHello(); renderModes(); renderLangs(); shown = null; renderLog(); renderChip(); renderSyncCard(); renderAbout(); buildPages(); var uc = $("#updCard"); if (uc) { uc._built = false; renderUpdates(); }
     requestAnimationFrame(moveInd);
   }
   function setLang(code) {

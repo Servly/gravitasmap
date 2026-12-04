@@ -41,20 +41,15 @@ pub fn autostart_on() -> bool {
     std::env::current_exe().map(|e| text == run_value(&e)).unwrap_or(false)
 }
 
-/// Switches it on or off for the current user only (HKCU, no administrator rights). Returns whether the state is now the wanted one.
-pub fn autostart_set(on: bool) -> bool {
+/// START WITH WINDOWS WAS REMOVED (Burak, 4 Dec 2026, in every build): the app never writes a Run entry any more.
+/// This only deletes the entry an older version may have made for this exe (current user, no administrator rights). Returns whether it is gone.
+pub fn autostart_remove() -> bool {
     use windows::core::PCWSTR;
-    use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    use windows::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
+    if !autostart_on() { return true; }
     let (key, name) = (wide(RUN_KEY), wide(RUN_NAME));
-    if on {
-        let Ok(exe) = std::env::current_exe() else { return false };
-        let v = wide(&run_value(&exe));
-        let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32) };
-        if r.0 != 0 { return false; }
-    } else {
-        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr())) };
-    }
-    autostart_on() == on
+    let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr())) };
+    !autostart_on()
 }
 
 /// Started by Windows at sign-in (the flag the Run entry carries): the window stays in the tray.

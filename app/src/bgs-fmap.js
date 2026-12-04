@@ -145,7 +145,8 @@
       var V = st.view; if (!V) return;
       var s = V.g.filter(function (x) { return x.name === name; })[0]; if (!s) { side.hidden = true; return; }
       var m = V.infs[name.toLowerCase()], M = model(), q = V.L.filter(function (x) { return x.s === s; })[0], o = "";
-      o += '<button type="button" class="fm-x" data-fmx="1" aria-label="' + esc(tr("bgs.fm.close")) + '">×</button><h3>' + esc(s.name) + "</h3>";
+      o += '<button type="button" class="fm-x" data-fmx="1" aria-label="' + esc(tr("bgs.fm.close")) + '">×</button><h3>' + esc(s.name) + ' <button type="button" class="fm-cp" data-fmcp="1" data-tip="' + esc(tr("tip.bgs.fm.copy")) + '" aria-label="' + esc(tr("tip.bgs.fm.copy")) + '">⧉</button></h3>'
+        + '<div class="fm-lk"><span>' + esc(tr("bgs.fm.open")) + '</span><a href="#" data-fmu="s" data-tip="' + esc(tr("tip.bgs.fm.spansh")) + '">Spansh</a><a href="#" data-fmu="i" data-tip="' + esc(tr("tip.bgs.fm.inara")) + '">Inara</a></div>';
       o += '<div class="fm-kv"><span>' + esc(tr("bgs.fm.ctrl")) + "</span><b>" + esc(s.ctrl || "-") + (V.fac && s.ctrl === V.fac ? ' <i class="fm-mine">' + esc(tr("bgs.fm.squad")) + "</i>" : "") + "</b></div>";
       if (s.state) o += '<div class="fm-kv"><span>' + esc(tr("bgs.fm.state")) + "</span><b>" + esc(s.state) + "</b></div>";
       if (s.pop != null) o += '<div class="fm-kv"><span>' + esc(tr("bgs.fm.pop")) + "</span><b>" + esc(Number(s.pop).toLocaleString(BG.lang || undefined)) + "</b></div>";
@@ -207,6 +208,18 @@
       var n = e.target.closest && e.target.closest("[data-fm]");
       if (n) { st.sel = n.getAttribute("data-fm"); draw(); return; }
       if (e.target.closest && e.target.closest("[data-fmx]")) { st.sel = null; draw(); return; }
+      var cp = e.target.closest && e.target.closest("[data-fmcp]");
+      if (cp && st.sel) {
+        var nm = st.sel, done = function () { cp.textContent = "✓"; setTimeout(function () { cp.textContent = "⧉"; }, 1200); };
+        try { navigator.clipboard.writeText(nm).then(done, function () {}); } catch (er) {}
+        return;
+      }
+      var lk = e.target.closest && e.target.closest("[data-fmu]");
+      if (lk && st.sel) {
+        e.preventDefault(); var q = encodeURIComponent(st.sel);
+        BG.openUrl(lk.getAttribute("data-fmu") === "s" ? "https://spansh.co.uk/search/" + q : "https://inara.cz/elite/starsystem/?search=" + q);
+        return;
+      }
       if (st.sel && !st.moved && e.target.closest && svgBox.contains(e.target)) { st.sel = null; draw(); }
     });
     selC.onchange = function () { st.center = selC.value; LS.set("gvFmCenter", st.center); st.fit = true; draw(); };

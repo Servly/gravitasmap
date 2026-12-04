@@ -84,10 +84,10 @@ whether the game's own Esc menu is open or while you drag a window in Edit HUD (
 (2) *Debrief mode, only if you switch it on (off by default):* it follows the keys that the game's own Bindings file binds to SHIP actions (Forward Thrust, Flight Assist, Boost, Primary Fire...) and
 the mouse's movement, buttons and wheel, about every 8 ms, so that a window can show what you press and a report can show how a fight went (`inputs.rs`, `debrief.rs`). It looks ONLY while the game is
 in front, you are in your ship (not the fighter, the SRV or on foot), and no panel or menu is open. No other key is ever looked at: a key that is not bound to a ship action is not read, so what you
-type in chat or in another program is never seen. Outside those moments nothing is read at all. For each fight or hunt the app keeps, on your computer only (`debriefs.json` in the app's data
-folder, the last 30, a copy in `%LOCALAPPDATA%\GRAVITAS-backup\`): when each of those ship keys went down and up, the mouse's movement added up in half-second slices (no cursor positions), and what the game
-wrote about the fight (attacks, shields, hull steps, kills, the ship you locked, Flight Assist, overheating). It is never sent anywhere. You can read, copy or delete it: Past debriefs lists the records and
-has a Delete button (and the file can be deleted by hand). Turning Debrief off stops all of it at once.
+type in chat or in another program is never seen. Outside those moments nothing is read at all. For each fight or hunt the app builds a record in the computer's memory only: when each of those ship keys went down and up, the mouse's movement
+added up in half-second slices (no cursor positions), and what the game wrote about the fight (attacks, shields, hull steps, kills, the ship you locked, Flight Assist, overheating). The report of the fight
+that just ended shows in the game for a short time. The record is NOT saved to any file (since the version after 0.9.69; older versions saved the last 30 in `debriefs.json`, which the app no longer
+writes or reads, and which you can delete by hand) and it is never sent anywhere. Turning Debrief off stops all of it at once.
 (3) *Nothing is sent to the game:* the app sends no keys to the game. The only key presses it sends are key-ups for Ctrl, Shift, Alt, Win and Esc when you close its menu, so none of them stays stuck (`menu.rs`).
 
 **PVP mode.** Off until you switch it on. While it is on, the app makes one file for each fight with another commander, from what the game writes about YOU (`pvp.rs`, `pvpstore.rs`):
