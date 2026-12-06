@@ -14,10 +14,12 @@ fn flag(v: Option<&Value>, default: bool) -> bool {
 
 impl Settings {
     pub fn to_json(&self) -> Value {
-        let win: serde_json::Map<String, Value> = self.win.iter().map(|(k, w)| (k.to_string(), json!({
+        let mut win: serde_json::Map<String, Value> = self.win.iter().map(|(k, w)| (k.to_string(), json!({
             "on": w.on, "x": w.x, "y": w.y, "dx": w.dx, "dy": w.dy, "colour": w.colour, "when": w.when,
             "shape": [w.shape.0, w.shape.1, w.shape.2, w.shape.3], "persp": w.persp, "ground": w.ground, "size": w.size, "opacity": w.opacity, "z": w.z,
         }))).collect();
+        // windows of another build: written back as they were (a known window always wins)
+        for (k, v) in &self.kept_win { win.entry(k.clone()).or_insert_with(|| v.clone()); }
         json!({
             "combat_on": self.combat_on, "calm_s": self.calm_s, "sc_ends": self.sc_ends, "report_s": self.report_s, "drop_lost": self.drop_lost,
             "hide_maps": self.hide_maps, "look_hide": self.look_hide, "keep_hidden_in_panel": self.keep_hidden_in_panel, "bonds": self.bonds, "rows": self.rows, "sort": self.sort, "order": self.order,
@@ -66,7 +68,7 @@ impl Settings {
         self.look_hold = flag(v.get("look_hold"), d.look_hold);
         if let Some(wins) = v.get("win").and_then(Value::as_object) {
             for (key, saved) in wins {
-                let Some((_, w)) = self.win.iter_mut().find(|(k, _)| *k == key.as_str()) else { continue };
+                let Some((_, w)) = self.win.iter_mut().find(|(k, _)| *k == key.as_str()) else { self.kept_win.insert(key.clone(), saved.clone()); continue };
                 w.on = flag(saved.get("on"), w.on);
                 w.x = saved.get("x").and_then(Value::as_f64).unwrap_or(w.x);
                 w.y = saved.get("y").and_then(Value::as_f64).unwrap_or(w.y);
@@ -90,6 +92,34 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A window this build does not have (the Lookout windows of 0.9.76): no ghost window, and its saved settings are written back unchanged.
+    #[test]
+    fn windows_of_another_build_are_kept_and_not_drawn() {
+        let saved = json!({"rows": 7, "win": {
+            "lookout": {"on": true, "x": 1.5, "y": 80.0, "dx": 3.0, "dy": -2.0, "colour": "#3ddc84", "when": "always"},
+            "lookwarn": {"on": true, "x": 38.0, "y": 21.5},
+            "status": {"on": false, "x": 12.5}
+        }});
+        let mut s = Settings::default();
+        let known = s.win.len();
+        s.apply_json(&saved);
+        assert_eq!(s.win.len(), known, "no window is added");
+        assert!(!s.win.iter().any(|(k, _)| *k == "lookout" || *k == "lookwarn"));
+        assert_eq!(s.rows, 7);
+        let st = s.win.iter().find(|(k, _)| *k == "status").unwrap();
+        assert!(!st.1.on && st.1.x == 12.5, "a known window is read as before");
+        let out = s.to_json();
+        assert_eq!(out["win"]["lookout"], saved["win"]["lookout"]);
+        assert_eq!(out["win"]["lookwarn"], saved["win"]["lookwarn"]);
+        assert_eq!(out["win"]["status"]["x"], 12.5);
+        // saved again and read again (the app writes the settings back on every change): still the same
+        let mut t = Settings::default();
+        t.apply_json(&out);
+        assert_eq!(t.to_json(), out);
+        // defaults without any foreign window write nothing extra
+        assert!(Settings::default().to_json()["win"].get("lookout").is_none());
+    }
 
     #[test]
     fn settings_round_trip_and_limits() {

@@ -372,34 +372,24 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
                 let (v0, v1) = (sv(&cell(0)), sv(&cell(1)));
                 let v2 = if truthy(Some(&cell(2))) { sv(&cell(2)) } else { String::new() };
                 let (t1, z1) = cv.clip(&upper(&v1), 13.0 * s, true, w - px(&v0, 14.0 * s, true, false) - 14.0 * s);
-                // a 4th cell that is true: the row is dimmed (LOOKOUT: a commander who left)
-                let dim = truthy(Some(&cell(3)));
-                let (c_hi, c_tx) = if dim { (&c.dim, &c.dim) } else { (&c.hi, &c.txt) };
                 if !v2.is_empty() {
-                    cv.g_text(x, cy, &t1, z1, c_hi, &c.glow, true, "nw", 0.0, false);
+                    cv.g_text(x, cy, &t1, z1, &c.hi, &c.glow, true, "nw", 0.0, false);
                     let i2 = cv.g_text(x, cy + 18.0 * s, &upper(&v2), 10.5 * s, &c.dim, &c.glow, false, "nw", w * 0.6, false);
                     let b = cv.text_box(i2);
-                    cv.g_text(x + w, cy + 6.0 * s, &v0, 14.0 * s, c_tx, &c.glow, true, "ne", 0.0, false);
+                    cv.g_text(x + w, cy + 6.0 * s, &v0, 14.0 * s, &c.txt, &c.glow, true, "ne", 0.0, false);
                     cy = (cy + 40.0 * s).max(b.3 + 8.0 * s);
                 } else {
-                    cv.g_text(x, cy + 3.0 * s, &t1, z1, c_hi, &c.glow, true, "nw", 0.0, false);
-                    cv.g_text(x + w, cy + 3.0 * s, &v0, 11.0 * s, c_tx, &c.glow, true, "ne", 0.0, false);
+                    cv.g_text(x, cy + 3.0 * s, &t1, z1, &c.hi, &c.glow, true, "nw", 0.0, false);
+                    cv.g_text(x + w, cy + 3.0 * s, &v0, 11.0 * s, &c.txt, &c.glow, true, "ne", 0.0, false);
                     cy += 22.0 * s;
                 }
             }
         }
     }
-    // a short text at the right end of the last line (LOOKOUT: the key that shows the ping), in the style of a row's right side
-    let foot = get_s(m, "footr");
-    let foot_w = if foot.is_empty() { 0.0 } else { px(&foot, 11.0 * s, true, false) + 10.0 * s };
     if truthy(m.get("note")) {
-        let t = cv.g_text(x, cy + 2.0 * s, &upper(&get_s(m, "note")), 9.5 * s, &c.dim, &c.glow, false, "nw", w - foot_w, false);
+        let t = cv.g_text(x, cy + 2.0 * s, &upper(&get_s(m, "note")), 9.5 * s, &c.dim, &c.glow, false, "nw", w, false);
         let b = cv.text_box(t);
-        if foot_w > 0.0 { cv.g_text(x + w, cy + 2.0 * s, &foot, 11.0 * s, &c.txt, &c.glow, true, "ne", 0.0, false); }
         cy += (b.3 - b.1) + 4.0 * s;
-    } else if foot_w > 0.0 {
-        cv.g_text(x + w, cy + 2.0 * s, &foot, 11.0 * s, &c.txt, &c.glow, true, "ne", 0.0, false);
-        cy += 18.0 * s;
     }
     if let Some(cnt) = m.get("count").filter(|v| truthy(Some(v))).and_then(|v| v.as_array()) {
         let size = 10.0 * s;

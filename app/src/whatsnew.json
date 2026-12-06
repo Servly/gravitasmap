@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "v": "0.9.77",
+      "en": [
+        "LOOKOUT (added in 0.9.76) is taken out of this version for now. Your settings for it are kept in case it comes back."
+      ],
+      "de": [
+        "LOOKOUT (neu in 0.9.76) ist in dieser Version vorerst entfernt. Deine Einstellungen dafür bleiben erhalten, falls es zurückkommt."
+      ],
+      "es": [
+        "LOOKOUT (nuevo en 0.9.76) se ha quitado de esta versión por ahora. Tus ajustes se conservan por si vuelve."
+      ],
+      "fr": [
+        "LOOKOUT (ajouté en 0.9.76) est retiré de cette version pour le moment. Vos réglages sont conservés au cas où il reviendrait."
+      ],
+      "pt-br": [
+        "O LOOKOUT (novo na 0.9.76) foi retirado desta versão por enquanto. Suas configurações são mantidas caso ele volte."
+      ],
+      "ru": [
+        "LOOKOUT (добавлен в 0.9.76) пока убран из этой версии. Ваши настройки для него сохранены на случай возвращения."
+      ]
+    },
+    {
       "v": "0.9.76",
       "en": [
         "New: LOOKOUT, a small window over the game that shows who is in your instance and, in a lobby or an operation, your wing. It reads only the files the game writes itself (netLog, Journal and the bookmark files from Ctrl+L). Names are shown only when they are certain, otherwise Player 1, Player 2. Ping (ms) comes from a Ctrl+L bookmark. The country comes from a table inside the app, the address is not kept. Off by default, switch it on in the Modes page.",

@@ -4,6 +4,9 @@ Every GRAVITAS release, newest first. The same notes are in the site's **About G
 
 ## 2026 Q4
 
+### v0.99.47 · minor · 6 Dec 2026
+- Changed: the download now offers app 0.9.77. LOOKOUT, which came with 0.9.76, is taken out of the app for now, and the 0.9.76 installer is no longer offered. Settings you saved for it are kept in case it comes back. Nothing else changed in the app.
+
 ### v0.99.46 · minor · 6 Dec 2026
 - New: the download now offers app 0.9.76 with LOOKOUT, a small window over the game that shows who is in your instance and, in a lobby or an operation, your wing. It only reads the files the game writes itself (netLog, Journal and the Ctrl+L bookmark files). It writes nothing into the game, reads no game memory and sends nothing over the network. The country comes from a table inside the app and the address is not kept. The full description is in docs/lookout.md in the GitHub copy.
 

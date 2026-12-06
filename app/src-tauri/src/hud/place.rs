@@ -89,10 +89,6 @@ fn rect(b: (f64, f64, f64, f64), dx: f64) -> [P2; 4] {
     [(b.0 + dx, b.1), (b.2 + dx, b.1), (b.2 + dx, b.3), (b.0 + dx, b.3)]
 }
 
-fn rect_xy(b: (f64, f64, f64, f64), dx: f64, dy: f64) -> [P2; 4] {
-    [(b.0 + dx, b.1 + dy), (b.2 + dx, b.1 + dy), (b.2 + dx, b.3 + dy), (b.0 + dx, b.3 + dy)]
-}
-
 /// Where a plane's cursor starts for this window (hud.py render): v0.
 pub fn start_of(place: &[Value], w: f64, h: f64) -> Option<f64> {
     match place.first().and_then(|p| p.as_str()) {
@@ -162,11 +158,6 @@ pub fn paint(tr: &I18n, m: &Value, xp: f64, yp: f64, col: &str, shape: (f64, i64
             let (ww, hh) = (bw * k, bh * k);
             dst = [(x0, v), (x0 + ww, v), (x0 + ww, v + hh), (x0, v + hh)];
             vend = Some(v + hh + planes::AREA_GAP * h);
-        }
-        Some("corner") => {
-            // LOOKOUT: flat in the bottom left corner (1.2 % in, 3.5 % up), moved from there by the player
-            let (mx, my) = (w * 0.012 - b.0, h * 0.965 - b.3);
-            dst = rect_xy(b, mx, my); vend = None;
         }
         Some("mid") => {
             let dx = crate::pyval::round(w / 2.0 - (b.0 + b.2) / 2.0) as f64;

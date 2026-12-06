@@ -35,7 +35,7 @@ KEEP = ["src", "functions", "lib", "worker/src", "worker/wrangler.toml",
         "app/README.md", "app/CHANGELOG.md", "app/package.json", "app/package-lock.json", "app/src",   # the GRAVITAS app (Tauri)
         "app/src-tauri/Cargo.toml", "app/src-tauri/Cargo.lock", "app/src-tauri/build.rs", "app/src-tauri/tauri.conf.json",
         "app/src-tauri/capabilities", "app/src-tauri/data", "app/src-tauri/engine", "app/src-tauri/fonts", "app/src-tauri/icons",
-        "app/src-tauri/lang_hud", "app/src-tauri/lang_th", "app/src-tauri/lang_db", "app/src-tauri/lang_lk", "app/src-tauri/src"]
+        "app/src-tauri/lang_hud", "app/src-tauri/lang_th", "app/src-tauri/lang_db", "app/src-tauri/src"]
 # top-level folders that are expected to be public (release_check warns when one is not covered by KEEP)
 PUBLIC_DIRS_EXPECTED = {"src", "functions", "lib", "worker", "docs", "assets", ".github", "app", "tools"}
 # the EDMC plugin (plugin/) is retired: it is not exported (the old GitHub history keeps it). Archive: releases/ and CLAUDE.md
