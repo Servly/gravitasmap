@@ -77,6 +77,7 @@ function updateScene() {
   toScene({ x: 0, y: 0, z: 0 }, G.mesh.position); G.mesh.position.y -= styl ? 0 : ext * 0.004;
   const ws = [...S.bodies].sort((a, b) => b._h - a._h).slice(0, MAX_WELLS);
   ws.forEach((b, i) => { const w = P.get(b.bodyId); G.wells[i].set(w.x, -w.y, styl ? b._hS : b._h, styl ? b._wS : b._w); });
+  if (!styl) gridAlignTick(G, ws, P);                               // v0.99.49: View > Align grid to the main orbit plane (off: does nothing)
   G.mat.uniforms.uCount.value = ws.length;
   G.mat.uniforms.uAlpha.value = styl ? 1 : THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) / (ext * 0.05), 0, 1);
   for (const b of S.bodies) {
