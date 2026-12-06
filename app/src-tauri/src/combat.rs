@@ -32,8 +32,12 @@ pub const WINDOWS: &[(&str, f64, f64)] = &[
     ("debrief", 36.0, 16.0),
     // PVP mode: the chip that says it is on, at the top
     ("pvp", 38.0, 16.5),
+    // LOOKOUT: who is in your instance, low in the bottom left corner
+    ("lookout", 1.5, 80.0),
+    // the chip at the top that says you are not alone (5 s)
+    ("lookwarn", 38.0, 21.5),
 ];
-pub const WINDOWS_OFF: &[&str] = &["status", "alert", "target", "feed", "banner", "sysmap"];
+pub const WINDOWS_OFF: &[&str] = &["status", "alert", "target", "feed", "banner", "sysmap", "lookout", "lookwarn"];
 pub const DEFAULT_WHEN: &[(&str, &str)] = &[("fight", "ext"), ("speed", "int"), ("shortcuts", "main_t")];
 /// when a window shows, and the GuiFocus of the panel it needs open (None: the main panel)
 pub const WHEN: &[(&str, Option<i64>)] = &[
@@ -795,9 +799,12 @@ pub struct WinCfg {
 /// A window's default place, as a panel of the game: flat at the top in the middle, on the plane under the comms panel or the INFO panel
 /// ahead, or beside the side panel it is tied to.
 pub fn home(key: &str, w: &WinCfg, i: usize) -> Vec<Value> {
-    let top = [("status", 0.022), ("alert", 0.072), ("report", 0.115), ("banner", 0.27), ("sysmap", 0.012), ("xenoreport", 0.115), ("modecard", 0.115), ("inputs", 0.66), ("debrief", 0.115), ("pvp", 0.165)];
+    let top = [("status", 0.022), ("alert", 0.072), ("report", 0.115), ("banner", 0.27), ("sysmap", 0.012), ("xenoreport", 0.115), ("modecard", 0.115), ("inputs", 0.66), ("debrief", 0.115), ("pvp", 0.165), ("lookwarn", 0.215)];
     if let Some((_, t)) = top.iter().find(|(k, _)| *k == key) {
         return vec![json!("top"), json!(t)];
+    }
+    if key == "lookout" {
+        return vec![json!("corner"), json!(0.0)]; // flat, in the bottom left corner of the game
     }
     let plane = |p: &str| vec![json!("plane"), json!(p)];
     let area = |a: &str| vec![json!("area"), json!(a)];

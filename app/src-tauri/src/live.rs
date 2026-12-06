@@ -29,6 +29,10 @@ pub static DEBRIEF_ON: AtomicBool = AtomicBool::new(false);
 pub static DEBRIEF_RULES: AtomicBool = AtomicBool::new(false);
 /// PVP mode (off until switched on): its fight files, whether a shield going down ends a fight, whether the ship's build goes into the file
 pub static PVP_ON: AtomicBool = AtomicBool::new(false);
+/// LOOKOUT (lookout.rs): the switch that keeps this loop running for it, like the modes' own
+pub static LOOKOUT_ON: AtomicBool = AtomicBool::new(false);
+/// LOOKOUT stays on screen whichever panel of the game is open (the lobby and the operations page too)
+pub static LOOKOUT_ALWAYS: AtomicBool = AtomicBool::new(false);
 pub static PVP_SHIELD: AtomicBool = AtomicBool::new(false);
 pub static PVP_BUILD: AtomicBool = AtomicBool::new(true);
 pub static HOVER_HIDE: AtomicBool = AtomicBool::new(true);
@@ -208,7 +212,7 @@ fn run() {
                 DispatchMessageW(&msg);
             }
         }
-        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed)) {
+        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed)) {
             crate::inputs::set_active(false);
             if !slots.is_empty() {
                 clear(&mut slots);
@@ -272,6 +276,7 @@ fn run() {
         h.db.on = DEBRIEF_ON.load(Ordering::Relaxed);
         h.db.rules_on = DEBRIEF_RULES.load(Ordering::Relaxed);
         h.pvp.on = PVP_ON.load(Ordering::Relaxed);
+        h.lk.armed = LOOKOUT_ON.load(Ordering::Relaxed);
         h.pvp.shield_end = PVP_SHIELD.load(Ordering::Relaxed);
         h.pvp.build_in = PVP_BUILD.load(Ordering::Relaxed);
         // Preview is a look at made-up fights: it turns itself off after 3 minutes, so it can never stay on over a real game by mistake

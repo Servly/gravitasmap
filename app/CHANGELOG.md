@@ -2,6 +2,11 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.76
+- New: LOOKOUT, a small window over the game that shows who is in your instance and, in a lobby or an operation, your wing. It reads only the files the game writes itself (netLog, Journal and the bookmark files from Ctrl+L). Names are shown only when they are certain, otherwise Player 1, Player 2. Ping (ms) comes from a Ctrl+L bookmark. The country comes from a table inside the app, the address is not kept. Off by default, switch it on in the Modes page.
+- New: Lookout in operations and lobbies: your wing stays in the list (In transit, In wing) without a countdown while you jump or drop, and strangers at a station are hidden while you are in a lobby. An Always show switch keeps it up in menus and maps.
+- Lookout never writes to the game's files, reads no game memory and sends nothing over the network.
+
 ## 0.9.71
 - Fixed: the Spansh and Inara links in the Faction map panel now open in your default browser (they were blocked). Spansh opens the system's page on its Factions section.
 - Fixed: the two Inara commander links on the About page now open, and the thanks list is tidy (names stay on one line).

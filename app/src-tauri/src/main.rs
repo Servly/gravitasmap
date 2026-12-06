@@ -16,6 +16,7 @@ mod dbrules;
 mod dbcard;
 mod dbview;
 mod pvp;
+mod lookout;
 mod pvpstore;
 mod pvpsync;
 #[cfg(test)]
@@ -681,6 +682,8 @@ fn mode_set(name: String, on: bool, app: tauri::AppHandle) {
         "foot" => { live::FOOT_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "foot_mode", on); }
         "debrief" => { live::DEBRIEF_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "debrief_mode", on); }
         "pvp" => { live::PVP_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_mode", on); }
+        "lookout" => { live::LOOKOUT_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_mode", on); }
+        "lookout_always" => { live::LOOKOUT_ALWAYS.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_always", on); }
         "pvp_shield" => { live::PVP_SHIELD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_shield", on); }
         "pvp_build" => { live::PVP_BUILD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_build", on); }
         "debrief_rules" => { live::DEBRIEF_RULES.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "debrief_rules", on); }
@@ -701,7 +704,7 @@ fn combat_preview(on: bool, app: tauri::AppHandle) {
 #[tauri::command]
 fn combat_info() -> serde_json::Value {
     let i = live::info();
-    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed) })
+    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed) })
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -832,6 +835,8 @@ fn main() {
             live::DEBRIEF_RULES.store(load_flag(&handle, "debrief_rules", false), std::sync::atomic::Ordering::Relaxed);
             // PVP mode follows nothing until it is switched on; the build is in the file unless the player says otherwise
             live::PVP_ON.store(load_flag(&handle, "pvp_mode", false), std::sync::atomic::Ordering::Relaxed);
+            live::LOOKOUT_ON.store(load_flag(&handle, "lookout_mode", false), std::sync::atomic::Ordering::Relaxed);
+            live::LOOKOUT_ALWAYS.store(load_flag(&handle, "lookout_always", false), std::sync::atomic::Ordering::Relaxed);
             live::PVP_SHIELD.store(load_flag(&handle, "pvp_shield", false), std::sync::atomic::Ordering::Relaxed);
             live::PVP_BUILD.store(load_flag(&handle, "pvp_build", true), std::sync::atomic::Ordering::Relaxed);
             live::start();

@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "v": "0.9.76",
+      "en": [
+        "New: LOOKOUT, a small window over the game that shows who is in your instance and, in a lobby or an operation, your wing. It reads only the files the game writes itself (netLog, Journal and the bookmark files from Ctrl+L). Names are shown only when they are certain, otherwise Player 1, Player 2. Ping (ms) comes from a Ctrl+L bookmark. The country comes from a table inside the app, the address is not kept. Off by default, switch it on in the Modes page.",
+        "New: Lookout in operations and lobbies: your wing stays in the list (In transit, In wing) without a countdown while you jump or drop, and strangers at a station are hidden while you are in a lobby. An Always show switch keeps it up in menus and maps.",
+        "Lookout never writes to the game's files, reads no game memory and sends nothing over the network."
+      ],
+      "de": [
+        "Neu: LOOKOUT, ein kleines Fenster über dem Spiel, das zeigt, wer in deiner Instanz ist und, in einer Lobby oder Operation, dein Wing. Es liest nur Dateien, die das Spiel selbst schreibt (netLog, Journal und die Lesezeichen von Strg+L). Namen erscheinen nur, wenn sie sicher sind, sonst Player 1, Player 2. Der Ping (ms) kommt aus einem Strg+L-Lesezeichen. Das Land kommt aus einer Tabelle in der App, die Adresse wird nicht gespeichert. Standardmäßig aus, auf der Seite Modi einschaltbar.",
+        "Neu: Lookout in Operationen und Lobbys: Dein Wing bleibt in der Liste (Unterwegs, Im Wing), ohne Countdown bei Sprung oder Landung, und Fremde an einer Station werden in einer Lobby ausgeblendet. Der Schalter Immer anzeigen hält es in Menüs und Karten sichtbar.",
+        "Lookout schreibt nie in Dateien des Spiels, liest keinen Spielspeicher und sendet nichts über das Netzwerk."
+      ],
+      "es": [
+        "Nuevo: LOOKOUT, una ventana pequeña sobre el juego que muestra quién está en tu instancia y, en un lobby o una operación, tu ala. Solo lee archivos que escribe el propio juego (netLog, Journal y los marcadores de Ctrl+L). Los nombres solo se muestran cuando son seguros, si no Player 1, Player 2. El ping (ms) viene de un marcador de Ctrl+L. El país sale de una tabla dentro de la app y la dirección no se guarda. Desactivado por defecto, se activa en la página Modos.",
+        "Nuevo: Lookout en operaciones y lobbies: tu ala se queda en la lista (En tránsito, En el ala) sin cuenta atrás al saltar o descender, y los desconocidos de una estación se ocultan mientras estás en un lobby. El interruptor Mostrar siempre lo mantiene visible en menús y mapas.",
+        "Lookout nunca escribe en los archivos del juego, no lee la memoria del juego y no envía nada por la red."
+      ],
+      "fr": [
+        "Nouveau : LOOKOUT, une petite fenêtre au-dessus du jeu qui montre qui est dans votre instance et, dans un lobby ou une opération, votre escadre. Il lit uniquement les fichiers que le jeu écrit lui-même (netLog, Journal et les marque-pages de Ctrl+L). Les noms ne s'affichent que s'ils sont sûrs, sinon Player 1, Player 2. Le ping (ms) vient d'un marque-page Ctrl+L. Le pays vient d'une table intégrée à l'app, l'adresse n'est pas conservée. Désactivé par défaut, à activer dans la page Modes.",
+        "Nouveau : Lookout en opération et en lobby : votre escadre reste dans la liste (En transit, En escadre) sans compte à rebours pendant un saut ou une descente, et les inconnus d'une station sont masqués dans un lobby. L'interrupteur Toujours afficher le garde visible dans les menus et les cartes.",
+        "Lookout n'écrit jamais dans les fichiers du jeu, ne lit pas la mémoire du jeu et n'envoie rien sur le réseau."
+      ],
+      "pt-br": [
+        "Novo: LOOKOUT, uma janela pequena sobre o jogo que mostra quem está na sua instância e, em um lobby ou operação, o seu wing. Ele lê apenas arquivos que o próprio jogo escreve (netLog, Journal e os favoritos do Ctrl+L). Os nomes só aparecem quando são certos, senão Player 1, Player 2. O ping (ms) vem de um favorito do Ctrl+L. O país vem de uma tabela dentro do app e o endereço não é guardado. Desligado por padrão, ligue na página Modos.",
+        "Novo: Lookout em operações e lobbies: o seu wing fica na lista (Em trânsito, No wing) sem contagem regressiva ao saltar ou descer, e estranhos em uma estação ficam ocultos enquanto você está em um lobby. A chave Mostrar sempre o mantém visível em menus e mapas.",
+        "O Lookout nunca escreve nos arquivos do jogo, não lê a memória do jogo e não envia nada pela rede."
+      ],
+      "ru": [
+        "Новое: LOOKOUT, небольшое окно поверх игры, которое показывает, кто находится в вашем инстансе, а в лобби или операции и ваше крыло. Он читает только файлы, которые пишет сама игра (netLog, Journal и закладки Ctrl+L). Имена показываются только когда они точно известны, иначе Player 1, Player 2. Пинг (мс) берётся из закладки Ctrl+L. Страна определяется по таблице внутри приложения, адрес не сохраняется. По умолчанию выключен, включается на странице Режимы.",
+        "Новое: Lookout в операциях и лобби: ваше крыло остаётся в списке (В пути, В крыле) без обратного отсчёта при прыжке или посадке, а незнакомцы на станции скрываются, пока вы в лобби. Переключатель Всегда показывать держит окно на экране в меню и на картах.",
+        "Lookout никогда не пишет в файлы игры, не читает память игры и ничего не отправляет по сети."
+      ]
+    },
+    {
       "v": "0.9.71",
       "en": [
         "Fixed: the Spansh and Inara links in the Faction map panel now open in your default browser (they were blocked). Spansh opens the system's page on its Factions section.",
