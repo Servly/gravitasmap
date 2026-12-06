@@ -3,6 +3,9 @@
 // Add a new release at the top of the newest quarter.
 export const CHANGES = [
   { q: "2026 Q4", rel: [
+    { v: "v0.99.48", k: "minor", d: "7 Dec 2026", t: [
+      "Fixed: the text about tidally locked bodies in ABOUT GRAVITAS (section 4) said such a body turns once per orbit. The game's flag is looser. In a sample of about 1,700 scanned planets it was set when the spin was close to the orbit, and for the two bodies of a pair that circle a common centre also when the body spins much more slowly. A body that spins backwards never had it. The text now says so, and that the map, which keeps the face fixed, is only an estimate on those bodies. The map itself did not change.",
+    ] },
     { v: "v0.99.47", k: "minor", d: "6 Dec 2026", t: [
       "Changed: the download now offers app 0.9.77. LOOKOUT, which came with 0.9.76, is taken out of the app for now, and the 0.9.76 installer is no longer offered. Settings you saved for it are kept in case it comes back. Nothing else changed in the app.",
     ] },

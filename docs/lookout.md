@@ -10,7 +10,7 @@ This page says what 0.9.76 did, so the record is open.
 - It showed, to that same player: machine number, commander name (from the Journal), ping (from the player's own Ctrl+L bookmark) and a country.
 - The country came from the address of another player, which the game writes into its netLog. The app turned the address into a two letter country code at once, with a table built into the app (the public address lists of the five regional internet registries), and kept only the code. The address was not stored, shown, logged, copied or sent. It is the registered country of an address block, not a place, and it is wrong for VPN users.
 - It wrote nothing into any game file, read no game memory, captured no network traffic, sent no key or command to the game and made no network call.
-- Names, machine numbers, pings and countries stayed in memory and were gone when the app closed. A name was shown only when the logs made the match certain, otherwise the row said Player 1, Player 2 and so on.
+- Names, machine numbers, pings and countries were kept only in the app's own memory (never written to a file) and were gone when the app closed. A name was shown only when the logs made the match certain, otherwise the row said Player 1, Player 2 and so on.
 - It wrote its two switches into the settings and, when a name could not be matched, one line with numbers only into `gravitas.log`.
 
 ## Now
