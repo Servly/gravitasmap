@@ -35,6 +35,13 @@ pub enum Ev {
     OpEnd,
     /// I joined a wing session (a lobby, a wing): its session id
     IWing(String),
+    /// v0.9.79: an invite is open (`[Wing] inviting User`, sent, or `[Wing] Wing - Received friend invite`): the game puts the other machine into the
+    /// wing session at once, BEFORE the invite is accepted (Burak, 8 Dec 2026: Cyanidex showed 'In wing' while the invite was still open)
+    WingInvite,
+    /// the wing really took someone in: `Adding wing member`, `New joiner (`, `Accepting invite to wing session`, `Wing Member (`
+    WingOk,
+    /// the open invite is over without a joiner: `member removed from invite list`, `Left Wing`
+    WingInviteGone,
 }
 
 fn digits(s: &str) -> Option<(u64, &str)> {
@@ -56,6 +63,12 @@ pub fn parse(line: &str) -> Option<Ev> {
     if line.contains("[Operation") {
         if line.contains("Preparing to load into operation") { return Some(Ev::OpStart); }
         if line.contains("]ClearCurrentOperation") && !line.contains("ClearCurrentOperationData") { return Some(Ev::OpEnd); }
+        return None;
+    }
+    if line.contains("[Wing]") {
+        if line.contains("] inviting User") || line.contains("Wing - Received friend invite") { return Some(Ev::WingInvite); }
+        if line.contains("Wing - Adding wing member") || line.contains("Wing - New joiner (") || line.contains("Wing - Accepting invite to wing session") || line.contains("Wing - Wing Member (") { return Some(Ev::WingOk); }
+        if line.contains("member removed from invite list") || line.contains("= Left Wing =") { return Some(Ev::WingInviteGone); }
         return None;
     }
     if let Some(i) = line.find("JoinSession:") {
@@ -241,6 +254,9 @@ pub struct Lookout {
     /// the wing session's machines during an operation: they stay in it through every jump and drop
     wing: Vec<u64>,
     wing_sess: Option<String>,
+    /// v0.9.79: an invite is open, and the machines that came into the wing session meanwhile (with the time they came): not in the wing yet
+    invite: bool,
+    wing_wait: Vec<(u64, Instant)>,
     /// the game is in a menu (the Journal said MainMenu and nothing since has put me back in the world): set by the host
     pub menu: bool,
     wing_t: HashMap<u64, Instant>,
@@ -296,6 +312,8 @@ impl Lookout {
         self.op = None;
         self.wing.clear();
         self.wing_sess = None;
+        self.wing_wait.clear();
+        self.invite = false;
         self.epoch = None;
     }
 
@@ -323,7 +341,11 @@ impl Lookout {
                 let at = t.map(|t| self.at(t, now)).unwrap_or(now);
                 self.joins.push((id, at, ty.contains("Talk")));
                 if self.joins.len() > 200 { self.joins.drain(..100); }
-                if ty == "WingSession" && !self.wing.contains(&id) {
+                // v0.9.79: while an invite is open (and not in an operation) a machine that comes into the wing session waits for the line that says it joined
+                if ty == "WingSession" && !self.wing.contains(&id) && self.invite && self.op.is_none() {
+                    self.wing_sess = Some(sess.clone());
+                    if !self.wing_wait.iter().any(|(w, _)| *w == id) { self.wing_wait.push((id, at)); }
+                } else if ty == "WingSession" && !self.wing.contains(&id) {
                     self.wing_sess = Some(sess.clone());
                     self.wing.push(id);
                     // v0.9.78: in an operation the wing comes back after the load screen in another order: keep the time it first came (the lobby)
@@ -348,6 +370,7 @@ impl Lookout {
                 if self.parted.as_deref() == Some(sess.as_str()) { return; }
                 // somebody leaves the wing session itself: gone from the wing (at the end, or when they quit)
                 if self.wing_sess.as_deref() == Some(sess.as_str()) && self.parted.as_deref() != Some(sess.as_str()) { self.wing.retain(|w| *w != id); }
+                self.wing_wait.retain(|(w, _)| *w != id);
                 if self.island.as_deref() == Some(sess.as_str()) && self.members.contains(&id) {
                     self.members.retain(|m| *m != id);
                     if !self.wing.contains(&id) {
@@ -357,7 +380,7 @@ impl Lookout {
                 }
             }
             Ev::ILeft(sess) => {
-                if self.wing_sess.as_deref() == Some(sess.as_str()) { self.wing.clear(); self.wing_sess = None; } // (I left the wing session: the lobby is closed, or the operation starts)
+                if self.wing_sess.as_deref() == Some(sess.as_str()) { self.wing.clear(); self.wing_sess = None; self.wing_wait.clear(); self.invite = false; } // (I left the wing session: the lobby is closed, or the operation starts)
                 if self.island.as_deref() == Some(sess.as_str()) {
                     // I left it: a reset, not a leave of the others
                     self.members.clear();
@@ -366,6 +389,20 @@ impl Lookout {
                 }
             }
             Ev::IWing(sess) => { self.wing_sess = Some(sess); }
+            Ev::WingInvite => { self.invite = true; }
+            Ev::WingOk => {
+                // the ones who waited are in the wing now, with the time of this line (the Journal's WingAdd / WingJoin comes at the same moment)
+                let at = t.map(|t| self.at(t, now)).unwrap_or(now);
+                for (id, _) in std::mem::take(&mut self.wing_wait) {
+                    if self.wing.contains(&id) { continue; }
+                    self.wing.push(id);
+                    self.wing_t.insert(id, at);
+                    let n = self.ord.len() as u32 + 1;
+                    self.ord.entry(id).or_insert(n);
+                }
+                self.invite = false;
+            }
+            Ev::WingInviteGone => { self.invite = false; self.wing_wait.clear(); }
             Ev::OpStart => { self.op = Some(now); self.wing.clear(); self.wing_sess = None; }
             Ev::OpEnd => { self.op = None; self.wing.clear(); self.wing_sess = None; self.unsure.clear(); self.unsure_m.clear(); }
             Ev::Seen(id) => { if let Some(t) = t { self.seen.insert(id, t); } }
@@ -636,7 +673,7 @@ impl Lookout {
         // the log's clock is GMT: lay it on the steady clock by the wall clock (the last line of an old file can be minutes old: that would push every time later)
         if self.epoch.is_none() { if let Some(r) = wall_secs().or(self.read_ref) { self.epoch = Some((r, now)); } }
         for line in text.lines() {
-            if !(line.contains("Session") || line.contains("} From ") || line.contains("[Operation")) { continue; }
+            if !(line.contains("Session") || line.contains("} From ") || line.contains("[Operation") || line.contains("[Wing]")) { continue; }
             if let Some(ev) = parse(line) { self.apply(ev, line_time(line), now); }
         }
         self.bind(now);
@@ -1261,6 +1298,47 @@ Session 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members
         assert_eq!(m["footr"], "Check again: Ctrl+L");
     }
 
+    /// v0.9.79, Burak's netLog of 7 Dec 21:20 (he invited Cyanidex, who never accepted): the machine is in the wing session at once, but not in the wing
+    #[test]
+    fn an_open_invite_is_not_in_the_wing() {
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        let run = |l: &mut Lookout, lines: &[&str]| { for s in lines { if let Some(e) = parse(s) { l.apply(e, line_time(s), now); } } };
+        let sent = [
+            "{21:20:31GMT 15719.186s} [Wing] inviting User 4679401 to wing",
+            "{21:20:31GMT 15719.186s} IJoinSession:WingSession: 0x00000acd26925d72: 41522927680992 x 68 ThisMachine Name Unknown",
+            "{21:20:31GMT 15719.401s}  JoinSession:WingSession: 0x00000acd26925d72: 40832689643754 x 20 [0/2]((10.0.0.1:1))Name Unknown",
+            "{21:20:31GMT 15719.491s} [Wing] Wing - Invite from 1832575 to 4679401 ack'd",
+        ];
+        let mut l = Lookout::new();
+        run(&mut l, &[IJ]);
+        run(&mut l, &sent);
+        assert!(l.wing.is_empty());
+        assert!(l.model(&tr, false, now).get("rows").is_none());
+        // not accepted: the game drops it
+        run(&mut l, &["{21:21:12GMT 15760.900s}  LeftSession(3): 0x00000acd26925d72: 40832689643754 x 7 [0/2]((10.0.0.1:1))Name Unknown",
+                      "{21:21:12GMT 15760.900s} [Wing] Wing - member removed from invite list"]);
+        assert!(l.wing.is_empty() && l.wing_wait.is_empty() && !l.invite);
+        // accepted: the line that says so puts the machine in the wing
+        let mut l = Lookout::new();
+        run(&mut l, &[IJ]);
+        run(&mut l, &sent);
+        run(&mut l, &["{21:20:50GMT 15738.000s} [Wing] WingManager::PropagateJoinWing", "{21:20:50GMT 15738.000s} [Wing] Wing - Adding wing member 4679401 to slot 1"]);
+        assert_eq!(l.wing, vec![40832689643754]);
+        assert_eq!(l.model(&tr, false, now)["rows"][0][0], "In wing");
+        // an invite I got (6 Dec 08:27): the inviter is in the wing only when I accept
+        let mut l = Lookout::new();
+        run(&mut l, &[IJ, "{08:27:09GMT 219.001s} [Wing] Wing - Received friend invite",
+                      "{08:27:09GMT 219.084s}  JoinSession:WingSession: 0x00000accbbc6c5ea: 2873497371839 x 27 [0/2]((10.0.0.2:2))Name Unknown"]);
+        assert!(l.wing.is_empty());
+        run(&mut l, &["{08:27:45GMT 254.830s} [Wing] Wing - Accepting invite to wing session 0xaccbbc6c5ea"]);
+        assert_eq!(l.wing, vec![2873497371839]);
+        // no invite open (a lobby, a wing already there): as before, in the wing at once
+        let mut l = Lookout::new();
+        run(&mut l, &[IJ, "{04:40:41GMT 267.815s}  JoinSession:WingSession: 0x00000accb5779058: 28692299998128 x 13 [0/2]((10.0.0.3:3))Name Unknown"]);
+        assert_eq!(l.wing, vec![28692299998128]);
+    }
+
     #[test]
     fn follows_a_file_by_offset() {
         let dir = std::env::temp_dir().join(format!("gv_lookout_{}", std::process::id()));
@@ -1340,7 +1418,7 @@ Session 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members
         for (t, kind, line) in &ev {
             let now = base + Duration::from_secs((*t - from) as u64);
             if *kind == 0 {
-                if let Some(e) = parse(line) { let show = matches!(e, Ev::IJoin(..) | Ev::OpStart | Ev::OpEnd | Ev::ILeft(..)) || matches!(&e, Ev::Join(ty, ..) if ty == "WingSession"); l.apply(e, Some(*t), now); l.bind(now); if show { let tr = I18n::new("en"); let m = l.model(&tr, false, now); println!("{:02}:{:02}:{:02} op {} wing {} rows {} warn {}", t / 3600, t / 60 % 60, t % 60, l.op.is_some(), l.wing.len(), m["rows"], l.warn_until.is_some_and(|w| now < w)); } continue; }
+                if let Some(e) = parse(line) { let show = matches!(e, Ev::IJoin(..) | Ev::OpStart | Ev::OpEnd | Ev::ILeft(..) | Ev::WingOk | Ev::WingInvite) || matches!(&e, Ev::Join(ty, ..) if ty == "WingSession"); l.apply(e, Some(*t), now); l.bind(now); if show { let tr = I18n::new("en"); let m = l.model(&tr, false, now); println!("{:02}:{:02}:{:02} op {} wing {} rows {} warn {}", t / 3600, t / 60 % 60, t % 60, l.op.is_some(), l.wing.len(), m["rows"], l.warn_until.is_some_and(|w| now < w)); } continue; }
             } else {
                 l.feed_journal(&serde_json::from_str::<Value>(line).unwrap(), now);
                 println!("{:02}:{:02}:{:02} journal {} -> names {:?} pending {:?}", t / 3600, t / 60 % 60, t % 60, line.split("\"event\":\"").nth(1).unwrap().split('"').next().unwrap(), l.names.values().collect::<Vec<_>>(), l.pending.iter().map(|p| p.0.clone()).collect::<Vec<_>>());

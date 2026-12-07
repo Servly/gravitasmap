@@ -4,6 +4,9 @@ Every GRAVITAS release, newest first. The same notes are in the site's **About G
 
 ## 2026 Q4
 
+### v0.99.53 · minor · 8 Dec 2026
+- Changed: the download now offers app 0.9.80. Fixed in LOCAL INSTANCE: a player you invited to your wing showed as In wing before accepting. The game puts an invited player into the wing's network session at once, so the app now waits for the line that says the player really joined. The same for an invite you get. Checked on 462 netLogs from August to December.
+
 ### v0.99.52 · minor · 7 Dec 2026
 - Changed: the download now offers app 0.9.79. In LOCAL INSTANCE the ms of each player is coloured after a Ctrl+L: green good, yellow noticeable, red 500 ms or more or packet loss above 2 %, grey when the link has just started and is not settled (press Ctrl+L again a little later). Loss above 1 % is shown next to the ms. The colours are kind on purpose and are not meant to keep anyone from playing together. Red uses Frontier's own limits from its support page Network Options & Configuration, the other limits come from about 110 real Ctrl+L readings.
 

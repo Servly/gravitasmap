@@ -1,6 +1,27 @@
 {
   "versions": [
     {
+      "v": "0.9.80",
+      "en": [
+        "Fixed: in Local Instance a player you invited to your wing showed as \"In wing\" before accepting. The game puts an invited player into the wing's network session at once, so the app now waits for the line that says the player really joined. The same for an invite you get: the one who invited you is in your wing when you accept."
+      ],
+      "de": [
+        "Behoben: In Local Instance stand ein Spieler, den du in dein Wing eingeladen hast, schon vor dem Annehmen als \"In wing\" da. Das Spiel nimmt einen Eingeladenen sofort in die Netzwerksitzung des Wings auf, deshalb wartet die App jetzt auf die Zeile, die sagt, dass er wirklich beigetreten ist. Ebenso bei einer Einladung an dich: Wer dich eingeladen hat, ist in deinem Wing, sobald du annimmst."
+      ],
+      "es": [
+        "Corregido: en Local Instance un jugador al que invitaste a tu ala aparecía como \"In wing\" antes de aceptar. El juego mete al invitado en la sesión de red del ala enseguida, así que la app ahora espera la línea que dice que de verdad se unió. Lo mismo con una invitación que recibes: quien te invitó está en tu ala cuando aceptas."
+      ],
+      "fr": [
+        "Corrigé : dans Local Instance, un joueur invité dans ton escadrille apparaissait comme \"In wing\" avant d'accepter. Le jeu place tout de suite l'invité dans la session réseau de l'escadrille, l'app attend donc maintenant la ligne qui dit qu'il a vraiment rejoint. Pareil pour une invitation que tu reçois : celui qui t'a invité est dans ton escadrille quand tu acceptes."
+      ],
+      "pt-br": [
+        "Corrigido: no Local Instance um jogador que você convidou para a sua ala aparecia como \"In wing\" antes de aceitar. O jogo coloca o convidado na sessão de rede da ala na hora, então o app agora espera a linha que diz que ele realmente entrou. O mesmo para um convite que você recebe: quem te convidou fica na sua ala quando você aceita."
+      ],
+      "ru": [
+        "Исправлено: в Local Instance игрок, приглашённый в ваше крыло, показывался как \"In wing\" ещё до того, как принял приглашение. Игра сразу добавляет приглашённого в сетевую сессию крыла, поэтому приложение теперь ждёт строку о том, что игрок действительно вступил. То же для приглашения вам: пригласивший оказывается в вашем крыле, когда вы принимаете."
+      ]
+    },
+    {
       "v": "0.9.79",
       "en": [
         "New: in Local Instance the ms is coloured. Green: good. Yellow: noticeable. Red: 500 ms or more, or packet loss above 2 %. Grey: the link has just started and is not settled yet, press Ctrl+L again a little later. Loss above 1 % is shown next to the ms.",

@@ -2,6 +2,9 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.80
+- Fixed: in Local Instance a player you invited to your wing showed as "In wing" before accepting. The game puts an invited player into the wing's network session at once, so the app now waits for the line that says the player really joined. The same for an invite you get: the one who invited you is in your wing when you accept.
+
 ## 0.9.79
 - New: in Local Instance the ms is coloured. Green: good. Yellow: noticeable. Red: 500 ms or more, or packet loss above 2 %. Grey: the link has just started and is not settled yet, press Ctrl+L again a little later. Loss above 1 % is shown next to the ms.
 - The colours are kind on purpose: a doubt counts for the better, they are not meant to keep anyone from playing together. Red uses Frontier's own limits from its support page Network Options & Configuration (ping above 500 ms is somewhat high, packet loss above 2 % is too high for online play). The other limits come from about 110 real Ctrl+L readings.
