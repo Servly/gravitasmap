@@ -7,7 +7,7 @@ function bodyCharts(b) {
     logStrip("Surface temperature", "surfaceTemperature", "", 10, 50000, [[20, temp(20)], [273, temp(273)], [1000, temp(1000)], [10000, temp(10000)]], v => temp(v), { gradient: true }),
     logStrip("Radius", "radius", "", 100, 1e6, [[100, "100 km"], [6371, "Earth"], [69911, "Jupiter"], [695700, "Sun"]], v => `${fmt(v, 0)} km`, { get: rkm }),
     logStrip("Mass", "earthMasses", " M⊕", 1e-5, 1e6, [[1e-4, "1e-4"], [0.0123, "Moon"], [1, "Earth"], [317.8, "Jupiter"], [332946, "Sun"]], v => fmt(v, v < 0.01 ? 5 : 2), { get: em }),
-    solid && b.surfacePressure ? logStrip("Surface pressure", "surfacePressure", " atm", 1e-5, 1e3, [[1e-4, "1e-4"], [0.01, "0.01"], [1, "1 atm"], [100, "100"]], v => fmt(v, v < 0.01 ? 5 : 3), { get: o => o.surfacePressure ? o.surfacePressure / 101325 : null, filter: o => o.surfacePressure > 0 }) : "",
+    solid && b.surfacePressure ? logStrip("Surface pressure", "surfacePressure", " atm", 1e-5, 1e3, [[1e-4, "1e-4"], [0.01, "0.01"], [1, "1 atm"], [100, "100"]], v => fmt(v, v < 0.01 ? 5 : 3), { get: o => o.surfacePressure ? o.surfacePressure : null, filter: o => o.surfacePressure > 0 }) : "",
   ].join("");
   const station = () => { const ps = bodyPorts(b).filter(p => !/^fc/.test(p.cls)); return ps.length ? chart("Stations & settlements", `<div class="chips">${ps.map(p =>
     `<span class="chip pc-${p.cls}"${tipAttr(p.tip)} ${stnSid(p.st)}>${stnGlyph(p.v || p.k, 12)} ${esc(p.name)} <i>${SURF_KINDS.includes(p.k) ? "surface" : "in orbit"}</i></span>`).join("")}</div>`,
@@ -62,7 +62,7 @@ function select(b, doFocus) {
     row("Mass", fmt(b.earthMasses, 4) + " M⊕"); row("Radius", fmt(b.radius, 0) + " km");
     row("Gravity", `<span style="color:${gColor(b.gravity || 0)}">${fmt(b.gravity, 3)} g</span>`);
     row("Surface temp", `<span style="color:${tColor(b.surfaceTemperature || 0)}">${temp(b.surfaceTemperature)}</span>`);
-    row("Surface pressure", b.surfacePressure ? fmt(b.surfacePressure / 101325, 4) + " atm" : null);
+    row("Surface pressure", b.surfacePressure ? fmt(b.surfacePressure, b.surfacePressure < 0.01 ? 5 : 3) + " atm" : null);
     row("Landable", b.isLandable ? '<span style="color:var(--land)">Yes</span>' : "No");
     row("Atmosphere", b.atmosphereType || (hasAtm(b) ? "Present" : "None"));
     row("Volcanism", b.volcanismType); row("Terraforming", b.terraformingState); row("Reserves", b.reserveLevel);

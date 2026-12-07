@@ -30,6 +30,6 @@ const tColor = t => t < 150 ? "#8fc8ff" : t < 260 ? "#bfe8ff" : t < 330 ? "#d8ff
 const temp = k => k == null ? "—" : ($("vTemp").value === "C" ? `${fmt(k - 273.15, 0)} °C` : `${fmt(k, 0)} K`);
 function detailLine(b) {
   if (b.type === "Star") return `<span style="color:#ffd9a8">${fmt(b.solarMasses, 3)} M☉ · ${temp(b.surfaceTemperature)}</span>`;
-  return `<span style="color:${gColor(b.gravity || 0)}">▼ ${fmt(b.gravity, 2)} g</span> · <span style="color:${tColor(b.surfaceTemperature || 0)}">🌡 ${temp(b.surfaceTemperature)}</span>` + (b.rotationalPeriodTidallyLocked ? ` · <span style="color:#8fd3ff" title="Tidally locked: one face always looks at the body it orbits (the cyan pin in 3D)">⟳ tidally locked</span>` : "");
+  return `<span style="color:${gColor(b.gravity || 0)}">▼ ${fmt(b.gravity, 2)} g</span> · <span style="color:${tColor(b.surfaceTemperature || 0)}">🌡 ${temp(b.surfaceTemperature)}</span>` + (b.rotationalPeriodTidallyLocked ? ` · <span style="color:#8fd3ff" title="Tidally locked: one face always looks at the body it orbits (the blue pin in 3D, estimated on most bodies)">⟳ tidally locked</span>` : "");
 }
 

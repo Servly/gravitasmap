@@ -147,7 +147,8 @@ function skyView(b) {
 const GAS_M = { "Nitrogen": 28.014, "Oxygen": 31.998, "Carbon dioxide": 44.01, "CarbonDioxide": 44.01, "Argon": 39.948, "Methane": 16.043, "Ammonia": 17.031,
   "Water": 18.015, "Helium": 4.003, "Hydrogen": 2.016, "Neon": 20.18, "Sulphur dioxide": 64.066, "SulphurDioxide": 64.066, "Iron": 55.845, "Silicates": 60.08 };
 function atmosphereProfile(b) {
-  const comp = b.atmosphereComposition, P0 = (b.surfacePressure || 0) / 101325, T = b.surfaceTemperature, g = (b.gravity || 0) * 9.80665;
+  const comp = b.atmosphereComposition, P0 = b.surfacePressure || 0,   // v0.99.50: the data is in atmospheres already (was divided by 101325 as if Pa)
+  T = b.surfaceTemperature, g = (b.gravity || 0) * 9.80665;
   if (!comp || !Object.keys(comp).length || !(P0 > 0) || !T || !g) return "";
   let tot = 0, mu = 0; for (const [k, v] of Object.entries(comp)) { const m = GAS_M[k]; if (m) { mu += v * m; tot += v; } }
   if (!tot) return "";
@@ -171,7 +172,7 @@ function atmosphereProfile(b) {
   return chart("Atmosphere: pressure with altitude", s + legend + tiles([
     ["Mean molecular mass", `${fmt(mu, 2)} g/mol`, "from the composition", "μ = Σ xᵢ·mᵢ over the listed gases"],
     ["Scale height", `${fmt(Hkm, 2)} km`, `Earth ≈ 8.5 km`, "H = R·T / (μ·g)"],
-    ["Surface pressure", `${fmt(P0, P0 < 0.01 ? 5 : 3)} atm`, `${fmt(b.surfacePressure / 1000, 2)} kPa`],
+    ["Surface pressure", `${fmt(P0, P0 < 0.01 ? 5 : 3)} atm`, `${fmt(P0 * 101.325, 2)} kPa`],
   ]), "Isothermal approximation at the surface temperature. Real atmospheres cool with height, so this is only a first-order profile.");
 }
 

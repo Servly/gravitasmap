@@ -805,6 +805,12 @@ function siteTip(q) {
     (q.known ? `<div>${fmt(q.st.latitude, 2)}°, ${fmt(q.st.longitude, 2)}° (from Spansh)</div><div class="dim">${typeof dn3dOn === "function" && dn3dOn(q.b) ? `${on} keeps one face to what it orbits. Latitude is placed from the axial tilt, and which meridian faces the star is not in the data.` : `Which way ${on} faces right now is not in the data, so the spot turns with an illustrative spin.`}</div>`
       : `<div class="dim">Spansh has no position for it. Placed for the picture only.</div>`) + (padTxt(q.st) ? `<div>Pads ${padTxt(q.st)}</div>` : "");
 }
+function pinTip(b) {
+  const nm = esc(shortName(b, S.sys.name)), p = S.byId.get(S.parentOf.get(b.bodyId));
+  const to = !p ? "what it orbits" : p.type === "Barycentre" ? "the centre of the pair it orbits" : esc(shortName(p, S.sys.name));
+  return `<b>Facing pin</b> <span>tidally locked</span><div>The point of ${nm} that always faces ${to}.</div>` +
+    `<div class="dim">${typeof dnKnown === "function" && dnKnown(b) ? "Measured in the game." : "Estimated: the data does not say which side faces it, so the game may show another side. View > Facing pin turns it off."}</div>`;
+}
 function otipAt(e) {
   if (!S || SURF || MAPMODE) { otipHide(); return; }
   mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(mouse, camera);
@@ -819,6 +825,15 @@ function otipAt(e) {
     if (d2 < bd) { bd = d2; best = q; }
   }
   if (best) { OT.for = { q: best, x: e.clientX, y: e.clientY }; otipShow(siteTip(best), e.clientX, e.clientY); return; }
+  // v0.99.50: the blue facing pin of a tidally locked body (39-daynight.js dn3dPin): found on screen, within 12 px of its dot
+  let pin = null, pd = 144;
+  for (const b of S.bodies) {
+    const g = b._dnPin; if (!g || !g.visible || !b._mesh.visible || !g.userData.dot) continue;
+    g.userData.dot.getWorldPosition(_otP).project(camera); if (_otP.z > 1) continue;
+    const d2 = ((_otP.x + 1) / 2 * innerWidth - e.clientX) ** 2 + ((1 - _otP.y) / 2 * innerHeight - e.clientY) ** 2;
+    if (d2 < pd) { pd = d2; pin = b; }
+  }
+  if (pin) { OT.for = { pin, x: e.clientX, y: e.clientY }; otipShow(pinTip(pin), e.clientX, e.clientY); return; }
   const objs = [...(S.orbitals || []), ...(S.carriers || [])].filter(o => o.obj && o.obj.visible);
   const oh = objs.length ? ray.intersectObjects(objs.map(o => o.obj), true) : [];
   if (oh.length && (!bh.length || oh[0].distance < bh[0].distance)) {

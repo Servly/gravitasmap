@@ -45,11 +45,12 @@ function dn3dPin(b) {
     const R = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius || 1;
     g = new THREE.Group(); g.userData.pin = true;
     const mat = new THREE.LineBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: .95, depthTest: false });
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(R, 0, 0), new THREE.Vector3(R * 1.9, 0, 0)]), mat); line.renderOrder = 9;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(R * .06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, depthTest: false })); dot.position.set(R * 1.9, 0, 0); dot.renderOrder = 9;
-    g.add(line, dot); m.add(g); b._dnPin = g;
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(R, 0, 0), new THREE.Vector3(R * 1.6, 0, 0)]), mat);   // v0.99.50: shorter and a smaller dot (it looked like a loose blue disc) line.renderOrder = 9;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(R * .03, 10, 8), new THREE.MeshBasicMaterial({ color: 0x8fd3ff, depthTest: false })); dot.position.set(R * 1.6, 0, 0); dot.renderOrder = 9;
+    g.add(line, dot); m.add(g); b._dnPin = g; g.userData.dot = dot;
   }
-  g.rotation.y = -dnL0(b) * DEG; g.visible = true;                 // mesh x turned by L0 about the pole: the pin goes back to the parent's own direction
+  g.rotation.y = -dnL0(b) * DEG; g.visible = !$("vPin") || $("vPin").checked;   // v0.99.50: View > Facing pin
+                 // mesh x turned by L0 about the pole: the pin goes back to the parent's own direction
 }
 const dnLocked = b => !!(b && b.type !== "Star" && b.rotationalPeriodTidallyLocked && b._F && S.parentOf.get(b.bodyId) !== undefined);
 // the star that lights the body: the nearest one

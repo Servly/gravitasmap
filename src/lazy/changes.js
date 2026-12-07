@@ -3,6 +3,10 @@
 // Add a new release at the top of the newest quarter.
 export const CHANGES = [
   { q: "2026 Q4", rel: [
+    { v: "v0.99.50", k: "minor", d: "7 Dec 2026", t: [
+      "Fixed: surface pressure showed about 0 atm on every body (for example 0.000005 instead of 0.51). The data is in atmospheres, the site read it as pascals. The body panel, its comparison bar and the atmosphere chart now show the same value as the game. The look of atmospheres was not affected.",
+      "Changed: the blue pin on tidally locked bodies (the point that faces what the body orbits) is shorter and smaller, explains itself when you point at it, and can be turned off in the View panel (\"Facing pin\"). On most bodies this side is an estimate, the data does not say it.",
+    ] },
     { v: "v0.99.49", k: "minor", d: "7 Dec 2026", t: [
       "New: in the View panel, \"Grid to orbit plane (True scale)\". The gravity well grid is a flat reference plane and does not follow any orbit, so in a system with steeply tilted orbits (for example two stars whose orbit is tilted by 50 degrees) the orbits looked far off the grid. With the box ticked, the grid in the True scale view is turned to the main orbital plane of the system, found from the sum of all orbital motion weighted by mass. Bodies and orbits do not move. It is off by default and changes nothing in the Overview view.",
     ] },
