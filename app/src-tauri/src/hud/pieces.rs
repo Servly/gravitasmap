@@ -371,7 +371,10 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
             } else {
                 let (v0, v1) = (sv(&cell(0)), sv(&cell(1)));
                 let v2 = if truthy(Some(&cell(2))) { sv(&cell(2)) } else { String::new() };
-                let (t1, z1) = cv.clip(&upper(&v1), 13.0 * s, true, w - px(&v0, 14.0 * s, true, false) - 14.0 * s);
+                // a 5th cell [text, colour] (LOCAL INSTANCE v0.9.79: the coloured ms), drawn left of the right side on a one-line row
+                let ms = match r.get(4) { Some(Value::Array(a)) if a.len() == 2 && v2.is_empty() => Some((sv(&a[0]), sv(&a[1]))), _ => None };
+                let ms_w = ms.as_ref().map(|(t, _)| px(t, 11.0 * s, true, false) + 5.0 * s).unwrap_or(0.0);
+                let (t1, z1) = cv.clip(&upper(&v1), 13.0 * s, true, w - px(&v0, 14.0 * s, true, false) - 14.0 * s - ms_w);
                 // a 4th cell that is true: the row is dimmed (LOOKOUT: a commander who left)
                 let dim = truthy(Some(&cell(3)));
                 let (c_hi, c_tx) = if dim { (&c.dim, &c.dim) } else { (&c.hi, &c.txt) };
@@ -384,6 +387,10 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
                 } else {
                     cv.g_text(x, cy + 3.0 * s, &t1, z1, c_hi, &c.glow, true, "nw", 0.0, false);
                     cv.g_text(x + w, cy + 3.0 * s, &v0, 11.0 * s, c_tx, &c.glow, true, "ne", 0.0, false);
+                    if let Some((t, col)) = &ms {
+                        let rx = x + w - px(&v0, 11.0 * s, true, false) - 5.0 * s;
+                        cv.g_text(rx, cy + 3.0 * s, t, 11.0 * s, col, &c.glow, true, "ne", 0.0, false);
+                    }
                     cy += 22.0 * s;
                 }
             }

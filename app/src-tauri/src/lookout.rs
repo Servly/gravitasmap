@@ -94,13 +94,13 @@ pub fn parse_pings(text: &str, island: &str) -> Vec<(u64, Ping)> {
     let mut out: Vec<(u64, Ping)> = Vec::new();
     let mut in_island = false;
     let mut peer: Option<u64> = None;
-    let mut cur = Ping { ms: 0, comp: String::new(), loss: 0.0 };
+    let mut cur = Ping { ms: 0, comp: String::new(), loss: 0.0, var: 0 };
     let mut have_ms = false;
     let mut flush = |peer: &mut Option<u64>, cur: &mut Ping, have: &mut bool, out: &mut Vec<(u64, Ping)>| {
         if let (Some(id), true) = (*peer, *have) { out.push((id, cur.clone())); }
         *peer = None;
         *have = false;
-        *cur = Ping { ms: 0, comp: String::new(), loss: 0.0 };
+        *cur = Ping { ms: 0, comp: String::new(), loss: 0.0, var: 0 };
     };
     for line in part.lines() {
         if let Some(rest) = line.strip_prefix("Session ") {
@@ -121,6 +121,7 @@ pub fn parse_pings(text: &str, island: &str) -> Vec<(u64, Ping)> {
             // (" srtt=" with its space: the next line has "acksrtt=0.15", a different number)
             if let Some(i) = line.find(" srtt=") {
                 if let Some((ms, _)) = digits(&line[i + 6..]) { cur.ms = ms as u32; have_ms = true; }
+                if let Some(v) = line.find(" rttvar=") { if let Some((n, _)) = digits(&line[v + 8..]) { cur.var = n as u32; } }
                 if let Some(c) = line.find("Comp:") {
                     cur.comp = line[c + 5..].chars().take_while(|ch| ch.is_ascii_alphabetic()).collect();
                 }
@@ -182,9 +183,33 @@ const DOT_MS: u128 = 700;
 const CARD_W: f64 = 280.0;
 const BM_HEAD: u64 = 160 * 1024;
 
-/// What a bookmark (Ctrl+L) said about one peer: the round trip in ms, the way it is connected, the loss.
+/// What a bookmark (Ctrl+L) said about one peer: the round trip in ms, the way it is connected, the loss, how much the round trip still moves (rttvar).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Ping { pub ms: u32, pub comp: String, pub loss: f32 }
+pub struct Ping { pub ms: u32, pub comp: String, pub loss: f32, pub var: u32 }
+
+/// v0.9.79: the colour of a ping, kind on purpose (Burak: it must not keep people from playing together, a doubt counts for the better).
+/// Frontier's support page 'Network Options & Configuration' (read 7 Dec 2026): ping above 500 ms 'somewhat high', above 1000 ms 'too high';
+/// packet loss above 1 % 'very high', above 2 % 'too high'. Burak's 112 Ctrl+L readings (notes/netlog-analysis.md): a player's round trip is
+/// steady within +-5 ms for tens of minutes, but in the first minute after a join rttvar is 40-250 and the round trip is too high: not settled.
+/// grey = not settled yet, press Ctrl+L again (rttvar 50 or more, or the game's 1000 ms / 0 placeholder of a link with no measurement).
+/// red = round trip 500 ms or more, or loss above 2 %. yellow = 250 ms or more, or loss above 1 %. green = the rest.
+pub fn grade(p: &Ping) -> &'static str {
+    if p.var >= 50 || (p.ms >= 1000 && p.var == 0) { return "grey"; }
+    if p.ms >= 500 || p.loss > 2.0 { return "red"; }
+    if p.ms >= 250 || p.loss > 1.0 { return "yellow"; }
+    "green"
+}
+
+/// The colour of each grade on the HUD (green and red as the HUD's own tones; no orange, that is the HUD's colour).
+pub fn grade_colour(g: &str) -> &'static str {
+    match g { "green" => "#3ddc84", "yellow" => "#ffe14d", "red" => "#ff4d5e", _ => "#9aa0a6" }
+}
+
+/// The ms part of a row and its colour: "(169 ms)", or "(169 ms, 2.6% loss)" when the loss is above 1 %.
+fn ms_cell(p: &Ping, tr: &I18n) -> Value {
+    let t = if p.loss > 1.0 { format!("({} ms, {:.1}% {})", p.ms, p.loss, tx(tr, "lk.loss", &[])) } else { format!("({} ms)", p.ms) };
+    json!([t, grade_colour(grade(p))])
+}
 
 #[derive(Default)]
 pub struct Lookout {
@@ -631,7 +656,7 @@ impl Lookout {
         let title = tx(tr, "lk.title", &[]);
         if sample {
             let here = tx(tr, "lk.here", &[]);
-            let rows = vec![json!([format!("(38 ms) {here}"), "CMDR Alpha"]), json!([format!("(112 ms) {here}"), "CMDR Bravo"]), json!(["31s", format!("{} 3", tx(tr, "lk.player", &[]))])];
+            let rows = vec![json!([here.clone(), "CMDR Alpha", null, false, json!(["(38 ms)", grade_colour("green")])]), json!([here, "CMDR Bravo", null, false, json!(["(312 ms)", grade_colour("yellow")])]), json!(["31s", format!("{} 3", tx(tr, "lk.player", &[]))])];
             return json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "rows": rows, "note": ""});
         }
         if self.island.is_none() {
@@ -646,17 +671,18 @@ impl Lookout {
         // in a lobby (a menu, a wing, no operation yet) I am not in the station's instance: the ones there are not shown, only my wing
         let lobby = self.menu && self.wing_sess.is_some() && self.op.is_none();
         let mut rows: Vec<Value> = Vec::new();
+        let mut grey = false; // (a ping that has not settled: the foot says Check again)
         for id in self.members.iter().filter(|_| !lobby).take(ROWS_MAX) {
             let age = match self.age(*id, now) {
                 Some(a) if a > HERE_S => format!("{a}s"),
                 _ => tx(tr, "lk.here", &[]), // (a packet just now, or no packets in this log at all: in the list = here)
             };
             // the right side, in one style: the ping from the last Ctrl+L bookmark (if there was one) and then Here: "(116 ms) Here"
-            let right = match self.ping.get(id) {
-                Some(p) => format!("({} ms) {age}", p.ms),
-                None => age,
-            };
-            rows.push(json!([right, label(id)]));
+            // v0.9.79: the ms part is a 5th cell [text, colour], drawn left of the word in its own colour
+            match self.ping.get(id) {
+                Some(p) => { if grade(p) == "grey" { grey = true; } rows.push(json!([age, label(id), null, false, ms_cell(p, tr)])); }
+                None => rows.push(json!([age, label(id)])),
+            }
         }
         // my wing (the lobby, a wing in the game, an operation): whoever is not in this instance right now is in the wing, no countdown.
         // In an operation that is a jump or a drop in between: in transit
@@ -665,7 +691,13 @@ impl Lookout {
         let word = tx(tr, if self.op.is_some() { "lk.transit" } else if lobby { "lk.inlobby" } else { "lk.wing" }, &[]);
         for id in self.wing.iter().filter(|w| (lobby || !self.members.contains(w)) && Some(**w) != self.me) {
             transit += 1;
-            if rows.len() < ROWS_MAX { rows.push(json!([match self.ping.get(id) { Some(p) => format!("({} ms) {word}", p.ms), None => word.clone() }, label(id), null, true])); }
+            if rows.len() < ROWS_MAX {
+                match self.ping.get(id) {
+                    // (a wing member in another instance: the game hardly talks to them, the numbers stand still, so their grey never asks to check again)
+                    Some(p) => rows.push(json!([word.clone(), label(id), null, true, ms_cell(p, tr)])),
+                    None => rows.push(json!([word.clone(), label(id), null, true])),
+                }
+            }
         }
         // the ones who left in the last minute, with the seconds since
         for (id, t) in self.left.iter().rev() {
@@ -679,7 +711,7 @@ impl Lookout {
         // nobody here: the lookout is scanning (Scanning, Scanning., Scanning.., Scanning... and round again, slowly)
         if lobby && transit == 0 { note.push(tx(tr, "lk.lobby", &[])); }
         else if !lobby && self.members.is_empty() && transit == 0 { note.push(format!("{}{}", tx(tr, "lk.scan", &[]), ".".repeat(dots(scan_ms(now))))); }
-        let mut m = json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "note": note.join(" · ")});
+        let mut m = json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, if grey { "lk.again" } else { "lk.hint" }, &[]), "note": note.join(" · ")});
         if !rows.is_empty() { m["rows"] = json!(rows); }
         m
     }
@@ -1042,7 +1074,7 @@ Session 0x00000accb5779058 { x14 } 'WingSession' 0:0:4 members
         let bm = "<GameVersion>\nx\n</GameVersion>\n<Sessions>\n\n\nSession 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members\n188391539361837 x 51 ThisMachine Name Unknown\n  Y  Local Machine\n215703961753851 x 146 [0/2]((#10.0.0.1:1))Name Unknown\n  n Connected ** Comp:TURN LastRx=0.04s srtt=110ms rttvar=5\n  runid=215703961753851 queue= 0 acksrtt=0.15 loss=0.50% flowValue=32\n167103237900111 x 9 [0/2]((10.0.0.2:2))Name Unknown\n  n Connected ** Comp:UDP LastRx=0.04s srtt=76ms rttvar=5\n  runid=167103237900111 loss=0.00%\n\nSession 0x00000acc90e5caf4 { x8 } 'Wake' 0:0:2 members\n215703961753851 x 146 [0/2]((#10.0.0.1:1))Name Unknown\n  n Connected ** Comp:TURN srtt=999ms\n</Sessions>\n<Journal>\n215703961753851 x 1 srtt=5ms\n</Journal>";
         let p = parse_pings(bm, "0x00000acc90e5caf3");
         assert_eq!(p.len(), 2);
-        assert_eq!(p[0], (215703961753851, Ping { ms: 110, comp: "TURN".into(), loss: 0.5 }));
+        assert_eq!(p[0], (215703961753851, Ping { ms: 110, comp: "TURN".into(), loss: 0.5, var: 5 }));
         assert_eq!(p[1].1.ms, 76);
         assert!(parse_pings(bm, "0x00000acc90e5beef").is_empty()); // (another island)
         assert!(parse_pings("no sessions here", "0x1").is_empty());
@@ -1052,7 +1084,11 @@ Session 0x00000accb5779058 { x14 } 'WingSession' 0:0:4 members
         let mut l = run(&[IJ, J1]);
         l.ping.insert(149186226814955, p[0].1.clone());
         assert_eq!(l.model(&tr, false, now)["rows"][0][1], "Player 1");
-        assert_eq!(l.model(&tr, false, now)["rows"][0][0], "(110 ms) In local");
+        let m = l.model(&tr, false, now);
+        assert_eq!(m["rows"][0][0], "In local");
+        assert_eq!(m["rows"][0][4][0], "(110 ms)"); // (loss 0.5 %: not shown)
+        assert_eq!(m["rows"][0][4][1], grade_colour("green"));
+        assert_eq!(m["footr"], "Show ms: Ctrl+L");
     }
 
     #[test]
@@ -1174,6 +1210,55 @@ Session {isl} {{ x1 }} 'Island' 0:0:2 members
         // and one who leaves while I stay still counts down
         l.apply(parse("{23:00:30GMT 1.0s}  LeftSession(6): 0x00000acca5050aff: 149186226814955 x 9 [0/2]((10.0.0.1:1))").unwrap(), None, t0);
         assert_eq!(l.model(&tr, false, t0)["rows"].as_array().unwrap().len(), 1);
+    }
+
+    fn pg(ms: u32, var: u32, loss: f32) -> Ping { Ping { ms, comp: "UDP".into(), loss, var } }
+
+    /// v0.9.79: kind on purpose, Frontier's limits for the red end (500 ms, loss above 2 %), a doubt counts for the better
+    #[test]
+    fn a_ping_is_graded_kindly() {
+        assert_eq!(grade(&pg(53, 3, 0.0)), "green");
+        assert_eq!(grade(&pg(249, 49, 1.0)), "green"); // (1 % exactly, rttvar just under: still green)
+        assert_eq!(grade(&pg(250, 4, 0.0)), "yellow");
+        assert_eq!(grade(&pg(170, 2, 1.41)), "yellow"); // (Burak's data: a steady 170 ms player with 1.4 % loss)
+        assert_eq!(grade(&pg(440, 5, 0.0)), "yellow");
+        assert_eq!(grade(&pg(169, 2, 2.63)), "red"); // (loss above Frontier's 'too high')
+        assert_eq!(grade(&pg(500, 5, 0.0)), "red");
+        // not settled: grey, whatever the numbers (Burak's data: 278 ms / rttvar 218 right after a join, 170 ms / 2 a minute later)
+        assert_eq!(grade(&pg(278, 218, 0.0)), "grey");
+        assert_eq!(grade(&pg(53, 52, 13.64)), "grey");
+        assert_eq!(grade(&pg(1000, 0, 0.0)), "grey"); // (the game's placeholder of a link without a measurement)
+    }
+
+    #[test]
+    fn rttvar_is_read_and_a_grey_ping_asks_to_check_again() {
+        let bm = "<Sessions>
+Session 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members
+188391539361837 x 51 ThisMachine Name Unknown
+  Y  Local Machine
+215703961753851 x 146 [0/2]((#10.0.0.1:1))Name Unknown
+  n Connected ** Comp:UDP LastRx=0.04s srtt=278ms rttvar=218
+  runid=215703961753851 queue= 0 acksrtt=0.15 loss=2.63% flowValue=32
+167103237900111 x 9 [0/2]((10.0.0.2:2))Name Unknown
+  n Connected ** Comp:UDP LastRx=0.04s srtt=169ms rttvar=2
+  runid=167103237900111 acksrtt=0.24 loss=2.63%
+</Sessions>";
+        let p = parse_pings(bm, "0x00000acc90e5caf3");
+        assert_eq!((p[0].1.var, p[1].1.var), (218, 2));
+        let tr = I18n::new("en");
+        let mut l = Lookout::new();
+        let now = Instant::now();
+        l.apply(parse("{22:55:50GMT 1.0s} IJoinSession:Island: 0x00000acc90e5caf3: 41956924446364 x 46 ThisMachine Name Unknown").unwrap(), None, now);
+        l.apply(parse("{22:56:00GMT 1.0s}  JoinSession:Island: 0x00000acc90e5caf3: 215703961753851 x 146 [0/2]((10.0.0.1:1))").unwrap(), None, now);
+        l.apply(parse("{22:56:01GMT 1.0s}  JoinSession:Island: 0x00000acc90e5caf3: 167103237900111 x 9 [0/2]((10.0.0.2:2))").unwrap(), None, now);
+        for (id, pp) in p { l.ping.insert(id, pp); }
+        let m = l.model(&tr, false, now);
+        let rows = m["rows"].as_array().unwrap();
+        let cell = |id_word: &str| rows.iter().find(|r| r[4][0].as_str().unwrap_or("").starts_with(id_word)).cloned().unwrap();
+        assert_eq!(cell("(278 ms")[4][1], grade_colour("grey"));
+        assert_eq!(cell("(169 ms")[4][0], "(169 ms, 2.6% loss)");
+        assert_eq!(cell("(169 ms")[4][1], grade_colour("red"));
+        assert_eq!(m["footr"], "Check again: Ctrl+L");
     }
 
     #[test]

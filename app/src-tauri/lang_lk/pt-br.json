@@ -15,5 +15,7 @@
  "lk.transit": "Em trânsito",
  "lk.wing": "No wing",
  "lk.lobby": "No lobby",
- "lk.inlobby": "No lobby"
+ "lk.inlobby": "No lobby",
+ "lk.again": "Verificar de novo: Ctrl+L",
+ "lk.loss": "perda"
 }

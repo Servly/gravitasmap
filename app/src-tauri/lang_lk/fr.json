@@ -15,5 +15,7 @@
  "lk.transit": "En transit",
  "lk.wing": "En escadre",
  "lk.lobby": "Dans le lobby",
- "lk.inlobby": "Dans le lobby"
+ "lk.inlobby": "Dans le lobby",
+ "lk.again": "Revérifier : Ctrl+L",
+ "lk.loss": "perte"
 }

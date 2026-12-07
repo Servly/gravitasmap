@@ -1,6 +1,33 @@
 {
   "versions": [
     {
+      "v": "0.9.79",
+      "en": [
+        "New: in Local Instance the ms is coloured. Green: good. Yellow: noticeable. Red: 500 ms or more, or packet loss above 2 %. Grey: the link has just started and is not settled yet, press Ctrl+L again a little later. Loss above 1 % is shown next to the ms.",
+        "The colours are kind on purpose: a doubt counts for the better, they are not meant to keep anyone from playing together. Red uses Frontier's own limits from its support page Network Options & Configuration (ping above 500 ms is somewhat high, packet loss above 2 % is too high for online play). The other limits come from about 110 real Ctrl+L readings."
+      ],
+      "de": [
+        "Neu: In Local Instance sind die ms farbig. Grün: gut. Gelb: spürbar. Rot: 500 ms oder mehr, oder Paketverlust über 2 %. Grau: Die Verbindung hat gerade erst begonnen und ist noch nicht eingependelt, drücke etwas später noch einmal Strg+L. Verlust über 1 % steht neben den ms.",
+        "Die Farben sind absichtlich nachsichtig: Im Zweifel zählt das Bessere, sie sollen niemanden vom gemeinsamen Spielen abhalten. Rot nutzt Frontiers eigene Grenzen aus der Support-Seite Network Options & Configuration (Ping über 500 ms ist etwas hoch, Paketverlust über 2 % ist zu hoch für das Online-Spiel). Die anderen Grenzen stammen aus etwa 110 echten Strg+L-Messungen."
+      ],
+      "es": [
+        "Nuevo: en Local Instance los ms tienen color. Verde: bien. Amarillo: se nota. Rojo: 500 ms o más, o pérdida de paquetes por encima del 2 %. Gris: la conexión acaba de empezar y aún no se ha estabilizado, pulsa Ctrl+L de nuevo un poco más tarde. La pérdida por encima del 1 % se muestra junto a los ms.",
+        "Los colores son indulgentes a propósito: ante la duda cuenta lo mejor, no deben impedir que nadie juegue junto a otros. El rojo usa los límites de la propia Frontier de su página de soporte Network Options & Configuration (un ping por encima de 500 ms es algo alto, una pérdida de paquetes por encima del 2 % es demasiado alta para jugar en línea). Los demás límites salen de unas 110 mediciones reales con Ctrl+L."
+      ],
+      "fr": [
+        "Nouveau : dans Local Instance, les ms sont en couleur. Vert : bon. Jaune : sensible. Rouge : 500 ms ou plus, ou une perte de paquets au-dessus de 2 %. Gris : la liaison vient de commencer et n'est pas encore stable, appuie à nouveau sur Ctrl+L un peu plus tard. Une perte au-dessus de 1 % s'affiche à côté des ms.",
+        "Les couleurs sont indulgentes exprès : dans le doute, c'est le meilleur qui compte, elles ne doivent empêcher personne de jouer ensemble. Le rouge reprend les limites de Frontier elle-même, tirées de sa page d'assistance Network Options & Configuration (un ping au-dessus de 500 ms est un peu élevé, une perte de paquets au-dessus de 2 % est trop élevée pour jouer en ligne). Les autres limites viennent d'environ 110 vraies mesures Ctrl+L."
+      ],
+      "pt-br": [
+        "Novo: no Local Instance os ms têm cor. Verde: bom. Amarelo: perceptível. Vermelho: 500 ms ou mais, ou perda de pacotes acima de 2 %. Cinza: a conexão acabou de começar e ainda não se estabilizou, aperte Ctrl+L de novo um pouco depois. Perda acima de 1 % aparece ao lado dos ms.",
+        "As cores são tolerantes de propósito: na dúvida vale o melhor, elas não devem impedir ninguém de jogar junto. O vermelho usa os limites da própria Frontier, da página de suporte Network Options & Configuration (ping acima de 500 ms é um pouco alto, perda de pacotes acima de 2 % é alta demais para jogar online). Os outros limites vêm de cerca de 110 medições reais com Ctrl+L."
+      ],
+      "ru": [
+        "Новое: в Local Instance значение ms теперь цветное. Зелёный: хорошо. Жёлтый: заметно. Красный: 500 ms и больше или потеря пакетов выше 2 %. Серый: соединение только началось и ещё не установилось, нажмите Ctrl+L ещё раз чуть позже. Потеря выше 1 % показана рядом с ms.",
+        "Цвета намеренно мягкие: в сомнительных случаях выбирается лучший вариант, они не должны мешать играть вместе. Красный использует собственные пределы Frontier со страницы поддержки Network Options & Configuration (пинг выше 500 ms считается немного высоким, потеря пакетов выше 2 % слишком высока для онлайн-игры). Остальные пределы взяты примерно из 110 реальных замеров Ctrl+L."
+      ]
+    },
+    {
       "v": "0.9.78",
       "en": [
         "New: Local Instance (the window that was LOOKOUT in 0.9.76) is back, off by default. It shows who is in your instance, with the ping the game measured. Press Ctrl+L in the game to refresh the ping.",

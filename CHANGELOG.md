@@ -4,6 +4,9 @@ Every GRAVITAS release, newest first. The same notes are in the site's **About G
 
 ## 2026 Q4
 
+### v0.99.52 · minor · 7 Dec 2026
+- Changed: the download now offers app 0.9.79. In LOCAL INSTANCE the ms of each player is coloured after a Ctrl+L: green good, yellow noticeable, red 500 ms or more or packet loss above 2 %, grey when the link has just started and is not settled (press Ctrl+L again a little later). Loss above 1 % is shown next to the ms. The colours are kind on purpose and are not meant to keep anyone from playing together. Red uses Frontier's own limits from its support page Network Options & Configuration, the other limits come from about 110 real Ctrl+L readings.
+
 ### v0.99.51 · minor · 7 Dec 2026
 - Changed: the download now offers app 0.9.78. LOCAL INSTANCE (the window that was LOOKOUT in 0.9.76) is back, off by default: who is in your instance, with the ping the game measured (Ctrl+L in the game refreshes it). It shows no country and reads no network address. Names are matched by time and shown only when the match is certain. Also fixed in the app: the Logs folder is found again when the app starts before the game, a long system name in BGS Watch, the Profiles pop-up, and a stray dot on the app icon.
 

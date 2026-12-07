@@ -15,5 +15,7 @@
  "lk.transit": "В пути",
  "lk.wing": "В крыле",
  "lk.lobby": "В лобби",
- "lk.inlobby": "В лобби"
+ "lk.inlobby": "В лобби",
+ "lk.again": "Проверить снова: Ctrl+L",
+ "lk.loss": "потери"
 }

@@ -13,7 +13,7 @@ Local Instance reads three kinds of text files that Elite Dangerous itself write
 |---|---|---|
 | `netLog.*.log` | the game | who joined or left your instance or wing (machine number and join time) |
 | `Journal.*.log` | the game | commander names (`WingAdd`, `WingJoin`), your own name (`Commander`), menu and mode events |
-| `bookmark.*.txt` (made when YOU press Ctrl+L in the game) | the game | ping (ms) per player, as the game itself measured it |
+| `bookmark.*.txt` (made when YOU press Ctrl+L in the game) | the game | per player, as the game itself measured it: the round trip (ms), how much it still moves (rttvar) and the packet loss |
 
 Files are opened for reading only. We never write to, edit, rename, move, lock or delete any file of the game.
 
@@ -28,9 +28,22 @@ Files are opened for reading only. We never write to, edit, rename, move, lock o
 ## What it writes
 
 - Two on/off settings (Local Instance, Always show) in GRAVITAS's own settings file.
-- One line in GRAVITAS's own log (`gravitas.log`) when a name could not be matched. Numbers only, no names, no addresses.
+- A line in GRAVITAS's own log (`gravitas.log`) when the Logs folder or the netLog it reads changes, or when a name could not be matched: a folder and a file name, or numbers. No names, no addresses.
 
 Names, machine numbers and pings live only in memory and are gone when the app closes.
+
+## Ping colours
+
+After a Ctrl+L the ms of each player is coloured. The colours are kind on purpose: a doubt counts for the better, they are not meant to keep anyone from playing together.
+
+| Colour | When |
+|---|---|
+| grey | the link has just started and is not settled (rttvar 50 or more): press Ctrl+L again a little later |
+| red | round trip 500 ms or more, or packet loss above 2 % |
+| yellow | round trip 250 ms or more, or packet loss above 1 % |
+| green | everything else |
+
+Loss above 1 % is written next to the ms. Red uses Frontier's own limits from its support page *Network Options & Configuration* (ping above 500 ms is somewhat high, packet loss above 2 % is too high for online play). The other limits come from about 110 real Ctrl+L readings: a player's round trip stays within a few ms for tens of minutes, while in the first minute after a join it is still moving and too high, hence grey.
 
 ## Names are never guessed
 

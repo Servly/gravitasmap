@@ -187,3 +187,23 @@ fn scenes_match_the_plugins_hud() {
     assert!(bad.is_empty());
     let _ = planes::GAP;
 }
+
+/// v0.9.79: a picture of the LOCAL INSTANCE card with the four ping colours, to look at (PIC_OUT=<folder>, cargo test lookout_card_picture -- --ignored)
+#[test]
+#[ignore]
+fn lookout_card_picture() {
+    let Ok(dir) = std::env::var("PIC_OUT") else { return };
+    let tr = crate::i18n::I18n::new("en");
+    let row = |w: &str, n: &str, t: &str, g: &str, dim: bool| serde_json::json!([w, n, null, dim, [t, crate::lookout::grade_colour(g)]]);
+    let m = serde_json::json!({"kind": "card", "mapw": 280.0, "title": "LOCAL INSTANCE", "footr": "Check again: Ctrl+L", "note": "",
+        "rows": [row("In local", "CMDR Alpha", "(81 ms)", "green", false), row("In local", "CMDR Bravo Longername", "(312 ms)", "yellow", false),
+                 row("In local", "CMDR Charlie", "(169 ms, 2.6% loss)", "red", false), row("In local", "Player 4", "(278 ms)", "grey", false),
+                 row("In wing", "CMDR Delta", "(206 ms)", "grey", true), serde_json::json!(["In local", "Player 6"])]});
+    for (i, col) in ["#ff7100", "#4fb0ff"].iter().enumerate() {
+        let cv = pieces::draw_canvas(&tr, &m, 20.0, 20.0, 1.5, col, true);
+        let b = cv.bbox(0).unwrap();
+        let pic = super::paint::picture(&cv.items, b, &[(b.0, b.1), (b.2, b.1), (b.2, b.3), (b.0, b.3)], 1.5, tr.font_fallback()).unwrap();
+        let pm = tiny_skia::Pixmap::from_vec(pic.rgba, tiny_skia::IntSize::from_wh(pic.w, pic.h).unwrap()).unwrap();
+        pm.save_png(std::path::Path::new(&dir).join(format!("lookout_{i}.png"))).unwrap();
+    }
+}

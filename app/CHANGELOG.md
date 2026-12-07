@@ -2,6 +2,10 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.79
+- New: in Local Instance the ms is coloured. Green: good. Yellow: noticeable. Red: 500 ms or more, or packet loss above 2 %. Grey: the link has just started and is not settled yet, press Ctrl+L again a little later. Loss above 1 % is shown next to the ms.
+- The colours are kind on purpose: a doubt counts for the better, they are not meant to keep anyone from playing together. Red uses Frontier's own limits from its support page Network Options & Configuration (ping above 500 ms is somewhat high, packet loss above 2 % is too high for online play). The other limits come from about 110 real Ctrl+L readings.
+
 ## 0.9.78
 - New: Local Instance (the window that was LOOKOUT in 0.9.76) is back, off by default. It shows who is in your instance, with the ping the game measured. Press Ctrl+L in the game to refresh the ping.
 - Local Instance shows no country and reads no address. People in an Operations lobby say "In lobby", people here say "In local". Names are matched by time and shown only when the match is certain, otherwise Player N.
