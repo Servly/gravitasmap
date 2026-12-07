@@ -1,0 +1,19 @@
+{
+ "lk.title": "LOCAL INSTANCE",
+ "lk.head2": "{n} nesta instância",
+ "lk.player": "Jogador",
+ "lk.wait": "Aguardando o registro de rede do jogo",
+ "lk.alone": "Nenhum outro comandante aqui",
+ "lk.changed": "Instância alterada",
+ "lk.more": "+{n} mais",
+ "lk.here": "No local",
+ "lk.left": "saiu há {n}s",
+ "lk.warn": "Cuidado!",
+ "lk.warn.sub": "Você não está sozinho.",
+ "lk.hint": "Ver ms: Ctrl+L",
+ "lk.scan": "Escaneando",
+ "lk.transit": "Em trânsito",
+ "lk.wing": "No wing",
+ "lk.lobby": "No lobby",
+ "lk.inlobby": "No lobby"
+}

@@ -4,6 +4,9 @@ Every GRAVITAS release, newest first. The same notes are in the site's **About G
 
 ## 2026 Q4
 
+### v0.99.51 · minor · 7 Dec 2026
+- Changed: the download now offers app 0.9.78. LOCAL INSTANCE (the window that was LOOKOUT in 0.9.76) is back, off by default: who is in your instance, with the ping the game measured (Ctrl+L in the game refreshes it). It shows no country and reads no network address. Names are matched by time and shown only when the match is certain. Also fixed in the app: the Logs folder is found again when the app starts before the game, a long system name in BGS Watch, the Profiles pop-up, and a stray dot on the app icon.
+
 ### v0.99.50 · minor · 7 Dec 2026
 - Fixed: surface pressure showed about 0 atm on every body (for example 0.000005 instead of 0.51). The data is in atmospheres, the site read it as pascals. The body panel, its comparison bar and the atmosphere chart now show the same value as the game. The look of atmospheres was not affected.
 - Changed: the blue pin on tidally locked bodies (the point that faces what the body orbits) is shorter and smaller, explains itself when you point at it, and can be turned off in the View panel ("Facing pin"). On most bodies this side is an estimate, the data does not say it.

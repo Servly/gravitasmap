@@ -165,6 +165,8 @@ pub struct Host {
     pub db: crate::debrief::Db,
     /// PVP mode: one file for each fight with another commander (pvp.rs)
     pub pvp: crate::pvp::Pvp,
+    /// LOOKOUT: who is in your instance (lookout.rs): the game's netLog and the Journal's names, read only
+    pub lk: crate::lookout::Lookout,
     /// the modes (Combat, Thargoid, On Foot) switch by themselves: which one is on, and the card that says so for a few seconds when it changes
     pub combat_enabled: bool,
     pub th_on: bool,
@@ -232,6 +234,7 @@ impl Host {
             th: Default::default(),
             db: Default::default(),
             pvp: Default::default(),
+            lk: crate::lookout::Lookout::new(),
             combat_enabled: true,
             th_on: true,
             foot_on: true,
@@ -289,6 +292,7 @@ impl Host {
         if ev == "Loadout" { self.th.note_loadout(entry); }
         self.db.feed(entry, now);
         self.pvp.feed(entry, now);
+        if self.lk.on { self.lk.feed_journal(entry, std::time::Instant::now()); }
         self.counter.feed(entry);
         self.claims.feed(entry);
         self.bonds.feed(entry);
@@ -432,10 +436,12 @@ impl Host {
         let foot_card = self.mode_card.is_some_and(|c| c.0 == Mode::Foot && now < c.1);
         let chip_on = self.claims_chip.as_ref().is_some_and(|c| now < c.2);
         self.only_chip = false;
+        // LOOKOUT with "Always show" stays up out of the cockpit (the lobby and the station menus: the Journal says MainMenu there), in the maps and in free look: only it, the rest hides as before
+        let lk_keep = self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed);
         if !self.in_cockpit() && !foot_card && shown.is_none() && !self.preview && !editing {
             self.need_boot = true;
             self.keys_shown = false; // (the HUD hides: nothing more is asked of the engine; the Keys card comes again with the HUD)
-            if !chip_on { return t; }
+            if !chip_on && !lk_keep { return t; }
             self.only_chip = true; // (the player asked for Claims: that chip alone shows)
         }
         if !self.keys_shown {
@@ -455,7 +461,7 @@ impl Host {
         // the maps and station services, by panel, music or key (the HUD goes at once), and free look
         let in_map = self.game_menu || (5..12).contains(&self.gui) || self.map_music || self.guess_gui.is_some_and(|g| (5..12).contains(&g));
         if ((self.looking && self.set.look_hide) || (self.set.hide_maps && in_map)) && shown.is_none() && !editing {  // (Preview behaves as the game will: hidden in free look and in the maps)
-            if !chip_on { return t; }
+            if !chip_on && !lk_keep { return t; }
             self.only_chip = true;
         }
         let scan = if self.set.combat_on && !self.preview { Some(self.eng.scan()) } else { None };
@@ -545,6 +551,10 @@ impl Host {
             report_left: if preview { combat::REPORT_DEMO_S } else { ((if shown { self.shown.as_ref().map(|x| x.1).unwrap_or(0.0) } else { self.report_until } - now).ceil() as i64).max(0) },
         };
         let asked = shown || (now < self.report_until && !self.report_auto);
+        // LOOKOUT follows the game's netLog while one of its windows is on (once for both windows)
+        self.lk.menu = self.in_game == Some(false);
+        self.lk.on = self.lk.armed && self.set.win.iter().any(|(k, w)| (*k == "lookout" || *k == "lookwarn") && w.on);
+        if self.lk.on && !preview { self.lk.poll(); }
         let mut items: Vec<Value> = Vec::new();
         let mut tied_n: HashMap<String, usize> = HashMap::new();
         // Edit HUD (live only): windows that share the same home at the top are shown one step lower each, so none hides another (the saved places are not touched)
@@ -558,10 +568,12 @@ impl Host {
             let is_th = crate::thargoid::is_key(key);
             let is_db = crate::dbcard::is_key(key);
             let is_pvp = *key == "pvp";
+            let is_lk = *key == "lookout" || *key == "lookwarn";
             let touched = edit.as_deref().is_some() || preview;
-            if (foot_only || self.only_chip) && *key != "modecard" { continue; }
-            if !self.combat_enabled && !is_th && !is_db && !is_pvp && *key != "modecard" && !touched { continue; }
+            if (foot_only || self.only_chip) && *key != "modecard" && !(is_lk && self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) { continue; }
+            if !self.combat_enabled && !is_th && !is_db && !is_pvp && !is_lk && *key != "modecard" && !touched { continue; }
             if is_pvp && !self.pvp.on && !touched { continue; }
+            if is_lk && !self.lk.armed { continue; }
             if is_db && !self.db.on && !touched { continue; }
             if is_th && !self.th_on && !touched { continue; }
             if *key == "targets" && self.th.active() && !self.preview {
@@ -569,7 +581,7 @@ impl Host {
             }
             let tied = combat::panel_of(&w.when).is_some();
             let editing = edit.as_deref().is_some_and(|e| e == "*" || e == *key || (e == "+" && w.on));
-            let group = if shown || editing { json!("all") } else if tied { json!(combat::panel_of(&w.when)) } else { json!("front") };
+            let group = if shown || editing || (is_lk && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) { json!("all") } else if tied { json!(combat::panel_of(&w.when)) } else { json!("front") };
             if *key == "sysmap" {
                 // the System map: a picture of the site's map (mapcap.rs); nothing until the first picture has come
                 if w.on || editing {
@@ -593,6 +605,13 @@ impl Host {
                 // the Xeno Hunt windows: only while Thargoids are about (or the hunt just ended), made-up data while placed or in Preview
                 if w.on || editing {
                     m = if editing || self.preview { crate::thargoid::Th::sample(now).model(&self.tr, key, now) } else { self.th.model(&self.tr, key, now) };
+                }
+            } else if is_lk {
+                // LOOKOUT: the commanders in your instance (the game's netLog and the Journal's names); made-up data while placed or in Preview
+                if w.on || editing {
+                    let sample = editing || self.preview;
+                    let t = std::time::Instant::now();
+                    m = if *key == "lookwarn" { self.lk.warn_model(&self.tr, sample, t) } else { Some(self.lk.model(&self.tr, sample, t)) };
                 }
             } else if is_pvp {
                 // PVP mode: the chip that says it is on (and, for a few seconds, that a fight was saved)

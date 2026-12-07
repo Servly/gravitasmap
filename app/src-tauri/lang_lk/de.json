@@ -1,0 +1,19 @@
+{
+ "lk.title": "LOCAL INSTANCE",
+ "lk.head2": "{n} in dieser Instanz",
+ "lk.player": "Spieler",
+ "lk.wait": "Warte auf das Netzwerkprotokoll des Spiels",
+ "lk.alone": "Keine anderen Commander hier",
+ "lk.changed": "Instanz gewechselt",
+ "lk.more": "+{n} weitere",
+ "lk.here": "Im Local",
+ "lk.left": "weg seit {n}s",
+ "lk.warn": "Achtung!",
+ "lk.warn.sub": "Du bist nicht allein.",
+ "lk.hint": "ms zeigen: Ctrl+L",
+ "lk.scan": "Suche",
+ "lk.transit": "Unterwegs",
+ "lk.wing": "Im Wing",
+ "lk.lobby": "In der Lobby",
+ "lk.inlobby": "In der Lobby"
+}

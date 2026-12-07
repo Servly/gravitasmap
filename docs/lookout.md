@@ -1,18 +1,44 @@
-# LOOKOUT (paused)
+# LOCAL INSTANCE: what it does, what it does not do
 
-App 0.9.76 had LOOKOUT, a small optional window over the game that showed who was in your instance and, in a lobby or an operation, your wing. App 0.9.77 does not have it. It is taken out for now. It may come back later.
+Local Instance is the window that was called LOOKOUT in app 0.9.76. Since app 0.9.78 it shows no country.
+Every line below can be checked in the source (`app/src-tauri/src/lookout.rs`).
 
-This page says what 0.9.76 did, so the record is open.
+## One sentence
 
-## What 0.9.76 did
+Local Instance reads three kinds of text files that Elite Dangerous itself writes to disk, and shows who is in your instance, with the ping the game measured, in a small HUD window. It is a reader of the game's own logs, nothing else.
 
-- It read three kinds of text files that Elite Dangerous itself writes on the player's own computer, for reading only: the `netLog` files in the game's `Logs` folder, the Journal, and the bookmark files the game makes when the player presses Ctrl+L.
-- It showed, to that same player: machine number, commander name (from the Journal), ping (from the player's own Ctrl+L bookmark) and a country.
-- The country came from the address of another player, which the game writes into its netLog. The app turned the address into a two letter country code at once, with a table built into the app (the public address lists of the five regional internet registries), and kept only the code. The address was not stored, shown, logged, copied or sent. It is the registered country of an address block, not a place, and it is wrong for VPN users.
-- It wrote nothing into any game file, read no game memory, captured no network traffic, sent no key or command to the game and made no network call.
-- Names, machine numbers, pings and countries were kept only in the app's own memory (never written to a file) and were gone when the app closed. A name was shown only when the logs made the match certain, otherwise the row said Player 1, Player 2 and so on.
-- It wrote its two switches into the settings and, when a name could not be matched, one line with numbers only into `gravitas.log`.
+## What it reads (read only)
 
-## Now
+| File | Written by | What we take from it |
+|---|---|---|
+| `netLog.*.log` | the game | who joined or left your instance or wing (machine number and join time) |
+| `Journal.*.log` | the game | commander names (`WingAdd`, `WingJoin`), your own name (`Commander`), menu and mode events |
+| `bookmark.*.txt` (made when YOU press Ctrl+L in the game) | the game | ping (ms) per player, as the game itself measured it |
 
-0.9.77 has none of this code. The two switches and the saved place of its windows stay in your settings file, unused. The 0.9.76 source stays in this repository's history.
+Files are opened for reading only. We never write to, edit, rename, move, lock or delete any file of the game.
+
+## What it does NOT do
+
+- It does not read the game's memory. No process handles, no debugger, no injection.
+- It does not capture or inspect network traffic. No packet capture, no sniffer, no proxy, no driver.
+- It does not send keys, mouse input or any command to the game.
+- It does not send anything over the network. It contains no network code.
+- It shows no country and reads no address. The netLog lines that hold other players' addresses are skipped unread. There is no country table in the app.
+
+## What it writes
+
+- Two on/off settings (Local Instance, Always show) in GRAVITAS's own settings file.
+- One line in GRAVITAS's own log (`gravitas.log`) when a name could not be matched. Numbers only, no names, no addresses.
+
+Names, machine numbers and pings live only in memory and are gone when the app closes.
+
+## Names are never guessed
+
+A commander name is shown only when the logs make the match certain: the name in the Journal and the machine in the netLog must be each other's nearest in time, with a clear lead. Otherwise the row stays `Player N`. A wrong name is treated as worse than no name.
+
+## How anyone can check this
+
+1. Source: `lookout.rs` has no `TcpStream`, `UdpSocket`, `ReadProcessMemory`, `OpenProcess` or similar call (searchable).
+2. Network: run the app with a firewall or Resource Monitor open. Local Instance adds no connection.
+3. Files: Process Monitor (Sysinternals) filtered on `GRAVITAS` shows only reads in the game's log folder.
+4. Replay: the ignored test `replay_operation` runs the logic on a log file and prints the rows. Same input, same output.

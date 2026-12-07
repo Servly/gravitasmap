@@ -93,32 +93,32 @@ impl Settings {
 mod tests {
     use super::*;
 
-    /// A window this build does not have (the Lookout windows of 0.9.76): no ghost window, and its saved settings are written back unchanged.
+    /// A window this build does not have (as the Lookout windows were for 0.9.77; made-up keys since 0.9.78 has them again): no ghost window, and its saved settings are written back unchanged.
     #[test]
     fn windows_of_another_build_are_kept_and_not_drawn() {
         let saved = json!({"rows": 7, "win": {
-            "lookout": {"on": true, "x": 1.5, "y": 80.0, "dx": 3.0, "dy": -2.0, "colour": "#3ddc84", "when": "always"},
-            "lookwarn": {"on": true, "x": 38.0, "y": 21.5},
+            "oldwin": {"on": true, "x": 1.5, "y": 80.0, "dx": 3.0, "dy": -2.0, "colour": "#3ddc84", "when": "always"},
+            "oldwarn": {"on": true, "x": 38.0, "y": 21.5},
             "status": {"on": false, "x": 12.5}
         }});
         let mut s = Settings::default();
         let known = s.win.len();
         s.apply_json(&saved);
         assert_eq!(s.win.len(), known, "no window is added");
-        assert!(!s.win.iter().any(|(k, _)| *k == "lookout" || *k == "lookwarn"));
+        assert!(!s.win.iter().any(|(k, _)| *k == "oldwin" || *k == "oldwarn"));
         assert_eq!(s.rows, 7);
         let st = s.win.iter().find(|(k, _)| *k == "status").unwrap();
         assert!(!st.1.on && st.1.x == 12.5, "a known window is read as before");
         let out = s.to_json();
-        assert_eq!(out["win"]["lookout"], saved["win"]["lookout"]);
-        assert_eq!(out["win"]["lookwarn"], saved["win"]["lookwarn"]);
+        assert_eq!(out["win"]["oldwin"], saved["win"]["oldwin"]);
+        assert_eq!(out["win"]["oldwarn"], saved["win"]["oldwarn"]);
         assert_eq!(out["win"]["status"]["x"], 12.5);
         // saved again and read again (the app writes the settings back on every change): still the same
         let mut t = Settings::default();
         t.apply_json(&out);
         assert_eq!(t.to_json(), out);
         // defaults without any foreign window write nothing extra
-        assert!(Settings::default().to_json()["win"].get("lookout").is_none());
+        assert!(Settings::default().to_json()["win"].get("oldwin").is_none());
     }
 
     #[test]

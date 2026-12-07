@@ -208,3 +208,5 @@ h3.sub2{margin:14px 0 4px;font-size:13px;font-weight:600;opacity:.85}
 /* 0.9.37: the Profiles pop-up never leaves a narrow window (a Windows 10 tester's small window cut it) */
 .profpop{max-width:calc(100vw - 24px);max-height:calc(100vh - 96px);overflow-y:auto}
 @media (max-width:620px){.profpop{position:fixed;left:12px;right:12px;top:64px;width:auto}}
+/* 0.9.78: nothing inside the Profiles pop-up is wider than the pop-up (the long Save button and the selects were cut at the right) */
+.profpop{overflow-x:hidden;box-sizing:border-box}.profpop *{box-sizing:border-box;max-width:100%;min-width:0}.profpop .btn{white-space:normal;height:auto}

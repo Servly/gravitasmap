@@ -1,0 +1,1267 @@
+//! LOCAL INSTANCE (was LOOKOUT): who is in your instance right now, one line per commander: `CMDR Name   (NN ms) In local`.
+//! v0.9.78: no country any more (Burak, 7 Dec 2026: players could insult each other over where someone connects from). The address lines of the
+//! netLog are not read at all and the app has no country table.
+//!
+//! Sources (all READ ONLY, never written, renamed, moved, locked or deleted):
+//! - the game's netLog (Logs folder of the game), followed by byte offset, newest file only: who joins and leaves your Island (the game's word for an
+//!   instance) and their machine id. Address lines are skipped unread.
+//! - the Journal: names (WingAdd, WingJoin). A name is bound to a machine only when it is unambiguous (one name, one candidate), never guessed.
+//! Without a sure name a commander shows as `Player N`.
+//! It is a normal HUD window ("lookout", off by default), drawn like the others.
+
+use crate::i18n::I18n;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum Ev {
+    /// I joined an Island (id, my machine id)
+    IJoin(String, u64),
+    /// someone joined a session: (type, session id, machine id)
+    Join(String, String, u64),
+    /// someone left a session (session id, machine id)
+    Left(String, u64),
+    /// I left a session
+    ILeft(String),
+    /// a packet from this machine
+    Seen(u64),
+    /// the game starts loading an operation (`[Operation <id>] Preparing to load into operation`)
+    OpStart,
+    /// the operation is cleared (`[Operation <id>]ClearCurrentOperation`)
+    OpEnd,
+    /// I joined a wing session (a lobby, a wing): its session id
+    IWing(String),
+}
+
+fn digits(s: &str) -> Option<(u64, &str)> {
+    let n = s.bytes().take_while(u8::is_ascii_digit).count();
+    if n == 0 { return None; }
+    Some((s[..n].parse().ok()?, &s[n..]))
+}
+
+/// The line's time of day in seconds (GMT), from `{HH:MM:SSGMT 123.456s}`.
+pub fn line_time(line: &str) -> Option<u32> {
+    let b = line.as_bytes();
+    if b.len() < 9 || b[0] != b'{' || b[3] != b':' || b[6] != b':' { return None; }
+    let p = |i: usize| -> Option<u32> { Some(((b[i] as char).to_digit(10)? * 10) + (b[i + 1] as char).to_digit(10)?) };
+    Some(p(1)? * 3600 + p(4)? * 60 + p(7)?)
+}
+
+/// What one netLog line says, if it says anything this panel needs.
+pub fn parse(line: &str) -> Option<Ev> {
+    if line.contains("[Operation") {
+        if line.contains("Preparing to load into operation") { return Some(Ev::OpStart); }
+        if line.contains("]ClearCurrentOperation") && !line.contains("ClearCurrentOperationData") { return Some(Ev::OpEnd); }
+        return None;
+    }
+    if let Some(i) = line.find("JoinSession:") {
+        let mine = i > 0 && line.as_bytes()[i - 1] == b'I';
+        let rest = &line[i + 12..];
+        let (ty, rest) = rest.split_once(": ")?;
+        let (sess, rest) = rest.split_once(": ")?;
+        let (id, _) = digits(rest)?;
+        return Some(if mine {
+            if ty == "Island" { Ev::IJoin(sess.to_string(), id) } else if ty == "WingSession" { Ev::IWing(sess.to_string()) } else { return None }
+        } else {
+            Ev::Join(ty.to_string(), sess.to_string(), id)
+        });
+    }
+    if let Some(i) = line.find("LeftSession(") {
+        let mine = i > 0 && line.as_bytes()[i - 1] == b'I';
+        let rest = &line[i + 12..];
+        let rest = &rest[rest.find("): ")? + 3..];
+        let (sess, rest) = rest.split_once(": ")?;
+        if mine { return Some(Ev::ILeft(sess.to_string())); }
+        let (id, _) = digits(rest)?;
+        return Some(Ev::Left(sess.to_string(), id));
+    }
+    if let Some(i) = line.find("} From ") {
+        let (id, rest) = digits(&line[i + 7..])?;
+        if rest.starts_with(" IP4:") { return Some(Ev::Seen(id)); }
+    }
+    None
+}
+
+/// The <Sessions> part of a bookmark: for the Island I am in, each peer's `srtt=NNms`, `Comp:XXX` and `loss=N%`. Only that part is looked at.
+pub fn parse_pings(text: &str, island: &str) -> Vec<(u64, Ping)> {
+    let Some(a) = text.find("<Sessions>") else { return Vec::new() };
+    let part = &text[a..];
+    let part = &part[..part.find("</Sessions>").unwrap_or(part.len())];
+    let mut out: Vec<(u64, Ping)> = Vec::new();
+    let mut in_island = false;
+    let mut peer: Option<u64> = None;
+    let mut cur = Ping { ms: 0, comp: String::new(), loss: 0.0 };
+    let mut have_ms = false;
+    let mut flush = |peer: &mut Option<u64>, cur: &mut Ping, have: &mut bool, out: &mut Vec<(u64, Ping)>| {
+        if let (Some(id), true) = (*peer, *have) { out.push((id, cur.clone())); }
+        *peer = None;
+        *have = false;
+        *cur = Ping { ms: 0, comp: String::new(), loss: 0.0 };
+    };
+    for line in part.lines() {
+        if let Some(rest) = line.strip_prefix("Session ") {
+            flush(&mut peer, &mut cur, &mut have_ms, &mut out);
+            let id = rest.split_whitespace().next().unwrap_or("");
+            in_island = (rest.contains("'Island'") && id.eq_ignore_ascii_case(island)) || rest.contains("'WingSession'"); // (the wing's own session too: the lobby and the wing in another instance)
+            continue;
+        }
+        if !in_island { continue; }
+        if let Some((id, rest)) = digits(line) {
+            if rest.starts_with(" x ") {
+                flush(&mut peer, &mut cur, &mut have_ms, &mut out);
+                if !rest.contains("ThisMachine") { peer = Some(id); }
+                continue;
+            }
+        }
+        if peer.is_some() {
+            // (" srtt=" with its space: the next line has "acksrtt=0.15", a different number)
+            if let Some(i) = line.find(" srtt=") {
+                if let Some((ms, _)) = digits(&line[i + 6..]) { cur.ms = ms as u32; have_ms = true; }
+                if let Some(c) = line.find("Comp:") {
+                    cur.comp = line[c + 5..].chars().take_while(|ch| ch.is_ascii_alphabetic()).collect();
+                }
+            }
+            if let Some(i) = line.find("loss=") {
+                let t: String = line[i + 5..].chars().take_while(|ch| ch.is_ascii_digit() || *ch == '.').collect();
+                cur.loss = t.parse().unwrap_or(0.0);
+            }
+        }
+    }
+    flush(&mut peer, &mut cur, &mut have_ms, &mut out);
+    out
+}
+
+/// The time of day in seconds, GMT, from the machine's clock (not in the tests: they bring their own times).
+fn wall_secs() -> Option<u32> {
+    if cfg!(test) { return None; }
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some((s % 86400) as u32)
+}
+
+/// How many dots after "Scanning": 0, 1, 2, 3, then round again.
+pub fn dots(ms: u128) -> usize { ((ms / DOT_MS) % 4) as usize }
+
+/// Milliseconds since the first card was made (one clock for every card, so the dots go together).
+fn scan_ms(now: Instant) -> u128 {
+    static T0: OnceLock<Instant> = OnceLock::new();
+    now.saturating_duration_since(*T0.get_or_init(|| now)).as_millis()
+}
+
+const POLL: Duration = Duration::from_millis(1500);
+const FIND_EVERY: Duration = Duration::from_secs(15);
+const START_TAIL: u64 = 8 << 20;
+const READ_MAX: u64 = 4 << 20;
+/// after the operation starts, a join into an empty instance is no warning for this long (the wing list is still filling)
+const OP_QUIET: Duration = Duration::from_secs(25);
+/// wing machines that came in within this of each other came "together"
+const SAME_MOMENT: Duration = Duration::from_secs(3);
+/// a wing machine is looked at only this long after it came in: whoever came together with it has been read by then
+const SETTLE: Duration = Duration::from_secs(4);
+/// v0.9.78: a name and a wing machine belong together only when each is the other's nearest in time, and no more than this apart (the Journal
+/// can say WingJoin about 35 s after the netLog's wing join: 6 Dec 2026, 08:27:09 netLog, 08:27:44 Journal)
+const NAME_NEAR: Duration = Duration::from_secs(60);
+/// ... and the next name (or machine) must be at least this much further away (the Journal and the netLog count whole seconds)
+const NAME_LEAD: Duration = Duration::from_secs(2);
+/// at the start of an operation the Journal says the names again, in an order that is not the order the machines come back in: no binding then
+const OP_BIND_WAIT: Duration = Duration::from_secs(40);
+const NAME_LIFE: Duration = Duration::from_secs(300);
+const ROWS_MAX: usize = 8;
+/// a commander who left stays in the list this long, with the seconds since
+const LEFT_SHOWN: Duration = Duration::from_secs(60);
+/// a packet newer than this = "still here"
+const HERE_S: u32 = 15;
+const WARN_SHOWN: Duration = Duration::from_secs(5);
+/// the <Sessions> part is near the top of a bookmark: only this much of the file is read
+/// one more dot every this many milliseconds
+const DOT_MS: u128 = 700;
+/// the card's width in pixels (a card is 330 by default: one line per commander needs less)
+const CARD_W: f64 = 280.0;
+const BM_HEAD: u64 = 160 * 1024;
+
+/// What a bookmark (Ctrl+L) said about one peer: the round trip in ms, the way it is connected, the loss.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ping { pub ms: u32, pub comp: String, pub loss: f32 }
+
+#[derive(Default)]
+pub struct Lookout {
+    pub on: bool,
+    /// set by the live app only (the parity tests, which turn every window on, never see this window)
+    pub armed: bool,
+    dir: Option<PathBuf>,
+    file: Option<PathBuf>,
+    pos: u64,
+    last_find: Option<Instant>,
+    last_poll: Option<Instant>,
+    me: Option<u64>,
+    island: Option<String>,
+    islands: HashSet<String>,
+    /// who is in my Island, in the order they came
+    members: Vec<u64>,
+    /// the log time (seconds of the day) of the last packet from a machine (only a verbose log has packets)
+    seen: HashMap<u64, u32>,
+    names: HashMap<u64, String>,
+    pending: Vec<(String, Instant)>,
+    /// the log's clock laid on the steady clock once: (a log time of day, the instant it was read). Names and joins are dated by their own log times, so a late read of either does not move them apart
+    epoch: Option<(u32, Instant)>,
+    last_diag: (usize, usize),
+    added: HashSet<String>,
+    /// my own commander name (never a name to bind)
+    cmdr: Option<String>,
+    /// an operation is running (from the load screen to the clear): when it started
+    op: Option<Instant>,
+    /// the wing session's machines during an operation: they stay in it through every jump and drop
+    wing: Vec<u64>,
+    wing_sess: Option<String>,
+    /// the game is in a menu (the Journal said MainMenu and nothing since has put me back in the world): set by the host
+    pub menu: bool,
+    wing_t: HashMap<u64, Instant>,
+    /// names and machines that came together and cannot be told apart: left alone, so the ones after them still bind
+    unsure: HashSet<String>,
+    unsure_m: HashSet<u64>,
+    /// recent joins: (machine, when, a Talk session)
+    joins: Vec<(u64, Instant, bool)>,
+    /// the newest log time read, and when it was read
+    log_ref: Option<(u32, Instant)>,
+    changed: Option<Instant>,
+    /// who left (machine, when): shown for LEFT_SHOWN, gone for good after; a machine that comes back is taken out
+    left: Vec<(u64, Instant)>,
+    /// a steady number for each machine without a name (Player N), by the order they were first seen
+    ord: HashMap<u64, u32>,
+    /// the warning chip ("You are not alone") shows until this
+    warn_until: Option<Instant>,
+    /// the Island I just left (a jump, a drop, a relog): the leave lines of the others that follow it are mine, not theirs
+    parted: Option<String>,
+    /// the first read of a file (the past): it never raises the warning
+    replay: bool,
+    /// the time of the newest line of the text being read (to date the older ones in it)
+    read_ref: Option<u32>,
+    /// per machine: the ping from the newest bookmark (kept until I join another instance)
+    ping: HashMap<u64, Ping>,
+    /// the bookmark files that were there before (never read) or are read already, and the new one waiting for its size to stop growing
+    bm_seen: Option<HashSet<String>>,
+    bm_wait: Option<(String, u64)>,
+    /// the newest bookmark that was already there when the window came on: read once, as soon as my Island is known, for the pings of this instance
+    bm_old: Option<PathBuf>,
+    /// the Logs folder came from the running game (not only the usual Steam place)
+    dir_sure: bool,
+    /// the last line written to GRAVITAS's log by note() (each one once)
+    last_note: Option<String>,
+}
+
+impl Lookout {
+    pub fn new() -> Self { Self::default() }
+
+    fn clear_state(&mut self) {
+        self.me = None;
+        self.island = None;
+        self.islands.clear();
+        self.members.clear();
+        self.seen.clear();
+        self.left.clear();
+        self.ord.clear();
+        self.warn_until = None;
+        self.ping.clear();
+        self.names.clear();
+        self.joins.clear();
+        self.changed = None;
+        self.op = None;
+        self.wing.clear();
+        self.wing_sess = None;
+        self.epoch = None;
+    }
+
+    /// One netLog event. (`t` is the line's time, the instant stands for when it was read.)
+    pub fn apply(&mut self, ev: Ev, t: Option<u32>, now: Instant) {
+        match ev {
+            Ev::IJoin(isl, me) => {
+                self.me = Some(me);
+                if self.island.as_deref() != Some(isl.as_str()) {
+                    if self.island.is_some() { self.changed = Some(now); }
+                    self.island = Some(isl.clone());
+                }
+                // every join of mine (a jump, a drop, a relog) is a reset: the ones who were in the old instance did not leave, I did, so the list
+                // starts empty and nobody counts down. A commander who joins again is back at once with the same name (a machine id is
+                // steady while the game runs, so those stay)
+                self.members.clear();
+                self.left.clear();
+                self.parted = None;
+                self.seen.clear(); // (the packets before it say nothing about now)
+                self.ping.clear();
+                self.islands.insert(isl);
+            }
+            Ev::Join(ty, sess, id) => {
+                if Some(id) == self.me { return; }
+                let at = t.map(|t| self.at(t, now)).unwrap_or(now);
+                self.joins.push((id, at, ty.contains("Talk")));
+                if self.joins.len() > 200 { self.joins.drain(..100); }
+                if ty == "WingSession" && !self.wing.contains(&id) {
+                    self.wing_sess = Some(sess.clone());
+                    self.wing.push(id);
+                    // v0.9.78: in an operation the wing comes back after the load screen in another order: keep the time it first came (the lobby)
+                    if self.op.is_none() || !self.wing_t.contains_key(&id) { self.wing_t.insert(id, at); }
+                    let n = self.ord.len() as u32 + 1;
+                    self.ord.entry(id).or_insert(n);
+                }
+                if ty == "Island" {
+                    self.islands.insert(sess.clone());
+                    if self.island.as_deref() == Some(sess.as_str()) && !self.members.contains(&id) {
+                        // somebody comes into an instance that was empty: the warning (never from the past of a file, never for my own wing in an operation)
+                        let own = self.wing.contains(&id) || self.op.is_some_and(|o| now < o + OP_QUIET);
+                        if self.members.is_empty() && !self.replay && !own { self.warn_until = Some(now + WARN_SHOWN); }
+                        self.members.push(id);
+                        self.left.retain(|(l, _)| *l != id);
+                        let n = self.ord.len() as u32 + 1;
+                        self.ord.entry(id).or_insert(n);
+                    }
+                }
+            }
+            Ev::Left(sess, id) => {
+                if self.parted.as_deref() == Some(sess.as_str()) { return; }
+                // somebody leaves the wing session itself: gone from the wing (at the end, or when they quit)
+                if self.wing_sess.as_deref() == Some(sess.as_str()) && self.parted.as_deref() != Some(sess.as_str()) { self.wing.retain(|w| *w != id); }
+                if self.island.as_deref() == Some(sess.as_str()) && self.members.contains(&id) {
+                    self.members.retain(|m| *m != id);
+                    if !self.wing.contains(&id) {
+                        let at = self.when(t, now);
+                        self.mark_left(id, at);
+                    }
+                }
+            }
+            Ev::ILeft(sess) => {
+                if self.wing_sess.as_deref() == Some(sess.as_str()) { self.wing.clear(); self.wing_sess = None; } // (I left the wing session: the lobby is closed, or the operation starts)
+                if self.island.as_deref() == Some(sess.as_str()) {
+                    // I left it: a reset, not a leave of the others
+                    self.members.clear();
+                    self.left.clear();
+                    self.parted = Some(sess);
+                }
+            }
+            Ev::IWing(sess) => { self.wing_sess = Some(sess); }
+            Ev::OpStart => { self.op = Some(now); self.wing.clear(); self.wing_sess = None; }
+            Ev::OpEnd => { self.op = None; self.wing.clear(); self.wing_sess = None; self.unsure.clear(); self.unsure_m.clear(); }
+            Ev::Seen(id) => { if let Some(t) = t { self.seen.insert(id, t); } }
+        }
+        if let Some(t) = t { self.log_ref = Some((t, now)); }
+    }
+
+    /// When a line's event happened, as an Instant: a line from the past of a file (read at start) is as old as its time says, not as old as the read.
+    fn when(&self, t: Option<u32>, now: Instant) -> Instant {
+        match (t, self.read_ref) {
+            (Some(t), Some(r)) => now.checked_sub(Duration::from_secs(((r + 86400 - t) % 86400) as u64)).unwrap_or(now),
+            _ => now,
+        }
+    }
+
+    /// A log time of day as an Instant, on the clock laid down by the first read.
+    fn at(&self, secs: u32, now: Instant) -> Instant {
+        let Some((t0, i0)) = self.epoch else { return now };
+        let d = ((secs + 86400 - t0 + 43200) % 86400) as i64 - 43200;
+        if d >= 0 { i0 + Duration::from_secs(d as u64) } else { i0.checked_sub(Duration::from_secs((-d) as u64)).unwrap_or(i0) }
+    }
+
+    fn mark_left(&mut self, id: u64, now: Instant) {
+        self.left.retain(|(l, t)| *l != id && t.elapsed() < LEFT_SHOWN * 2);
+        self.left.push((id, now));
+    }
+
+    /// The Journal's names: WingAdd (Name) and WingJoin (Others). Live lines only.
+    pub fn feed_journal(&mut self, e: &Value, now: Instant) {
+        // the Journal line's own time (it can be read late: the game writes the Journal in batches)
+        let now_line = now;
+        let stamp = e.get("timestamp").and_then(Value::as_str).and_then(|ts| ts.get(11..19)).and_then(|h| line_time(&format!("{{{}GMT", h)));
+        let now = stamp.map(|t| self.at(t, now_line)).unwrap_or(now_line);
+        // v0.9.78: I left the wing, or I am in a new one: the names that still wait belong to the old wing, never to a newcomer
+        // (the cause of a wrong name: an old name waited up to 5 minutes and went to the next machine that came in)
+        match e.get("event").and_then(Value::as_str) {
+            Some("WingLeave") => { self.pending.clear(); self.added.clear(); return; }
+            Some("WingJoin") => { self.pending.clear(); self.added.clear(); }
+            _ => {}
+        }
+        let mut add = |s: &str| {
+            let s = s.trim().trim_start_matches("CMDR ").trim();
+            if !s.is_empty() && self.cmdr.as_deref() != Some(s) && !self.pending.iter().any(|(n, _)| n == s) { self.pending.push((s.to_string(), now)); }
+        };
+        match e.get("event").and_then(Value::as_str) {
+            Some("Commander") | Some("LoadGame") => {
+                if let Some(n) = e.get("Name").or_else(|| e.get("Commander")).and_then(Value::as_str) { self.cmdr = Some(n.trim().to_string()); }
+                return;
+            }
+            Some("WingAdd") => { if let Some(n) = e.get("Name").and_then(Value::as_str) { add(n); self.added.insert(n.trim().trim_start_matches("CMDR ").trim().to_string()); } }
+            Some("WingJoin") => { for n in e.get("Others").and_then(Value::as_array).into_iter().flatten() { if let Some(n) = n.as_str() { add(n); } } }
+            _ => return,
+        }
+        self.bind(now_line);
+    }
+
+    /// A name goes to a wing machine, never to anybody else (a wing member is always in the wing session, a stranger in my instance never is).
+    /// The wing machines come in one by one in the order of the Journal's WingAdd lines, so the first name goes to the first machine without a name.
+    /// Machines that came into the wing at the same moment (the ones who were already in a wing I joined) cannot be told apart: they wait, no guess.
+    fn bind(&mut self, now: Instant) {
+        self.pending.retain(|(_, t)| now.duration_since(*t) < NAME_LIFE);
+        if self.op.is_some_and(|o| now < o + OP_BIND_WAIT) { return; }
+        // v0.9.78: by time, not by order. A name goes to a wing machine only when each is the other's nearest in time (within NAME_NEAR), with
+        // a clear lead (the next name, or the next machine, at least NAME_LEAD further), and the machine has settled. Anything less sure
+        // stays Player N (machines that came together with names said together, as in a WingJoin, are never told apart).
+        let gap = |a: Instant, b: Instant| if a > b { a - b } else { b - a };
+        loop {
+            let taken: HashSet<String> = self.names.values().cloned().collect();
+            let free: Vec<(String, Instant)> = self.pending.iter().filter(|(n, _)| !taken.contains(n)).cloned().collect();
+            let me = self.me;
+            let unnamed: Vec<(u64, Instant)> = self.wing.iter().copied()
+                .filter(|m| Some(*m) != me && !self.names.contains_key(m))
+                .filter_map(|m| self.wing_t.get(&m).map(|t| (m, *t))).collect();
+            if free.is_empty() || unnamed.is_empty() { return; }
+            let mut hit: Option<(u64, String)> = None;
+            for (m, tm) in &unnamed {
+                if now < *tm + SETTLE { continue; }
+                let mut by_name: Vec<(Duration, &String, Instant)> = free.iter().map(|(n, t)| (gap(*t, *tm), n, *t)).collect();
+                by_name.sort();
+                let (d, n, tn) = by_name[0];
+                if d > NAME_NEAR { continue; }
+                if by_name.get(1).is_some_and(|x| x.0 < d + NAME_LEAD) { continue; } // (another name almost as near: no guess)
+                let mut by_m: Vec<(Duration, u64)> = unnamed.iter().map(|(o, t)| (gap(*t, tn), *o)).collect();
+                by_m.sort();
+                if by_m[0].1 != *m || by_m.get(1).is_some_and(|x| x.0 < by_m[0].0 + NAME_LEAD) { continue; } // (the name is as near to another machine)
+                hit = Some((*m, n.clone()));
+                break;
+            }
+            let Some((m, name)) = hit else { self.diag(free.len(), unnamed.len()); return };
+            self.names.insert(m, name.clone());
+            self.pending.retain(|(n, _)| *n != name);
+        }
+    }
+
+    /// One line in GRAVITAS's own log when a name could not be bound (counts only, no names): to see later why a name stayed a Player number.
+    fn diag(&mut self, names: usize, cands: usize) {
+        if self.last_diag == (names, cands) { return; }
+        self.last_diag = (names, cands);
+        #[cfg(not(test))]
+        crate::store::log(&format!("lookout: {names} name(s) wait, {cands} machine(s) came together, {} in the wing, {} here", self.wing.len(), self.members.len()));
+    }
+
+    // ------------------------------------------------------------------------------------ the file
+
+    /// The game's Logs folder, and whether it came from the running game itself (true) or is only the usual Steam place (false).
+    fn find_dir() -> Option<(PathBuf, bool)> {
+        #[cfg(test)]
+        return None; // (tests give their own folder, never the PC's game)
+        #[allow(unreachable_code)]
+        if let Ok(d) = std::env::var("GRAVITAS_NETLOG_DIR") {
+            let p = PathBuf::from(d);
+            if p.is_dir() { return Some((p, true)); }
+        }
+        // the running game's own folder (any library, any store), its Logs folder beside it
+        let mut sys = sysinfo::System::new();
+        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::OnlyIfNotSet));
+        for p in sys.processes().values() {
+            if p.name().to_string_lossy().eq_ignore_ascii_case("EliteDangerous64.exe") {
+                if let Some(d) = p.exe().and_then(Path::parent).map(|d| d.join("Logs")) {
+                    if d.is_dir() { return Some((d, true)); }
+                }
+            }
+        }
+        let d = PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\Elite Dangerous\Products\elite-dangerous-odyssey-64\Logs");
+        if d.is_dir() { Some((d, false)) } else { None }
+    }
+
+    /// One line in GRAVITAS's own log when the panel's source changes or cannot be read (a folder and a file name, never a line of the file):
+    /// to see why a PC shows "Waiting" (7 Dec 2026, a friend's PC in supercruise).
+    fn note(&mut self, what: String) {
+        if self.last_note.as_deref() == Some(what.as_str()) { return; }
+        #[cfg(not(test))]
+        crate::store::log(&format!("lookout: {what}"));
+        self.last_note = Some(what);
+    }
+
+    fn newest(dir: &Path) -> Option<PathBuf> {
+        let mut best: Option<(String, PathBuf)> = None;
+        for e in std::fs::read_dir(dir).ok()?.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("netLog.") && n.ends_with(".log") && best.as_ref().is_none_or(|(b, _)| n > *b) {
+                best = Some((n, e.path()));
+            }
+        }
+        best.map(|(_, p)| p)
+    }
+
+    /// A new bookmark (the game writes bookmark.*.txt in the Logs folder when the player presses Ctrl+L): read ONLY its <Sessions> part for the ping of
+    /// each peer. The file is never stored, copied, moved or deleted. Files that were there before the window came on are never read.
+    fn bookmarks(&mut self) {
+        let Some(dir) = self.dir.clone() else { return };
+        let Ok(rd) = std::fs::read_dir(&dir) else { return };
+        let mut now_files: Vec<(String, u64)> = Vec::new();
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("bookmark.") && n.ends_with(".txt") {
+                now_files.push((n, e.metadata().map(|m| m.len()).unwrap_or(0)));
+            }
+        }
+        let Some(seen) = self.bm_seen.as_mut() else {
+            self.bm_old = now_files.iter().filter(|(_, sz)| *sz > 0).map(|(n, _)| n).max().map(|n| dir.join(n));
+            self.bm_seen = Some(now_files.into_iter().map(|(n, _)| n).collect());
+            return;
+        };
+        let Some((name, size)) = now_files.into_iter().filter(|(n, _)| !seen.contains(n)).max_by(|a, b| a.0.cmp(&b.0)) else { self.bm_wait = None; return };
+        // the game is still writing it while its size changes: wait for a poll with the same size
+        if self.bm_wait.as_ref() != Some(&(name.clone(), size)) || size == 0 {
+            self.bm_wait = Some((name, size));
+            return;
+        }
+        self.bm_wait = None;
+        if let Some(s) = self.bm_seen.as_mut() { s.insert(name.clone()); }
+        self.read_bookmark(&dir.join(&name));
+    }
+
+    /// The pings of the Island I am in from one bookmark: only its first part is read, only the <Sessions> block is looked at.
+    fn read_bookmark(&mut self, path: &Path) {
+        let Some(isl) = self.island.clone() else { return };
+        let Ok(mut fh) = std::fs::File::open(path) else { return };
+        let mut buf = Vec::new();
+        if fh.by_ref().take(BM_HEAD).read_to_end(&mut buf).is_err() { return; }
+        let text = String::from_utf8_lossy(&buf);
+        for (id, p) in parse_pings(&text, &isl) { self.ping.insert(id, p); }
+    }
+
+    /// The bookmark that was there before: its ping counts when it is about the Island I am in now (an Island's id is its own).
+    fn old_bookmark(&mut self) {
+        if self.island.is_none() { return; }
+        if let Some(p) = self.bm_old.take() { self.read_bookmark(&p); }
+    }
+
+    /// Follow the newest netLog: new bytes only. Throttled, cheap when nothing came. Call it often.
+    pub fn poll(&mut self) {
+        let now = Instant::now();
+        if self.last_poll.is_some_and(|t| now.duration_since(t) < POLL) { return; }
+        self.last_poll = Some(now);
+        if !self.pending.is_empty() { self.bind(now); } // (a machine that has settled in the wing, a name that waited for it)
+        if self.dir.is_none() || self.file.is_none() || self.last_find.is_none_or(|t| now.duration_since(t) > FIND_EVERY) {
+            self.last_find = Some(now);
+            // v0.9.78: the folder is looked for again while it is only the usual Steam place or no instance is known yet (the app may have started
+            // before the game, and the game may be somewhere else): the running game's own folder wins
+            if self.dir.is_none() || !self.dir_sure || self.island.is_none() {
+                match Self::find_dir() {
+                    Some((d, sure)) => {
+                        // (only the running game's folder replaces one already chosen: never the usual Steam place over the game's own)
+                        if self.dir.is_none() || (sure && self.dir.as_ref() != Some(&d)) {
+                            self.dir_sure = sure;
+                            self.note(format!("logs folder {} ({})", d.display(), if sure { "from the running game" } else { "the usual Steam place, the game is not running" }));
+                            self.dir = Some(d);
+                            self.file = None;
+                            self.bm_seen = None;
+                            self.bm_wait = None;
+                            self.bm_old = None;
+                        } else if sure { self.dir_sure = true; }
+                    }
+                    None => { self.note("no logs folder found".into()); }
+                }
+            }
+            let Some(dir) = self.dir.clone() else { return };
+            match Self::newest(&dir) {
+                Some(f) if self.file.as_ref() != Some(&f) => {
+                    self.note(format!("reading {}", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+                    self.clear_state();
+                    self.file = Some(f);
+                    self.pos = u64::MAX; // (first read of a file: the end of it, backwards to my last join)
+                }
+                Some(_) => {}
+                None => { self.dir = None; self.file = None; return; }
+            }
+        }
+        self.bookmarks();
+        self.old_bookmark();
+        let Some(f) = self.file.clone() else { return };
+        let mut fh = match std::fs::File::open(&f) { Ok(h) => h, Err(e) => { self.note(format!("cannot open the netLog: {e}")); return; } };
+        let Ok(len) = fh.metadata().map(|m| m.len()) else { return };
+        let first = self.pos == u64::MAX;
+        let start = if first { len.saturating_sub(START_TAIL) } else if len < self.pos { 0 } else { self.pos };
+        if !first && len == self.pos { return; }
+        let start = if !first && len - start > READ_MAX { len - READ_MAX } else { start };
+        if fh.seek(SeekFrom::Start(start)).is_err() { return; }
+        let mut buf = Vec::with_capacity((len - start).min(READ_MAX.max(START_TAIL)) as usize);
+        if fh.take(len - start).read_to_end(&mut buf).is_err() { return; }
+        // only whole lines: the last, unfinished line waits for the next poll
+        let end = buf.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(0);
+        let mut text = String::from_utf8_lossy(&buf[..end]).to_string();
+        self.pos = start + end as u64;
+        if first {
+            if start > 0 { if let Some(i) = text.find('\n') { text = text[i + 1..].to_string(); } }
+            // the state at the start: from my last join of an Island on
+            if let Some(mut i) = text.rfind("IJoinSession:Island:") {
+                // an operation is running (its start is after its clear, or there is no clear): start from its load screen so the wing is known
+                if let Some(o) = text.rfind("Preparing to load into operation") {
+                    if text.rfind("]ClearCurrentOperation").is_none_or(|c| c < o) { i = i.min(o); }
+                }
+                let b = text[..i].rfind('\n').map(|j| j + 1).unwrap_or(0);
+                text = text[b..].to_string();
+            }
+        }
+        self.replay = first;
+        self.read(&text, now);
+        self.replay = false;
+        if first && self.island.is_none() { self.note(format!("no instance line yet in {} ({} bytes)", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), len)); }
+        self.old_bookmark();
+    }
+
+    fn read(&mut self, text: &str, now: Instant) {
+        self.read_ref = text.lines().rev().find_map(line_time);
+        // the log's clock is GMT: lay it on the steady clock by the wall clock (the last line of an old file can be minutes old: that would push every time later)
+        if self.epoch.is_none() { if let Some(r) = wall_secs().or(self.read_ref) { self.epoch = Some((r, now)); } }
+        for line in text.lines() {
+            if !(line.contains("Session") || line.contains("} From ") || line.contains("[Operation")) { continue; }
+            if let Some(ev) = parse(line) { self.apply(ev, line_time(line), now); }
+        }
+        self.bind(now);
+    }
+
+    // ------------------------------------------------------------------------------------ the card
+
+    fn age(&self, id: u64, now: Instant) -> Option<u32> {
+        let t = *self.seen.get(&id)?;
+        let (rt, rw) = self.log_ref?;
+        let cur = (rt + now.duration_since(rw).as_secs() as u32) % 86400;
+        Some((cur + 86400 - t) % 86400)
+    }
+
+    /// The window's card. `sample`: made-up data (Edit HUD, Preview).
+    pub fn model(&self, tr: &I18n, sample: bool, now: Instant) -> Value {
+        let title = tx(tr, "lk.title", &[]);
+        if sample {
+            let here = tx(tr, "lk.here", &[]);
+            let rows = vec![json!([format!("(38 ms) {here}"), "CMDR Alpha"]), json!([format!("(112 ms) {here}"), "CMDR Bravo"]), json!(["31s", format!("{} 3", tx(tr, "lk.player", &[]))])];
+            return json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "rows": rows, "note": ""});
+        }
+        if self.island.is_none() {
+            return json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "note": tx(tr, "lk.wait", &[])});
+        }
+        let label = |id: &u64| -> String {
+            match self.names.get(id) {
+                Some(n) => format!("CMDR {n}"),
+                None => format!("{} {}", tx(tr, "lk.player", &[]), self.ord.get(id).copied().unwrap_or(0)),
+            }
+        };
+        // in a lobby (a menu, a wing, no operation yet) I am not in the station's instance: the ones there are not shown, only my wing
+        let lobby = self.menu && self.wing_sess.is_some() && self.op.is_none();
+        let mut rows: Vec<Value> = Vec::new();
+        for id in self.members.iter().filter(|_| !lobby).take(ROWS_MAX) {
+            let age = match self.age(*id, now) {
+                Some(a) if a > HERE_S => format!("{a}s"),
+                _ => tx(tr, "lk.here", &[]), // (a packet just now, or no packets in this log at all: in the list = here)
+            };
+            // the right side, in one style: the ping from the last Ctrl+L bookmark (if there was one) and then Here: "(116 ms) Here"
+            let right = match self.ping.get(id) {
+                Some(p) => format!("({} ms) {age}", p.ms),
+                None => age,
+            };
+            rows.push(json!([right, label(id)]));
+        }
+        // my wing (the lobby, a wing in the game, an operation): whoever is not in this instance right now is in the wing, no countdown.
+        // In an operation that is a jump or a drop in between: in transit
+        let mut transit = 0;
+        // v0.9.78: the people of an Operations lobby are "In lobby" (the game builds the lobby as a wing, but to the player it is no wing)
+        let word = tx(tr, if self.op.is_some() { "lk.transit" } else if lobby { "lk.inlobby" } else { "lk.wing" }, &[]);
+        for id in self.wing.iter().filter(|w| (lobby || !self.members.contains(w)) && Some(**w) != self.me) {
+            transit += 1;
+            if rows.len() < ROWS_MAX { rows.push(json!([match self.ping.get(id) { Some(p) => format!("({} ms) {word}", p.ms), None => word.clone() }, label(id), null, true])); }
+        }
+        // the ones who left in the last minute, with the seconds since
+        for (id, t) in self.left.iter().rev() {
+            let gone = now.duration_since(*t);
+            if lobby || gone >= LEFT_SHOWN || rows.len() >= ROWS_MAX || self.wing.contains(id) { continue; }
+            rows.push(json!([tx(tr, "lk.left", &[("n", gone.as_secs().to_string())]), label(id), null, true])); // (the 4th cell: dimmed)
+        }
+        let more = if lobby { 0 } else { self.members.len().saturating_sub(ROWS_MAX) };
+        let mut note: Vec<String> = Vec::new();
+        if more > 0 { note.push(tx(tr, "lk.more", &[("n", more.to_string())])); }
+        // nobody here: the lookout is scanning (Scanning, Scanning., Scanning.., Scanning... and round again, slowly)
+        if lobby && transit == 0 { note.push(tx(tr, "lk.lobby", &[])); }
+        else if !lobby && self.members.is_empty() && transit == 0 { note.push(format!("{}{}", tx(tr, "lk.scan", &[]), ".".repeat(dots(scan_ms(now))))); }
+        let mut m = json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "note": note.join(" · ")});
+        if !rows.is_empty() { m["rows"] = json!(rows); }
+        m
+    }
+
+    /// The chip at the top ("Watch out! You are not alone.") for 5 seconds after somebody came into an empty instance.
+    pub fn warn_model(&self, tr: &I18n, sample: bool, now: Instant) -> Option<Value> {
+        if !sample && (!self.warn_until.is_some_and(|t| now < t) || (self.menu && self.wing_sess.is_some() && self.op.is_none())) { return None; }
+        Some(json!({"kind": "chip", "tone": "red", "text": tx(tr, "lk.warn", &[]), "sub": tx(tr, "lk.warn.sub", &[])}))
+    }
+}
+
+// ---------------------------------------------------------------------------------------- the words (six languages, lang_lk/*.json)
+
+const FILES: [(&str, &str); 6] = [
+    ("en", include_str!("../lang_lk/en.json")),
+    ("de", include_str!("../lang_lk/de.json")),
+    ("es", include_str!("../lang_lk/es.json")),
+    ("fr", include_str!("../lang_lk/fr.json")),
+    ("pt-br", include_str!("../lang_lk/pt-br.json")),
+    ("ru", include_str!("../lang_lk/ru.json")),
+];
+
+fn table() -> &'static HashMap<&'static str, Value> {
+    static T: OnceLock<HashMap<&'static str, Value>> = OnceLock::new();
+    T.get_or_init(|| FILES.iter().map(|(c, t)| (*c, serde_json::from_str(t).unwrap_or(Value::Null))).collect())
+}
+
+pub fn tx(tr: &I18n, key: &str, vars: &[(&str, String)]) -> String {
+    let t = table();
+    let mut s = t.get(tr.language()).and_then(|v| v.get(key)).and_then(Value::as_str).or_else(|| t.get("en").and_then(|v| v.get(key)).and_then(Value::as_str)).unwrap_or(key).to_string();
+    for (k, v) in vars {
+        s = s.replace(&format!("{{{k}}}"), v);
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IJ: &str = "{22:56:50GMT 9205.390s} IJoinSession:Island: 0x00000acca5050333: 41956924446364 x 46 ThisMachine Name Unknown";
+    const J1: &str = "{22:56:53GMT 9208.331s}  JoinSession:Island: 0x00000acca5050333: 149186226814955 x 98 [0/2]((10.0.0.1:56111))Name Unknown";
+    const J2: &str = "{22:56:54GMT 9209.478s}  JoinSession:Island: 0x00000acca5050333: 121399445422666 x 130 [0/2]((10.0.0.2:54779))Name Unknown";
+    const T1: &str = "{22:56:52GMT 9206.656s}  JoinSession:MyTalk: 0x24bebf67f: 149186226814955 x 10 [0/2]((10.0.0.1:56111))Name Unknown";
+    const L1: &str = "{22:57:10GMT 9230.000s}  LeftSession(6): 0x00000acca5050333: 121399445422666 x 177 [0/2]((10.0.0.2:54779))Name Unknown";
+    const P1: &str = "{22:57:11GMT 9231.253s} From 149186226814955 IP4:10.0.0.1:56111,0|%<16147||REPACK|UREP";
+
+    fn run(lines: &[&str]) -> Lookout {
+        let mut l = Lookout::new();
+        l.read(&lines.join("\n"), Instant::now());
+        l
+    }
+
+    #[test]
+    fn parses_the_lines() {
+        assert_eq!(parse(IJ), Some(Ev::IJoin("0x00000acca5050333".into(), 41956924446364)));
+        assert_eq!(parse(J1), Some(Ev::Join("Island".into(), "0x00000acca5050333".into(), 149186226814955)));
+        assert_eq!(parse(T1), Some(Ev::Join("MyTalk".into(), "0x24bebf67f".into(), 149186226814955)));
+        assert_eq!(parse(L1), Some(Ev::Left("0x00000acca5050333".into(), 121399445422666)));
+        assert_eq!(parse(P1), Some(Ev::Seen(149186226814955)));
+        assert_eq!(line_time(J1), Some(22 * 3600 + 56 * 60 + 53));
+        assert_eq!(parse("{22:57:10GMT 1.0s} ILeftSession(3): 0x00000acca4f94556: 41956924446364 x 115 ThisMachine"), Some(Ev::ILeft("0x00000acca4f94556".into())));
+        assert_eq!(parse("{22:57:10GMT 1.0s} something else"), None);
+    }
+
+    #[test]
+    fn who_is_here() {
+        let l = run(&[IJ, J1, J2]);
+        assert_eq!(l.members, vec![149186226814955, 121399445422666]);
+        let l = run(&[IJ, J1, J2, L1]);
+        assert_eq!(l.members, vec![149186226814955]);
+        // a left line for another session id changes nothing
+        let l = run(&[IJ, J1, "{22:57:10GMT 9230.000s}  LeftSession(6): 0x000000000000dead: 149186226814955 x 1"]);
+        assert_eq!(l.members.len(), 1);
+    }
+
+    #[test]
+    fn a_new_island_is_not_leaving() {
+        let mut l = run(&[IJ, J1, J2]);
+        l.read("{23:00:00GMT 1.0s} IJoinSession:Island: 0x00000acca5050aff: 41956924446364 x 61 ThisMachine", Instant::now());
+        assert!(l.members.is_empty());
+        assert!(l.changed.is_some());
+        l.read("{23:00:01GMT 1.0s}  JoinSession:Island: 0x00000acca5050aff: 121399445422666 x 9 [0/2]((10.0.0.2:1))", Instant::now());
+        assert_eq!(l.members, vec![121399445422666]);
+    }
+
+    #[test]
+    fn an_operation_keeps_the_wing_in_transit_without_a_countdown() {
+        let ops = "{22:56:40GMT 1.000s} [Operation 1] Preparing to load into operation";
+        let w1 = "{22:56:51GMT 9206.000s}  JoinSession:WingSession: 0x00000acca5050999: 149186226814955 x 10 [0/2]((10.0.0.1:56111))Name Unknown";
+        let w2 = "{22:56:52GMT 9206.500s}  JoinSession:WingSession: 0x00000acca5050999: 121399445422666 x 10 [0/2]((10.0.0.2:54779))Name Unknown";
+        let ij2 = "{22:58:00GMT 9300.000s} IJoinSession:Island: 0x00000acca5050444: 41956924446364 x 46 ThisMachine Name Unknown";
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        let mut l = run(&[ops, IJ, w1, w2, J1, J2]);
+        assert!(l.warn_until.is_none(), "no warning for my own wing");
+        // I jump: nobody is here yet, my wing is in transit, nobody counts down
+        l.read(ij2, now);
+        let m = l.model(&tr, false, now);
+        let rows = m["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|r| r[0] == "In transit"));
+        assert!(!m["note"].as_str().unwrap().contains("Scanning"));
+        // the operation is cleared: the wing is gone
+        l.read("{22:59:00GMT 9360.000s} [Operation 1]ClearCurrentOperation", now);
+        assert!(l.op.is_none() && l.wing.is_empty());
+    }
+
+    // a wing: machine 1 comes at 22:56:52, machine 2 at 22:57:20 (one by one); machines 3 and 4 come together at 22:58:00
+    const W1: &str = "{22:56:52GMT 9206.000s}  JoinSession:WingSession: 0x00000acca5050999: 149186226814955 x 10 [0/2]((10.0.0.1:56111))Name Unknown";
+    const W2: &str = "{22:57:20GMT 9234.000s}  JoinSession:WingSession: 0x00000acca5050999: 121399445422666 x 10 [0/2]((10.0.0.2:54779))Name Unknown";
+    const W3: &str = "{22:58:00GMT 9274.000s}  JoinSession:WingSession: 0x00000acca5050999: 300000000000003 x 10 [0/2]((10.0.0.3:54779))Name Unknown";
+    const W4: &str = "{22:58:01GMT 9275.000s}  JoinSession:WingSession: 0x00000acca5050999: 400000000000004 x 10 [0/2]((10.0.0.4:54779))Name Unknown";
+
+    #[test]
+    fn names_go_to_wing_machines_in_the_order_they_came() {
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W1, J1, J2].join("
+"), now);
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:56:53Z", "event": "WingAdd", "Name": "First"}), now);
+        l.bind(now + Duration::from_secs(10));
+        assert_eq!(l.names.get(&149186226814955).map(String::as_str), Some("First"));
+        // the second one: the Journal comes a minute late, the machine was there first
+        l.read(W2, now + Duration::from_secs(1));
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:57:21Z", "event": "WingAdd", "Name": "Second"}), now + Duration::from_secs(60));
+        l.bind(now + Duration::from_secs(70));
+        assert_eq!(l.names.get(&121399445422666).map(String::as_str), Some("Second"));
+        // a stranger in my instance (J1/J2 are not the wing here) never gets a name
+        assert!(l.names.len() == 2);
+    }
+
+    #[test]
+    fn a_name_that_comes_before_its_machine_waits_for_it() {
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, J1, J2].join("
+"), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "Early"}), now);
+        assert!(l.names.is_empty(), "the ones in my instance are no wing");
+        l.read(W1, now);
+        l.bind(now + Duration::from_secs(10));
+        assert_eq!(l.names.get(&149186226814955).map(String::as_str), Some("Early"));
+    }
+
+    #[test]
+    fn machines_that_came_together_get_no_guess() {
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3, W4].join("
+"), now);
+        l.feed_journal(&json!({"event": "WingJoin", "Others": ["A", "B"]}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "A"}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "B"}), now);
+        l.bind(now + Duration::from_secs(10));
+        assert!(l.names.is_empty());
+        // my own name never waits for a machine
+        let mut l = Lookout::new();
+        l.feed_journal(&json!({"event": "Commander", "Name": "Me"}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "Me"}), now);
+        assert!(l.pending.is_empty());
+    }
+
+    #[test]
+    fn a_later_joiner_still_binds_behind_a_pair_that_came_together() {
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3, W4].join("
+"), now);
+        l.feed_journal(&json!({"event": "WingJoin", "Others": ["A", "B"]}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "A"}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "B"}), now);
+        let w5 = "{22:58:40GMT 9314.000s}  JoinSession:WingSession: 0x00000acca5050999: 500000000000005 x 10 [0/2]((10.0.0.5:54779))Name Unknown";
+        l.read(w5, now);
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:58:41Z", "event": "WingAdd", "Name": "C"}), now);
+        l.bind(now + Duration::from_secs(60));
+        assert_eq!(l.names.len(), 1);
+        assert_eq!(l.names.get(&500000000000005).map(String::as_str), Some("C"));
+    }
+
+    #[test]
+    fn a_pair_read_in_two_pieces_is_still_a_pair() {
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3].join("
+"), now); // (only the first of the two read so far)
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "A"}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "B"}), now);
+        l.bind(now + Duration::from_secs(1)); // (not settled yet: nothing)
+        assert!(l.names.is_empty());
+        l.read(W4, now + Duration::from_secs(2));
+        l.bind(now + Duration::from_secs(10));
+        assert!(l.names.is_empty(), "two machines came together: no guess");
+    }
+
+    #[test]
+    fn nothing_binds_in_the_first_seconds_of_an_operation() {
+        let now = Instant::now();
+        let ops = "{22:56:40GMT 1.000s} [Operation 1] Preparing to load into operation";
+        let mut l = Lookout::new();
+        l.read(&[IJ, ops, W1].join("
+"), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "Again"}), now);
+        l.bind(now + Duration::from_secs(10));
+        assert!(l.names.is_empty());
+    }
+
+    #[test]
+    fn an_old_name_never_goes_to_a_newcomer() {
+        // v0.9.78 (a wrong name seen on 7 Dec): a name from my last wing waited, and the next machine took it
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3, W4].join("
+"), now); // (two machines that came together: their names wait)
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:58:00Z", "event": "WingJoin", "Others": ["Old", "Other"]}), now);
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:58:30Z", "event": "WingLeave"}), now);
+        assert!(l.pending.is_empty(), "leaving the wing forgets the names that wait");
+        // a newcomer without a WingAdd of its own stays Player N, even with a name far away in time
+        let mut l = Lookout::new();
+        l.read(&[IJ, W1].join("
+"), now);
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:50:00Z", "event": "WingAdd", "Name": "LongAgo"}), now);
+        l.bind(now + Duration::from_secs(30));
+        assert!(l.names.is_empty(), "a name 6 minutes before the machine is not its name");
+        // two lone machines and two names: each name goes to the machine nearest to it in time, not by order
+        let mut l = Lookout::new();
+        l.read(&[IJ, W1, W2].join("
+"), now);
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:57:21Z", "event": "WingAdd", "Name": "Second"}), now);
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:56:53Z", "event": "WingAdd", "Name": "First"}), now);
+        l.bind(now + Duration::from_secs(60));
+        assert_eq!(l.names.get(&149186226814955).map(String::as_str), Some("First"));
+        assert_eq!(l.names.get(&121399445422666).map(String::as_str), Some("Second"));
+    }
+
+    #[test]
+    fn a_lobby_says_in_lobby_not_in_wing() {
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        let iw = "{22:56:51GMT 9205.900s} IJoinSession:WingSession: 0x00000acca5050999: 41956924446364 x 47 ThisMachine Name Unknown";
+        let mut l = run(&[IJ, iw, W1]);
+        l.menu = true;
+        assert_eq!(l.model(&tr, false, now)["rows"][0][0], "In lobby");
+        l.menu = false; // (back in the game with a wing: a real wing)
+        assert_eq!(l.model(&tr, false, now)["rows"][0][0], "In wing");
+    }
+
+    #[test]
+    fn in_a_lobby_the_station_is_not_shown() {
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        let iw = "{22:56:51GMT 9205.900s} IJoinSession:WingSession: 0x00000acca5050999: 41956924446364 x 47 ThisMachine Name Unknown";
+        let mut l = run(&[IJ, J1, J2, iw]);
+        l.menu = true;
+        let m = l.model(&tr, false, now);
+        assert!(m.get("rows").is_none(), "the people of the station are not shown in a lobby");
+        assert_eq!(m["note"], "In the lobby");
+        // out of the menu they are
+        l.menu = false;
+        assert_eq!(l.model(&tr, false, now)["rows"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_lobby_bookmark_gives_the_wing_pings() {
+        let bm = "<Sessions>
+Session 0x00000accb5779058 { x14 } 'WingSession' 0:0:4 members
+28692299998128 x 20 [0/2]((IP))Name Unknown
+      Y Connected ** Comp:UDP LastRx=1.11s srtt=73ms rttvar=80 acksrtt=0.20 runid=1 loss=0.00%
+281209963918427 x 45 ThisMachine Name Unknown
+</Sessions>";
+        let p = parse_pings(bm, "0x00000accb02edfa2");
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].0, p[0].1.ms), (28692299998128, 73));
+    }
+
+    #[test]
+    fn card_rows() {
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        let mut l = run(&[IJ, J1, J2, P1]);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "Cyanidex"}), now); // (nobody of them is in a wing: no name)
+        let m = l.model(&tr, false, now);
+        let rows = m["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][1], "Player 1");
+        assert_eq!(rows[0][0], "In local");
+        assert_eq!(rows[1][0], "In local"); // (no packet seen from this one: in the list = here)
+        assert!(l.model(&tr, true, now)["rows"].as_array().unwrap().len() == 3);
+        assert!(Lookout::new().model(&tr, false, now).get("rows").is_none());
+    }
+
+    #[test]
+    fn someone_who_left_stays_a_minute_and_comes_back() {
+        let tr = I18n::new("en");
+        let t0 = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, J1, J2].join("
+"), t0);
+        l.apply(parse(L1).unwrap(), None, t0);
+        let m = l.model(&tr, false, t0 + Duration::from_secs(12));
+        let rows = m["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2); // (one here, one that left 12 s ago)
+        assert_eq!(rows[1][0], "left 12s");
+        assert_eq!(rows[1][1], "Player 2"); // (the number stays with the machine)
+        assert!(m.get("head2").is_none());
+        // after a minute the row is gone
+        let m = l.model(&tr, false, t0 + Duration::from_secs(61));
+        assert_eq!(m["rows"].as_array().unwrap().len(), 1);
+        // the same machine joins again: back among the ones here, not in the left list
+        l.apply(parse(J2).unwrap(), None, t0 + Duration::from_secs(30));
+        assert_eq!(l.members.len(), 2);
+        assert!(l.left.is_empty());
+        let m = l.model(&tr, false, t0 + Duration::from_secs(31));
+        assert_eq!(m["rows"].as_array().unwrap()[1][1], "Player 2");
+    }
+
+    #[test]
+    fn a_relog_starts_the_list_and_forgets_old_packets() {
+        let tr = I18n::new("en");
+        let t0 = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, J1, J2, P1].join("
+"), t0);
+        assert!(!l.seen.is_empty());
+        // I join the SAME island again (a relog): the list starts empty, the old packet time is gone, nobody counts down
+        l.apply(parse(IJ).unwrap(), None, t0);
+        assert!(l.members.is_empty() && l.seen.is_empty() && l.left.is_empty());
+        l.apply(parse(J2).unwrap(), None, t0);
+        let m = l.model(&tr, false, t0);
+        let rows = m["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0][0], "In local");
+        assert!(l.changed.is_none()); // (the same instance: no "instance changed")
+    }
+
+    #[test]
+    fn the_warning_comes_once_when_somebody_arrives() {
+        let tr = I18n::new("en");
+        let t0 = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&IJ, t0);
+        assert!(l.warn_model(&tr, false, t0).is_none());
+        l.apply(parse(J1).unwrap(), None, t0);
+        assert!(l.warn_model(&tr, false, t0 + Duration::from_secs(4)).is_some());
+        assert!(l.warn_model(&tr, false, t0 + Duration::from_secs(6)).is_none());
+        // a second one joining does not raise it again
+        l.apply(parse(J2).unwrap(), None, t0 + Duration::from_secs(20));
+        assert!(l.warn_model(&tr, false, t0 + Duration::from_secs(21)).is_none());
+        // the past of a file never raises it
+        let mut l = Lookout::new();
+        l.replay = true;
+        l.read(&[IJ, J1].join("
+"), t0);
+        assert!(l.warn_model(&tr, false, t0).is_none());
+        assert!(l.warn_model(&tr, true, t0).is_some()); // (made-up data while placing)
+    }
+
+    #[test]
+    fn pings_come_from_the_sessions_part_of_a_bookmark() {
+        let bm = "<GameVersion>\nx\n</GameVersion>\n<Sessions>\n\n\nSession 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members\n188391539361837 x 51 ThisMachine Name Unknown\n  Y  Local Machine\n215703961753851 x 146 [0/2]((#10.0.0.1:1))Name Unknown\n  n Connected ** Comp:TURN LastRx=0.04s srtt=110ms rttvar=5\n  runid=215703961753851 queue= 0 acksrtt=0.15 loss=0.50% flowValue=32\n167103237900111 x 9 [0/2]((10.0.0.2:2))Name Unknown\n  n Connected ** Comp:UDP LastRx=0.04s srtt=76ms rttvar=5\n  runid=167103237900111 loss=0.00%\n\nSession 0x00000acc90e5caf4 { x8 } 'Wake' 0:0:2 members\n215703961753851 x 146 [0/2]((#10.0.0.1:1))Name Unknown\n  n Connected ** Comp:TURN srtt=999ms\n</Sessions>\n<Journal>\n215703961753851 x 1 srtt=5ms\n</Journal>";
+        let p = parse_pings(bm, "0x00000acc90e5caf3");
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[0], (215703961753851, Ping { ms: 110, comp: "TURN".into(), loss: 0.5 }));
+        assert_eq!(p[1].1.ms, 76);
+        assert!(parse_pings(bm, "0x00000acc90e5beef").is_empty()); // (another island)
+        assert!(parse_pings("no sessions here", "0x1").is_empty());
+        // and it shows on the card
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        let mut l = run(&[IJ, J1]);
+        l.ping.insert(149186226814955, p[0].1.clone());
+        assert_eq!(l.model(&tr, false, now)["rows"][0][1], "Player 1");
+        assert_eq!(l.model(&tr, false, now)["rows"][0][0], "(110 ms) In local");
+    }
+
+    #[test]
+    fn a_new_bookmark_is_read_once_and_old_ones_never() {
+        let dir = std::env::temp_dir().join(format!("gv_lookout_bm_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sess = |ms: u32| format!("<Sessions>\nSession 0x00000acca5050333 {{ x1 }} 'Island' 0:0:2 members\n149186226814955 x 98 [0/2]((1.2.3.4:5))Name Unknown\n  n Connected ** Comp:UDP srtt={ms}ms\n  runid=1 loss=0.00%\n</Sessions>\n");
+        std::fs::write(dir.join("bookmark.2026-12-06T000000-1.txt"), sess(50)).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.island = Some("0x00000acca5050333".into());
+        l.bookmarks(); // (the first look: what is there is the past)
+        l.bookmarks();
+        assert!(l.ping.is_empty());
+        std::fs::write(dir.join("bookmark.2026-12-06T000100-2.txt"), sess(77)).unwrap();
+        l.bookmarks(); // (seen, waits for its size to stop)
+        assert!(l.ping.is_empty());
+        l.bookmarks(); // (same size: read)
+        assert_eq!(l.ping.get(&149186226814955).map(|p| p.ms), Some(77));
+        l.ping.clear();
+        l.bookmarks();
+        assert!(l.ping.is_empty()); // (read once)
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn address_lines_are_never_read() {
+        // v0.9.78: no country. An address line says nothing to the panel, and the card shows no country code
+        assert_eq!(parse("{22:50:00GMT 1.0s} ReceiveRoutingData(149186226814955): rs=1 tm=1 fl=F wan=8.8.8.8:56111 lan=10.0.0.1:1"), None);
+        let tr = I18n::new("en");
+        let l = run(&[IJ, J1]);
+        let m = l.model(&tr, false, Instant::now());
+        assert_eq!(m["rows"][0][1], "Player 1");
+        let no_cc = |m: &Value| m["rows"].as_array().unwrap().iter().all(|r| !r[1].as_str().unwrap().contains('['));
+        assert!(no_cc(&m), "{m}");
+        assert!(no_cc(&l.model(&tr, true, Instant::now())));
+    }
+
+    #[test]
+    fn the_newest_old_bookmark_counts_when_it_is_about_my_island() {
+        let dir = std::env::temp_dir().join(format!("gv_lookout_old_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sess = |isl: &str, ms: u32| format!("<Sessions>
+Session {isl} {{ x1 }} 'Island' 0:0:2 members
+149186226814955 x 98 [0/2]((1.2.3.4:5))Name Unknown
+  n Connected ** Comp:UDP srtt={ms}ms
+  runid=1 acksrtt=0.1 loss=0.00%
+</Sessions>
+");
+        std::fs::write(dir.join("netLog.2026-12-06T000000.01.log"), format!("{IJ}
+{J1}
+")).unwrap();
+        std::fs::write(dir.join("bookmark.2026-12-06T000000-1.txt"), sess("0x00000acca5050333", 61)).unwrap();
+        std::fs::write(dir.join("bookmark.2026-12-06T000100-2.txt"), sess("0x00000acca5050333", 62)).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.poll();
+        assert_eq!(l.ping.get(&149186226814955).map(|p| p.ms), Some(62)); // (the newest of the old ones)
+        // an old bookmark about another Island says nothing about this one
+        let _ = std::fs::remove_file(dir.join("bookmark.2026-12-06T000100-2.txt"));
+        std::fs::write(dir.join("bookmark.2026-12-06T000100-2.txt"), sess("0x00000acca5059999", 99)).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.poll();
+        assert!(l.ping.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_leave_in_the_past_of_a_file_is_as_old_as_its_time_says() {
+        let tr = I18n::new("en");
+        let now = Instant::now();
+        // left at 22:57:10, the file's newest line is 23:00:00: that is nearly 3 minutes ago, not now
+        let mut l = Lookout::new();
+        l.read(&[IJ, J1, J2, L1, "{23:00:00GMT 9400.000s} From 149186226814955 IP4:10.0.0.1:56111,0|x"].join("
+"), now);
+        let m = l.model(&tr, false, now);
+        assert_eq!(m["rows"].as_array().unwrap().len(), 1, "{m}");
+        // left 20 s before the newest line: shown as about 20 s
+        let mut l = Lookout::new();
+        l.read(&[IJ, J1, J2, L1, "{22:57:30GMT 9230.000s} From 149186226814955 IP4:10.0.0.1:56111,0|x"].join("
+"), now);
+        let m = l.model(&tr, false, now);
+        assert_eq!(m["rows"].as_array().unwrap()[1][0], "left 20s");
+    }
+
+    #[test]
+    fn scanning_dots_go_round_slowly() {
+        assert_eq!((0..8).map(|i| dots(i * DOT_MS)).collect::<Vec<_>>(), vec![0, 1, 2, 3, 0, 1, 2, 3]);
+        assert_eq!(dots(DOT_MS - 1), 0);
+        let tr = I18n::new("en");
+        let m = Lookout::new().model(&tr, false, Instant::now());
+        assert!(m.get("rows").is_none());
+        let l = run(&[IJ]);
+        let note = l.model(&tr, false, Instant::now())["note"].as_str().unwrap().to_string();
+        assert!(note.starts_with("Scanning") && note.trim_start_matches("Scanning").chars().all(|c| c == '.'), "{note}");
+        assert!(!note.to_lowercase().contains("instance changed"));
+    }
+
+    #[test]
+    fn a_jump_is_a_reset_nobody_counts_down() {
+        let tr = I18n::new("en");
+        let t0 = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, J1, J2].join("
+"), t0);
+        // I leave the island (the others' leave lines follow mine, in either order) and join a new one
+        l.apply(parse("{23:00:00GMT 1.0s} ILeftSession(3): 0x00000acca5050333: 41956924446364 x 115 ThisMachine").unwrap(), None, t0);
+        l.apply(parse("{23:00:00GMT 1.0s}  LeftSession(6): 0x00000acca5050333: 149186226814955 x 1 [0/2]((10.0.0.1:1))").unwrap(), None, t0);
+        assert!(l.left.is_empty());
+        l.apply(parse("{23:00:05GMT 1.0s} IJoinSession:Island: 0x00000acca5050aff: 41956924446364 x 61 ThisMachine").unwrap(), None, t0);
+        let m = l.model(&tr, false, t0 + Duration::from_secs(1));
+        assert!(m.get("rows").is_none(), "{m}");
+        // one of them is in the new instance too: the same number, right away
+        l.apply(parse("{23:00:06GMT 1.0s}  JoinSession:Island: 0x00000acca5050aff: 149186226814955 x 9 [0/2]((10.0.0.1:1))").unwrap(), None, t0);
+        assert_eq!(l.model(&tr, false, t0)["rows"][0][1], "Player 1");
+        // and one who leaves while I stay still counts down
+        l.apply(parse("{23:00:30GMT 1.0s}  LeftSession(6): 0x00000acca5050aff: 149186226814955 x 9 [0/2]((10.0.0.1:1))").unwrap(), None, t0);
+        assert_eq!(l.model(&tr, false, t0)["rows"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn follows_a_file_by_offset() {
+        let dir = std::env::temp_dir().join(format!("gv_lookout_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("netLog.2026-12-06T000000.01.log");
+        std::fs::write(&f, format!("{IJ}\n{J1}\n")).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.poll();
+        assert_eq!(l.members.len(), 1);
+        use std::io::Write;
+        let mut h = std::fs::OpenOptions::new().append(true).open(&f).unwrap();
+        write!(h, "{J2}\n{{22:57:00GMT 1s}}  JoinSession:Isl").unwrap(); // (an unfinished line waits)
+        l.last_poll = None;
+        l.poll();
+        assert_eq!(l.members.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Burak's own PC only: the newest real netLog (prints no address).
+    #[test]
+    #[ignore]
+    fn real_log() {
+        let mut l = Lookout::new();
+        l.poll();
+        let tr = I18n::new("en");
+        println!("island {:?} members {}", l.island, l.members.len());
+        println!("{}", l.model(&tr, false, Instant::now()));
+        // the newest real bookmark: pings for the island written in its own <Sessions> part
+        let dir = l.dir.clone().unwrap();
+        let mut bms: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("bookmark.")).collect();
+        bms.sort_by_key(|e| e.file_name());
+        if let Some(b) = bms.last() {
+            let text = String::from_utf8_lossy(&std::fs::read(b.path()).unwrap()).to_string();
+            let a = text.find("<Sessions>").unwrap();
+            let isl = text[a..].lines().find(|l| l.contains("'Island'")).and_then(|l| l.strip_prefix("Session ")).and_then(|l| l.split_whitespace().next()).unwrap().to_string();
+            println!("bookmark pings: {:?}", parse_pings(&text, &isl));
+        }
+    }
+
+    /// The live path with the window on: it must neither hang nor panic, with the game's real Logs folder.
+    #[test]
+    #[ignore]
+    fn host_draw_with_lookout_on() {
+        let mut h = crate::host::Host::new(true).unwrap();
+        h.lk.armed = true;
+        for (k, w) in h.set.win.iter_mut() { if *k == "lookout" { w.on = true; } }
+        let t0 = Instant::now();
+        for i in 0..3 {
+            let tick = h.draw(1_000_000.0 + i as f64);
+            let n = tick.items.as_ref().map(|v| v.len()).unwrap_or(0);
+            println!("draw {i}: {n} items, {:?}", t0.elapsed());
+            if let Some(items) = tick.items { for it in items { if it[0] == "lookout" { println!("{}", it[1]); } } }
+        }
+    }
+
+    /// Replay of one session (set LK_NET, LK_JRN and optionally LK_FROM, LK_TO): the netLog and the Journal merged by time, as they came.
+    #[test]
+    #[ignore]
+    fn replay_operation() {
+        let log = String::from_utf8_lossy(&std::fs::read(std::env::var("LK_NET").expect("set LK_NET to a netLog file")).unwrap()).to_string();
+        let jr = String::from_utf8_lossy(&std::fs::read(std::env::var("LK_JRN").expect("set LK_JRN to a Journal file")).unwrap()).to_string();
+        let mut ev: Vec<(u32, u8, String)> = Vec::new();
+        for l in log.lines() { if let Some(t) = line_time(l) { ev.push((t, 0, l.to_string())); } }
+        for l in jr.lines() {
+            if !(l.contains("\"WingAdd\"") || l.contains("\"WingJoin\"") || l.contains("\"event\":\"Commander\"")) { continue; }
+            let ts = l.split("\"timestamp\":\"").nth(1).unwrap_or("");
+            let hms = &ts[11..19];
+            let t = hms[0..2].parse::<u32>().unwrap() * 3600 + hms[3..5].parse::<u32>().unwrap() * 60 + hms[6..8].parse::<u32>().unwrap();
+            ev.push((t, 1, l.to_string()));
+        }
+        let (from, to) = match (std::env::var("LK_FROM"), std::env::var("LK_TO")) { (Ok(f), Ok(t)) => (f.parse::<u32>().unwrap(), t.parse::<u32>().unwrap()), _ => (2 * 3600 + 30 * 60, 2 * 3600 + 56 * 60) };
+        ev.retain(|e| e.0 >= from && e.0 <= to);
+        ev.sort_by_key(|e| (e.0, e.1));
+        let base = Instant::now();
+        let mut l = Lookout::new();
+        for (t, kind, line) in &ev {
+            let now = base + Duration::from_secs((*t - from) as u64);
+            if *kind == 0 {
+                if let Some(e) = parse(line) { let show = matches!(e, Ev::IJoin(..) | Ev::OpStart | Ev::OpEnd | Ev::ILeft(..)) || matches!(&e, Ev::Join(ty, ..) if ty == "WingSession"); l.apply(e, Some(*t), now); l.bind(now); if show { let tr = I18n::new("en"); let m = l.model(&tr, false, now); println!("{:02}:{:02}:{:02} op {} wing {} rows {} warn {}", t / 3600, t / 60 % 60, t % 60, l.op.is_some(), l.wing.len(), m["rows"], l.warn_until.is_some_and(|w| now < w)); } continue; }
+            } else {
+                l.feed_journal(&serde_json::from_str::<Value>(line).unwrap(), now);
+                println!("{:02}:{:02}:{:02} journal {} -> names {:?} pending {:?}", t / 3600, t / 60 % 60, t % 60, line.split("\"event\":\"").nth(1).unwrap().split('"').next().unwrap(), l.names.values().collect::<Vec<_>>(), l.pending.iter().map(|p| p.0.clone()).collect::<Vec<_>>());
+            }
+        }
+        println!("members {:?}", l.members.iter().map(|m| (m % 10000, l.names.get(m).cloned())).collect::<Vec<_>>());
+        println!("names {:?}", l.names.iter().map(|(k, v)| (k % 10000, v.clone())).collect::<Vec<_>>());
+    }
+}

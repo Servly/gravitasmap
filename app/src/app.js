@@ -302,6 +302,8 @@
     (function () { var b = $("#profBtn"), p = $("#profPop"); b.onclick = function (e) {
       e.stopPropagation(); p.hidden = !p.hidden;
       if (!p.hidden) { // the pop-up is placed on the window itself, under the button, so no parent can cut it
+        // 0.9.78: moved to <body> first: a parent with a backdrop filter made "fixed" count from that parent, and half the pop-up was off the window
+        if (p.parentNode !== document.body) document.body.appendChild(p);
         var r = b.getBoundingClientRect(), w = Math.min(340, innerWidth - 24);
         p.style.position = "fixed"; p.style.width = w + "px"; p.style.top = (r.bottom + 8) + "px";
         p.style.left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12)) + "px"; p.style.right = "auto";

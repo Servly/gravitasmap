@@ -43,7 +43,7 @@
   }
 
   var WINS = [["status", "Status"], ["alert", "Interdiction"], ["targets", "Targets by value"], ["feed", "Kill feed"], ["fight", "Current fight"],
-              ["speed", "Time to kill"], ["bounty", "Bounty counter"], ["sysmap", "System map"], ["report", "Combat report"], ["banner", "COMBAT banner"], ["shortcuts", "Keys (10 s)"], ["modecard", "Mode card"]];
+              ["speed", "Time to kill"], ["bounty", "Bounty counter"], ["sysmap", "System map"], ["report", "Combat report"], ["banner", "COMBAT banner"], ["shortcuts", "Keys (10 s)"], ["modecard", "Mode card"], ["lookout", "Local Instance (who is in your instance)"], ["lookwarn", "Local Instance warning (5 s)"]];
   // the Thargoid page's own windows
   var TWINS = [["thargoid", "Thargoid (Xeno Hunt)"], ["xenoreport", "Xeno Hunt report"]];
   // the Debrief page's own windows
@@ -134,7 +134,19 @@
       list.forEach(function (x) {
         var key = x[0], r = mk("div", "rw"), tt = mk("div", "rw-t"), cs = mk("div", "rw-c");
         tt.appendChild(mk("div", "wname", x[1]));
-        cs.appendChild(cg(tr("win.on"), sw(function () { return S.win && S.win[key] && S.win[key].on; }, function (n) { set("win." + key + ".on", n); }), "tip.win.on"));
+        if (key === "lookout" || key === "lookwarn") {
+          // LOOKOUT's two windows share one switch that keeps the HUD loop running even with every mode off: it is on while either window is on
+          var other = key === "lookout" ? "lookwarn" : "lookout";
+          cs.appendChild(cg(tr("win.on"), sw(function () { return !!info.lookout && !!(S.win && S.win[key] && S.win[key].on); }, function (n) {
+            set("win." + key + ".on", n);
+            var anyOn = n || !!(S.win && S.win[other] && S.win[other].on);
+            if (invoke) invoke("mode_set", { name: "lookout", on: anyOn });
+          }), "tip.win.on"));
+          // (both windows: shown whichever panel of the game is open, the lobby and the operations page too)
+          cs.appendChild(cg(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) {
+            if (invoke) invoke("mode_set", { name: "lookout_always", on: n });
+          }), "tip.win.lkalways"));
+        } else cs.appendChild(cg(tr("win.on"), sw(function () { return S.win && S.win[key] && S.win[key].on; }, function (n) { set("win." + key + ".on", n); }), "tip.win.on"));
         cs.appendChild(cg(tr("win.persp"), sw(function () { var w = S.win && S.win[key]; return !w || w.persp !== false; }, function (n) { set("win." + key + ".persp", n); }), "tip.win.persp"));
         var sel = mk("select", "sel");
         if (!th) GROUPS.forEach(function (g) {

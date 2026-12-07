@@ -61,7 +61,12 @@
     var dn = mv.filter(function (s) { return s.d < 0; }), up = mv.filter(function (s) { return s.d > 0; });
     var rows = dn.slice(0, 40).concat(up.slice(-40));
     if (!rows.length) return '<section class="bg-card"><h3>' + t("bgs.c.h") + '</h3><p class="bg-find">' + t("bgs.c.none", { x: f1(LIM), b: base }) + "</p></section>";
-    var W = 760, RH = 24, top = 34, H = top + rows.length * RH + 26, mx = Math.max.apply(null, rows.map(function (s) { return Math.abs(s.d); })) + 0.4, X0 = 400, sc = 220 / mx, o = "", g;
+    // 0.9.78: the bars start after the longest system name and its value label, so a long name (Col 285 Sector CG-O d6-108) never runs into them
+    var nameW = Math.min(320, 10 + 7.6 * Math.max.apply(null, rows.map(function (s) { return String(s.n).length; })));
+    var LBL = 64, TAIL = 100, half = 150;
+    var W = Math.max(760, Math.ceil(10 + nameW + LBL + 2 * half + LBL + TAIL)), RH = 24, top = 34, H = top + rows.length * RH + 26, mx = Math.max.apply(null, rows.map(function (s) { return Math.abs(s.d); })) + 0.4;
+    half = (W - 10 - nameW - 2 * LBL - TAIL) / 2;
+    var X0 = 10 + nameW + LBL + half, sc = half / mx, o = "", g;
     for (g = -Math.floor(mx); g <= Math.floor(mx); g++) o += '<line x1="' + (X0 + g * sc) + '" x2="' + (X0 + g * sc) + '" y1="' + (top - 8) + '" y2="' + (H - 20) + '" style="stroke:' + (g === 0 ? "var(--faint)" : "var(--line)") + '"/><text class="bg-ax" x="' + (X0 + g * sc) + '" y="' + (H - 6) + '" text-anchor="middle">' + (g > 0 ? "+" : g < 0 ? "−" : "") + Math.abs(g) + "</text>";
     o += '<text class="bg-ax" x="' + X0 + '" y="16" text-anchor="middle">' + t("bgs.c.axis", { b: base }) + "</text>";
     rows.forEach(function (s, i) {

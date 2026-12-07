@@ -2,6 +2,12 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.78
+- New: Local Instance (the window that was LOOKOUT in 0.9.76) is back, off by default. It shows who is in your instance, with the ping the game measured. Press Ctrl+L in the game to refresh the ping.
+- Local Instance shows no country and reads no address. People in an Operations lobby say "In lobby", people here say "In local". Names are matched by time and shown only when the match is certain, otherwise Player N.
+- Fixed: BGS Watch, a long system name no longer runs into the bars of What changed. The Profiles pop-up stays fully inside the window.
+- Fixed: Local Instance finds the game's Logs folder again when the app was started before the game, or when the game is not in the usual Steam folder. The app icon has no stray dot in its corner any more.
+
 ## 0.9.77
 - LOOKOUT (added in 0.9.76) is taken out of this version for now. Your settings for it are kept in case it comes back.
 

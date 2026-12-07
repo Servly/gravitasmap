@@ -1,6 +1,45 @@
 {
   "versions": [
     {
+      "v": "0.9.78",
+      "en": [
+        "New: Local Instance (the window that was LOOKOUT in 0.9.76) is back, off by default. It shows who is in your instance, with the ping the game measured. Press Ctrl+L in the game to refresh the ping.",
+        "Local Instance shows no country and reads no address. People in an Operations lobby say \"In lobby\", people here say \"In local\". Names are matched by time and shown only when the match is certain, otherwise Player N.",
+        "Fixed: BGS Watch, a long system name no longer runs into the bars of What changed. The Profiles pop-up stays fully inside the window.",
+        "Fixed: Local Instance finds the game's Logs folder again when the app was started before the game, or when the game is not in the usual Steam folder. The app icon has no stray dot in its corner any more."
+      ],
+      "de": [
+        "Neu: Local Instance (in 0.9.76 hieß das Fenster LOOKOUT) ist zurück, standardmäßig aus. Es zeigt, wer in deiner Instanz ist, mit dem Ping, den das Spiel gemessen hat. Drücke Strg+L im Spiel, um den Ping zu erneuern.",
+        "Local Instance zeigt kein Land und liest keine Adresse. Spieler in einer Operations-Lobby stehen als \"In der Lobby\", Spieler hier als \"Im Local\". Namen werden nach der Zeit zugeordnet und nur gezeigt, wenn die Zuordnung sicher ist, sonst Player N.",
+        "Behoben: In BGS Watch läuft ein langer Systemname nicht mehr in die Balken von What changed. Das Profiles-Fenster bleibt ganz im Fenster.",
+        "Behoben: Local Instance findet den Logs-Ordner des Spiels wieder, wenn die App vor dem Spiel gestartet wurde oder das Spiel nicht im üblichen Steam-Ordner liegt. Das App-Symbol hat keinen verirrten Punkt mehr in der Ecke."
+      ],
+      "es": [
+        "Nuevo: Local Instance (la ventana que en 0.9.76 se llamaba LOOKOUT) vuelve, desactivada por defecto. Muestra quién está en tu instancia, con el ping que midió el juego. Pulsa Ctrl+L en el juego para actualizar el ping.",
+        "Local Instance no muestra ningún país y no lee ninguna dirección. Quien está en un lobby de Operaciones aparece como \"En el lobby\", quien está aquí como \"En local\". Los nombres se asocian por la hora y solo se muestran si es seguro, si no Player N.",
+        "Corregido: en BGS Watch, un nombre de sistema largo ya no se mete en las barras de What changed. La ventana de Profiles queda entera dentro de la ventana.",
+        "Corregido: Local Instance vuelve a encontrar la carpeta Logs del juego si la app se abrió antes que el juego, o si el juego no está en la carpeta habitual de Steam. El icono de la app ya no tiene un punto suelto en la esquina."
+      ],
+      "fr": [
+        "Nouveau : Local Instance (la fenêtre appelée LOOKOUT en 0.9.76) revient, désactivée par défaut. Elle montre qui est dans votre instance, avec le ping mesuré par le jeu. Appuyez sur Ctrl+L dans le jeu pour actualiser le ping.",
+        "Local Instance n'affiche aucun pays et ne lit aucune adresse. Les joueurs d'un lobby d'Opérations sont \"Dans le lobby\", ceux d'ici \"En local\". Les noms sont associés par l'heure et affichés seulement si c'est sûr, sinon Player N.",
+        "Corrigé : dans BGS Watch, un long nom de système ne déborde plus sur les barres de What changed. La fenêtre Profiles reste entièrement dans la fenêtre.",
+        "Corrigé : Local Instance retrouve le dossier Logs du jeu si l'app a été lancée avant le jeu, ou si le jeu n'est pas dans le dossier Steam habituel. L'icône de l'app n'a plus de point égaré dans le coin."
+      ],
+      "pt-br": [
+        "Novo: Local Instance (a janela que se chamava LOOKOUT na 0.9.76) voltou, desligada por padrão. Mostra quem está na sua instância, com o ping medido pelo jogo. Aperte Ctrl+L no jogo para atualizar o ping.",
+        "Local Instance não mostra país e não lê endereço. Quem está num lobby de Operações aparece como \"No lobby\", quem está aqui como \"No local\". Os nomes são ligados pela hora e só aparecem quando é certo, senão Player N.",
+        "Corrigido: no BGS Watch, um nome de sistema longo não invade mais as barras de What changed. A janela de Profiles fica inteira dentro da janela.",
+        "Corrigido: Local Instance volta a encontrar a pasta Logs do jogo quando o app foi aberto antes do jogo, ou quando o jogo não está na pasta comum da Steam. O ícone do app não tem mais um ponto solto no canto."
+      ],
+      "ru": [
+        "Новое: Local Instance (окно, которое в 0.9.76 называлось LOOKOUT) вернулось, по умолчанию выключено. Оно показывает, кто в вашем инстансе, и пинг, измеренный игрой. Нажмите Ctrl+L в игре, чтобы обновить пинг.",
+        "Local Instance не показывает страну и не читает адреса. Игроки в лобби операции отмечены \"В лобби\", игроки здесь \"В локале\". Имена сопоставляются по времени и показываются только при полной уверенности, иначе Player N.",
+        "Исправлено: в BGS Watch длинное имя системы больше не наезжает на столбцы What changed. Окно Profiles целиком остаётся внутри окна.",
+        "Исправлено: Local Instance снова находит папку Logs игры, если приложение запущено раньше игры или игра установлена не в обычную папку Steam. На значке приложения больше нет лишней точки в углу."
+      ]
+    },
+    {
       "v": "0.9.77",
       "en": [
         "LOOKOUT (added in 0.9.76) is taken out of this version for now. Your settings for it are kept in case it comes back."
