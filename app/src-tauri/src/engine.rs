@@ -140,13 +140,25 @@ mod tests {
         println!("{out}");
     }
 
+    // The label is the hash of the engine file with LF line endings. Git on a Windows runner checks the file out with CRLF (the
+    // GitHub CI of 0.9.81 failed on exactly this), so the label must not depend on how the file was checked out. Test code only.
+    fn label_hash(js: &str) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(js.replace("\r\n", "\n").as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn the_label_does_not_depend_on_the_line_endings() {
+        let lf = ENGINE_JS.replace("\r\n", "\n");
+        assert_eq!(label_hash(&lf), label_hash(&lf.replace('\n', "\r\n")), "a CRLF checkout names the same label");
+    }
+
     #[test]
     fn the_engine_starts_and_answers() {
         let e = Engine::new(true).expect("the engine starts");
         // the label names the engine file it ships with: the first 12 hex of the file's SHA-256 (0.9.81; before, it was an old
         // stamp of the retired plugin's engine). A new copy of the engine without a new label fails here.
-        use sha2::{Digest, Sha256};
-        let h: String = Sha256::digest(ENGINE_JS.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
+        let h = label_hash(ENGINE_JS);
         assert_eq!(e.version, format!("42-combat-engine.js sha256 {h}"), "engine/VERSION does not name engine/combat-engine.js");
         e.set_now(1_800_000_000_000);
         e.tick();
