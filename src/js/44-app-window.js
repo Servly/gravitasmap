@@ -24,7 +24,7 @@ function appWindowHtml() {
     ["map", "Map window", "This map in a window of its own that follows you in the game by itself. No folder to choose.", "The GRAVITAS map in its own window, synced with the game"],
     ["combat", "Combat windows", "Targets, bounties and a fight report over your game.", "Combat windows drawn over the game"],
     ["thargoid", "Thargoid hunts", "A hunt card and a report after the wave.", "Thargoid hunt card and report"],
-    ["debrief", "Debrief", "See which ship keys you pressed in a fight.", "Debrief: a timeline of a fight from your own files"],
+    ["debrief", "Debrief", "See the ship keys you press, live over the game.", "Debrief: the ship keys you press, live over the game, for a trainer. Nothing is recorded."],
     ["pvp", "PVP <i>Preview</i>", "Two friends record their own fight and compare.", "PVP: still a preview"],
     ["pair", "Phone and tablet", "Pair a second screen to follow the map.", "Pair a phone or tablet as a second screen"],
   ].map(f => `<li class="apF" title="${f[3]}">${appIc(f[0])}<div><b>${f[1]}</b><span>${f[2]}</span></div></li>`).join("");

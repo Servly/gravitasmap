@@ -50,6 +50,8 @@ pub struct Settings {
     pub claims_fix: bool,
     /// how many kills the Kill feed shows
     pub feed_rows: i64,
+    /// 0.9.81: how long a Preview lasts, in seconds (5 to 60, 10 by default; it was a fixed 180 before)
+    pub preview_s: i64,
     pub wing_bonus_op: bool,
     pub always: bool,
     pub show_gone: bool,
@@ -88,7 +90,7 @@ impl Default for Settings {
             .collect();
         Settings {
             combat_on: true, calm_s: 60, sc_ends: true, report_s: 10.0, drop_lost: true, hide_maps: true, look_hide: true, keep_hidden_in_panel: true, bonds: false, rows: 6,
-            sort: "v".into(), order: combat::DEFAULT_ORDER.iter().map(|s| s.to_string()).collect(), wing_bonus_on: true, brief: false, feed_rows: 6,
+            sort: "v".into(), order: combat::DEFAULT_ORDER.iter().map(|s| s.to_string()).collect(), wing_bonus_on: true, brief: false, feed_rows: 6, preview_s: 10,
             wing_bonus_op: false, claim_bonds: true, claims_note: true, standby_chip: false, claims_dedupe: true, claims_fix: true, always: true, show_gone: false, auto: true, bg: false, opacity: 92, size_auto: true, size_pct: 100, front: true, boot: true, removed: Vec::new(), keys: true, look_btn: "m3".into(), look_hold: true, live_key_hints: true, win, kept_win: Default::default(),
         }
     }
@@ -143,9 +145,13 @@ pub struct Host {
     pub claims_chip: Option<(String, String, f64)>,
     /// while the chip shows over a hidden HUD (free look, maps, hidden by key, not in the cockpit) it is the only window drawn
     only_chip: bool,
+    /// hidden by key while LOCAL INSTANCE is on: only its windows (and the Claims chip, while it shows) are drawn. The key is not tied to Local Instance (0.9.81)
+    key_lk: bool,
     /// Preview: made-up fights on the windows (from the settings), and when it was turned on (the COMBAT banner shows first)
     pub preview: bool,
     pub preview_t0: f64,
+    /// whose windows the Preview is for (live::PV_*, 0.9.81): PV_ALL every window, else one mode's (preview_kind)
+    pub preview_of: u8,
     /// the keys the player set for the jobs the footers name (job -> key text), kept up to date by live.rs
     pub key_texts: HashMap<String, String>,
     /// the fight (its start time) whose Last fight report was cleared with its key: the windows that show the last fight between fights leave it out too
@@ -222,8 +228,10 @@ impl Host {
             shown: None,
             claims_chip: None,
             only_chip: false,
+            key_lk: false,
             preview: false,
             preview_t0: 0.0,
+            preview_of: crate::live::PV_ALL,
             key_texts: HashMap::new(),
             cleared: None,
             need_boot: true,
@@ -412,13 +420,7 @@ impl Host {
         let v = self.fight_step(now);
         // (a real fight: shots fired, not just hostiles near)
         self.fight_on = v.as_ref().map(|v| truthy_opt(v.get("on")) && !truthy_opt(v.get("soft"))).unwrap_or(false);
-        // DEBRIEF: one record for each fight or hunt (a hunt first: its fight is the same fight)
-        let span = if self.th.active() { Some("hunt") } else if self.fight_on { Some("fight") } else { None };
-        match (span, self.db.rec.is_some()) {
-            (Some(k), false) => { let (ship, sys) = (self.db.ship.clone(), self.system.clone().unwrap_or_default()); self.db.start(k, now, ship, sys); }
-            (None, true) => self.db.end(now),
-            _ => {}
-        }
+        // (DEBRIEF keeps no record of a fight or hunt, Burak 9 Dec 2026: it is only the live input window. PVP keeps its own, pvp.rs)
         self.pvp.tick(now);
         let want = if self.th_on && self.th.active() { Mode::Thargoid }
             else if self.combat_enabled && self.fight_on && !self.th.recent(now, 100.0) { Mode::Combat }
@@ -436,6 +438,7 @@ impl Host {
         let foot_card = self.mode_card.is_some_and(|c| c.0 == Mode::Foot && now < c.1);
         let chip_on = self.claims_chip.as_ref().is_some_and(|c| now < c.2);
         self.only_chip = false;
+        self.key_lk = false;
         // LOOKOUT with "Always show" stays up out of the cockpit (the lobby and the station menus: the Journal says MainMenu there), in the maps and in free look: only it, the rest hides as before
         let lk_keep = self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed);
         if !self.in_cockpit() && !foot_card && shown.is_none() && !self.preview && !editing {
@@ -455,8 +458,15 @@ impl Host {
         }
         self.hot = live_hot;
         if self.key_hidden {
-            if !chip_on { return t; } // Ctrl+Shift+hide: the fight is still followed, the report still kept
-            self.only_chip = true;
+            // Ctrl+Shift+hide: the fight is still followed, the report still kept. LOCAL INSTANCE is not tied to this key (0.9.81, Burak: it broke the
+            // lobby): its windows stay as they are without the key, and its netLog is still followed (windows() polls it)
+            let lk_shows = self.lk.armed && self.set.win.iter().any(|(k, w)| (*k == "lookout" || *k == "lookwarn") && w.on);
+            if lk_shows {
+                self.key_lk = true;
+            } else {
+                if !chip_on { return t; }
+                self.only_chip = true;
+            }
         }
         // the maps and station services, by panel, music or key (the HUD goes at once), and free look
         let in_map = self.game_menu || (5..12).contains(&self.gui) || self.map_music || self.guess_gui.is_some_and(|g| (5..12).contains(&g));
@@ -464,12 +474,13 @@ impl Host {
             if !chip_on && !lk_keep { return t; }
             self.only_chip = true;
         }
-        let scan = if self.set.combat_on && !self.preview { Some(self.eng.scan()) } else { None };
-        let gone = if self.preview { json!({}) } else { self.eng.gone() };
+        let pc = self.pv(crate::live::PV_COMBAT); // (0.9.81: a Combat preview or the every-window one: the made-up fight; another mode's preview leaves Combat as it is)
+        let scan = if self.set.combat_on && !pc && !self.key_lk { Some(self.eng.scan()) } else { None }; // (hidden by key: no window needs them, no engine call)
+        let gone = if pc || self.key_lk { json!({}) } else { self.eng.gone() };
         t.scan = scan.clone();
         t.gone = Some(gone.clone());
         let on_now = v.as_ref().map(|x| truthy_opt(x.get("on"))).unwrap_or(false);
-        let v_shown = if self.preview { Some(combat::sample(now * 1000.0)) } else if shown.is_some() && !on_now { shown.clone() } else { v.clone().filter(|x| !self.is_cleared(x)) }; // Preview, or a past report asked for from Past combats
+        let v_shown = if pc { Some(combat::sample(now * 1000.0)) } else if shown.is_some() && !on_now { shown.clone() } else { v.clone().filter(|x| !self.is_cleared(x)) }; // Preview, or a past report asked for from Past combats
         t.items = self.windows(v_shown.as_ref(), scan.as_ref(), &gone, now, shown.is_some());
         t
     }
@@ -523,10 +534,11 @@ impl Host {
 
     fn windows(&mut self, v: Option<&Value>, scan: Option<&Value>, gone: &Value, now: f64, shown: bool) -> Option<Vec<Value>> {
         let now_ms = (now * 1000.0).trunc();
-        let preview = self.preview;
+        let preview = self.preview; // (any preview: the windows show out of the cockpit too)
+        let pc = self.pv(crate::live::PV_COMBAT); // (the Combat things below: only a Combat preview or the every-window one)
         let edit = self.edit.clone();
         let foot_only = !self.in_cockpit() && !shown && !preview && edit.is_none();
-        let pbanner = preview && now - self.preview_t0 < combat::BANNER_S as f64;
+        let pbanner = pc && now - self.preview_t0 < combat::BANNER_S as f64;
         let (drop_lost, bonds) = (self.set.drop_lost, self.set.bonds);
         let gone_of = if drop_lost { gone.clone() } else { json!({"cleared": gone.get("cleared").cloned().unwrap_or(json!(0))}) };
         let mut bounty = self.counter.view(bonds);
@@ -543,18 +555,19 @@ impl Host {
         let s = &self.set;
         let opts = Opts {
             sort: s.sort.clone(), order: s.order.clone(), report_s: s.report_s, banner: pbanner || now < self.banner_until,
-            scan: scan.and_then(|x| x.get("pri")).cloned(), tg: scan.and_then(|x| x.get("tg")).cloned(), always: s.always && !preview && !shown, gone: gone_of, show_gone: s.show_gone,
-            bounty: Some(if preview { combat::sample_bounty() } else { bounty }), wing_bonus_on: s.wing_bonus_on, wing_bonus_op: s.wing_bonus_op, claims_note: s.claims_note, standby: s.standby_chip, fight_bonus: s.claims_dedupe, rows: s.rows, feed_rows: s.feed_rows,
-            keys_on: preview || now < self.keys_until, keys_left: if preview { combat::KEYS_S as i64 } else { ((self.keys_until - now).ceil() as i64).max(0) },
-            report_on: preview || shown || now < self.report_until,
+            scan: scan.and_then(|x| x.get("pri")).cloned(), tg: scan.and_then(|x| x.get("tg")).cloned(), always: s.always && !pc && !shown, gone: gone_of, show_gone: s.show_gone,
+            bounty: Some(if pc { combat::sample_bounty() } else { bounty }), wing_bonus_on: s.wing_bonus_on, wing_bonus_op: s.wing_bonus_op, claims_note: s.claims_note, standby: s.standby_chip, fight_bonus: s.claims_dedupe, rows: s.rows, feed_rows: s.feed_rows,
+            keys_on: pc || now < self.keys_until, keys_left: if pc { combat::KEYS_S as i64 } else { ((self.keys_until - now).ceil() as i64).max(0) },
+            report_on: pc || shown || now < self.report_until,
             hints: if s.live_key_hints { Some(self.key_texts.clone()) } else { None },
-            report_left: if preview { combat::REPORT_DEMO_S } else { ((if shown { self.shown.as_ref().map(|x| x.1).unwrap_or(0.0) } else { self.report_until } - now).ceil() as i64).max(0) },
+            report_left: if pc { combat::REPORT_DEMO_S } else { ((if shown { self.shown.as_ref().map(|x| x.1).unwrap_or(0.0) } else { self.report_until } - now).ceil() as i64).max(0) },
         };
         let asked = shown || (now < self.report_until && !self.report_auto);
         // LOOKOUT follows the game's netLog while one of its windows is on (once for both windows)
         self.lk.menu = self.in_game == Some(false);
         self.lk.on = self.lk.armed && self.set.win.iter().any(|(k, w)| (*k == "lookout" || *k == "lookwarn") && w.on);
-        if self.lk.on && !preview { self.lk.poll(); }
+        if self.lk.on && !self.pv(crate::live::PV_LK) { self.lk.poll(); }
+        let chip_now = self.claims_chip.as_ref().is_some_and(|c| now < c.2);
         let mut items: Vec<Value> = Vec::new();
         let mut tied_n: HashMap<String, usize> = HashMap::new();
         // Edit HUD (live only): windows that share the same home at the top are shown one step lower each, so none hides another (the saved places are not touched)
@@ -569,14 +582,15 @@ impl Host {
             let is_db = crate::dbcard::is_key(key);
             let is_pvp = *key == "pvp";
             let is_lk = *key == "lookout" || *key == "lookwarn";
-            let touched = edit.as_deref().is_some() || preview;
+            let touched = edit.as_deref().is_some() || self.pv(preview_kind(key)); // (a mode's preview touches only its own windows)
+            if self.key_lk && !is_lk && !(*key == "modecard" && chip_now) { continue; } // (hidden by key: Local Instance only, and the Claims chip while it shows)
             if (foot_only || self.only_chip) && *key != "modecard" && !(is_lk && self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) { continue; }
             if !self.combat_enabled && !is_th && !is_db && !is_pvp && !is_lk && *key != "modecard" && !touched { continue; }
             if is_pvp && !self.pvp.on && !touched { continue; }
-            if is_lk && !self.lk.armed { continue; }
+            if is_lk && !self.lk.armed { continue; } // (0.9.81: a Preview too: Local Instance's windows show only while it is on, Burak: "only the panels he turned on")
             if is_db && !self.db.on && !touched { continue; }
             if is_th && !self.th_on && !touched { continue; }
-            if *key == "targets" && self.th.active() && !self.preview {
+            if *key == "targets" && self.th.active() && !pc {
                 continue; // (the Thargoid card is in its place: Targets by value has nothing to say about Thargoids)
             }
             let tied = combat::panel_of(&w.when).is_some();
@@ -591,12 +605,12 @@ impl Host {
                 }
             } else if *key == "modecard" {
                 // the card that says which mode just came on (a few seconds, by itself)
-                let claims = self.claims_chip.clone().filter(|c| now < c.2 && !editing && !preview);
+                let claims = self.claims_chip.clone().filter(|c| now < c.2 && !editing && !pc);
                 if let Some((txt, sub, _)) = claims {
                     // Show claims / Restore claims: the Claims total, drawn even when the Combat Mode card is off
                     m = Some(json!({"kind": "chip", "tone": "green", "text": txt, "sub": sub}));
                 } else if w.on || editing {
-                    let want = if editing || preview { Some(Mode::Combat) } else { self.mode_card.filter(|c| now < c.1).map(|c| c.0) };
+                    let want = if editing || pc { Some(Mode::Combat) } else { self.mode_card.filter(|c| now < c.1).map(|c| c.0) };
                     if let Some(md) = want {
                         m = Some(json!({"kind": "chip", "tone": if md == Mode::Foot { "green" } else { "red" }, "text": crate::thargoid::tx(&self.tr, md.key(), &[]), "sub": ""}));
                     }
@@ -604,12 +618,12 @@ impl Host {
             } else if crate::thargoid::is_key(key) {
                 // the Xeno Hunt windows: only while Thargoids are about (or the hunt just ended), made-up data while placed or in Preview
                 if w.on || editing {
-                    m = if editing || self.preview { crate::thargoid::Th::sample(now).model(&self.tr, key, now) } else { self.th.model(&self.tr, key, now) };
+                    m = if editing || self.pv(crate::live::PV_TH) { crate::thargoid::Th::sample(now).model(&self.tr, key, now) } else { self.th.model(&self.tr, key, now) };
                 }
             } else if is_lk {
                 // LOOKOUT: the commanders in your instance (the game's netLog and the Journal's names); made-up data while placed or in Preview
                 if w.on || editing {
-                    let sample = editing || self.preview;
+                    let sample = editing || self.pv(crate::live::PV_LK);
                     let t = std::time::Instant::now();
                     m = if *key == "lookwarn" { self.lk.warn_model(&self.tr, sample, t) } else { Some(self.lk.model(&self.tr, sample, t)) };
                 }
@@ -617,23 +631,20 @@ impl Host {
                 // PVP mode: the chip that says it is on (and, for a few seconds, that a fight was saved)
                 if w.on || editing {
                     let saved = self.pvp.saved.as_ref().filter(|(_, until)| now < *until).map(|(o, _)| o.clone());
-                    m = Some(if let Some(o) = saved.filter(|_| !editing && !self.preview) {
+                    m = Some(if let Some(o) = saved.filter(|_| !editing && !self.pv(crate::live::PV_PVP)) {
                         json!({"kind": "chip", "tone": "green", "text": crate::dbcard::tx(&self.tr, "pvp.saved", &[]), "sub": o})
                     } else {
-                        let sub = if self.pvp.active() && !editing && !self.preview { "pvp.chip.fight" } else { "pvp.chip.sub" };
+                        let sub = if self.pvp.active() && !editing && !self.pv(crate::live::PV_PVP) { "pvp.chip.fight" } else { "pvp.chip.sub" };
                         json!({"kind": "chip", "tone": "red", "text": crate::dbcard::tx(&self.tr, "pvp.chip", &[]), "sub": crate::dbcard::tx(&self.tr, sub, &[])})
                     });
                 }
             } else if is_db {
-                // DEBRIEF: the live input window while the keys are followed, its report for a while after a fight; made-up data while placed or in Preview
-                if w.on || editing {
-                    m = if editing || self.preview {
-                        Some(if *key == "inputs" { crate::dbcard::sample_live(&self.tr, now) } else { crate::dbcard::sample_report(&self.tr) })
-                    } else if *key == "inputs" {
-                        if self.db.following { Some(crate::dbcard::live_model(&self.db, &self.tr, now)) } else { None }
-                    } else {
-                        self.db.last.as_ref().filter(|(_, until)| now < *until).map(|(r, _)| crate::dbcard::report_model(&self.tr, r, self.db.rules_on))
-                    };
+                // DEBRIEF: the live input window while the keys are followed; made-up data while placed or in Preview.
+                // (the report after a fight is gone, Burak 8 and 9 Dec 2026: the "debrief" window is never drawn, an old settings.json may still have it on)
+                if (w.on || editing) && *key == "inputs" {
+                    m = if editing || self.pv(crate::live::PV_DB) {
+                        Some(crate::dbcard::sample_live(&self.tr, now))
+                    } else if self.db.following { Some(crate::dbcard::live_model(&self.db, &self.tr, now)) } else { None };
                 }
             } else if editing {
                 // being placed: made-up data, so it can be seen where it goes (this window only; the others show as they would)
@@ -641,21 +652,21 @@ impl Host {
                 let o = Opts { banner: *key == "banner", bounty: Some(combat::sample_bounty()), keys_on: true, keys_left: combat::KEYS_S as i64, report_on: true, report_left: combat::REPORT_DEMO_S, always: false, ..opts.clone() };
                 m = combat::model(&self.tr, key, &vv, now_ms, &o);
             } else if w.on || (*key == "report" && asked) {
-                if preview && *key == "report" && pbanner {
+                if pc && *key == "report" && pbanner {
                     continue;
                 }
-                let o = if tied && !preview { Opts { report_s: 1e9, ..opts.clone() } } else { opts.clone() };
+                let o = if tied && !pc { Opts { report_s: 1e9, ..opts.clone() } } else { opts.clone() };
                 let mut vv = v.cloned().unwrap_or(Value::Null);
                 if *key == "report" {
-                    if let Some(lv) = self.last_view.as_ref().filter(|x| truthy(x) && !shown && !preview) {
+                    if let Some(lv) = self.last_view.as_ref().filter(|x| truthy(x) && !shown && !pc) {
                         vv = lv.clone(); // (the fight as it ended)
                     }
                 }
-                if preview && *key == "report" {
+                if pc && *key == "report" {
                     vv = combat::sample_report(now_ms);
                 }
                 // (a fight that was a Xeno Hunt has no Combat report: the hunt's own report shows)
-                let hunt_report = *key == "report" && !preview && !shown && self.is_hunt(&vv);
+                let hunt_report = *key == "report" && !pc && !shown && self.is_hunt(&vv);
                 m = if hunt_report { None } else { combat::model(&self.tr, key, &vv, now_ms, &o) };
                 if m.is_none() && opts.always && !hunt_report {
                     m = combat::placeholder(&self.tr, key); // the HUD stays up: the window's frame, waiting
@@ -775,6 +786,19 @@ pub fn format_ts(secs: i64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// 0.9.81: whose preview a window belongs to (live::PV_*): the Thargoid, Debrief, PVP and Local Instance windows their mode's, the System map
+/// none (PV_ALL, only the every-window preview shows it), every other window Combat's (the mode card too).
+pub fn preview_kind(key: &str) -> u8 {
+    use crate::live::{PV_ALL, PV_COMBAT, PV_DB, PV_LK, PV_PVP, PV_TH};
+    if crate::thargoid::is_key(key) { PV_TH } else if crate::dbcard::is_key(key) { PV_DB } else if key == "pvp" { PV_PVP }
+    else if key == "lookout" || key == "lookwarn" { PV_LK } else if key == "sysmap" { PV_ALL } else { PV_COMBAT }
+}
+
+impl Host {
+    /// a Preview is on for this kind of window: the every-window one, or this mode's own
+    pub fn pv(&self, kind: u8) -> bool { self.preview && (self.preview_of == crate::live::PV_ALL || (kind != crate::live::PV_ALL && self.preview_of == kind)) }
 }
 
 #[cfg(test)]

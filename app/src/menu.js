@@ -1,5 +1,5 @@
 "use strict";
-// The GRAVITAS menu over the game (Ctrl+Shift+G): a quick-access page to the SAME controls as the app's window (combatui.js builds both).
+// The GRAVITAS menu over the game (Ctrl+Shift+K): a quick-access page to the SAME controls as the app's window (combatui.js builds both).
 (function () {
   var T = window.__TAURI__ || {};
   var invoke = T.core && T.core.invoke;

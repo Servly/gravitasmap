@@ -3,7 +3,6 @@
 // Each job offers its default (and, for the menu, an alternative), a Custom choice built from two modifiers and one key, and None.
 (function () {
   var H = function () { return GVC.h; };
-  var MODS = [["", "kb.nomod"], ["Ctrl", "Ctrl"], ["Shift", "Shift"], ["Alt", "Alt"], ["Win", "Windows"]];
   // the plugin's own keys (the default choice of each combat job)
   var PLUGIN = { flip: "Ctrl+Shift+F7", report: "Ctrl+Shift+F8", reset: "Ctrl+Shift+F9", clear: "Ctrl+Shift+F10", hide: "Ctrl+Shift+F11", claims: "Ctrl+Shift+F12",
     // (not the plugin's: the next free one in its row, offered like the others, bound only when chosen; the game's own use of it is shown by the conflict note)
@@ -71,6 +70,33 @@
     return wrap;
   }
 
+  // ONE timer for every Key Bindings card (the window's tabs and the menu over the game). A card asks only while it is on the screen (GVC.onScreen):
+  // the keys (settings.json) every 2.5 s, the game's Bindings file (hotkey_conflicts, about 20 ms) only when the card comes into view or a key changed.
+  // (until 0.9.81 each card had its own 2.5 s timer that ran on every page, and each language change added three more)
+  var cards = [], timer = 0;
+  // coming back (the window was hidden or the player was in the game) counts as coming into view: the player may have changed the game's
+  // own bindings meanwhile, so the next look reads the game's file again (one scan, not one every 2.5 s)
+  function unsee() { cards.forEach(function (k) { k.seen = false; }); }
+  window.addEventListener("focus", unsee);
+  function poll() {
+    if (document.visibilityState === "hidden") { unsee(); return; }
+    cards = cards.filter(function (k) { return k.c.isConnected; });   // (a card built again for a new language leaves the old one behind)
+    if (!cards.length) { clearInterval(timer); timer = 0; return; }
+    var now = Date.now();
+    cards.forEach(function (k) {
+      if (!GVC.onScreen(k.c)) { k.seen = false; return; }
+      if (k.c.contains(document.activeElement)) return;   // (a list of this card is open: nothing changes under it)
+      if (!k.seen || now - k.at >= 2500) { var scan = !k.seen; k.seen = true; k.at = now; k.load(scan ? 2 : 1); }
+    });
+  }
+  // the menu shows its three cards at once: they share one scan of the game's file when they ask with the same keys within 2 s
+  var scan = { p: null, sig: "", at: 0 };
+  function conflicts(sig) {
+    if (!scan.p || scan.sig !== sig || Date.now() - scan.at > 2000) { scan.sig = sig; scan.at = Date.now(); scan.p = GVC.h.invoke("hotkey_conflicts"); }
+    return scan.p;
+  }
+  function watch(c, load) { cards.push({ c: c, load: load, at: 0, seen: false }); if (!timer) timer = setInterval(poll, 500); }
+
   function section(jobs, titleKey, extra) {
     return function (p) {
       var h = H(), tr = h.tr, mk = h.mk, c = h.card(titleKey, p);
@@ -82,12 +108,17 @@
         var ctl = control(job, r); r.appendChild(ctl); c.appendChild(r); rows[job] = { r: r, l: l, ctl: ctl };
       });
       c.appendChild(mk("p", "note", tr("kb.note")));
-      // what each key is now (and the game's own use of it)
-      var loaded = false;
-      function load() {
+      // what each key is now (and the game's own use of it). mode 0: the keys only (at build, so the lists are right before the card is shown),
+      // 1: and the game's uses if a key changed since the last look, 2: and the game's uses always (the card came into view: the game's file may have changed)
+      var sig = "";
+      function load(mode) {
         h.invoke("hotkeys_get").then(function (a) {
-          (a || []).forEach(function (k) { current[k[0]] = k[1]; if (rows[k[0]]) rows[k[0]].ctl._show(k[1]); });
-          h.invoke("hotkey_conflicts").then(function (cf) {
+          a = a || [];
+          a.forEach(function (k) { current[k[0]] = k[1]; if (rows[k[0]]) rows[k[0]].ctl._show(k[1]); });
+          var s = JSON.stringify(a);
+          if (mode === 0 || (mode === 1 && s === sig)) return;
+          sig = s;
+          conflicts(s).then(function (cf) {
             cf = cf || {};
             jobs.forEach(function (job) {
               var old = rows[job].l.querySelector(".warn"); if (old) old.remove();
@@ -96,13 +127,11 @@
           }).catch(function () {});
         }).catch(function () {});
       }
-      load(); setInterval(function () { if (document.visibilityState !== "hidden" && !c.contains(document.activeElement)) load(); }, 2500);
-      loaded = true;
+      load(0); watch(c, load);
     };
   }
 
   GVC.add("kbmain", section(["menu", "app"], "kb.main.h", true));
   GVC.add("kbcombat", section(["reset", "clear", "report", "report_clear", "hide", "claims", "claims_restore", "claims_show", "flip"], "kb.combat.h", false));
   GVC.add("kbmap", section(["map_up", "map_left", "map_down", "map_right", "map_zin", "map_zout", "map_fit", "map_show", "map_site"], "kb.map.h", false));
-  GVC.add("kbsoon", function (p) { var h = H(), c = h.card(null, p); c.appendChild(h.mk("p", "note", h.tr("kb.soon"))); });
 })();

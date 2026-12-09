@@ -1,6 +1,165 @@
 {
   "versions": [
     {
+      "v": "0.9.81",
+      "en": [
+        "New: a new home screen. The modes are in groups (Map, Fight, On Foot, Intel, Sync), and the menu on the left has its own pages for Visits, Local Instance, the Logbook and Sync. On Foot and Waypoints are shown as planned.",
+        "New: the Logbook. It shows what the game just wrote in its Journal, newest first, with an icon for every kind of event. Click a line to see all its details, or search them. The same event several times in a row shares one row (×37), so more of your session fits. Up to 300 rows are kept in memory only, and they are gone when the app closes. Lines from before GRAVITAS started show their day.",
+        "Updates is now a tab in Settings. The update bar at the bottom of the window works as before.",
+        "Map opens the GRAVITAS MAP at once, from the home screen and from the menu on the left. The settings of the System map over the game are behind the Overlay button on the Map card.",
+        "Fixed: after closing the GRAVITAS MAP in its first seconds, the app window could not be clicked for a few seconds. The map window now runs apart from it, and what it saved is kept.",
+        "The left menu has your Favourites under Modes: the star on a mode card or on the Logbook box puts its button there, and you drag the buttons into your own order. Sync now sits above Settings. The Map card is now called GRAVITAS MAP.",
+        "Combat page tidied: Overview has only the Combat mode switch (the Thargoid one is on its own page) and the Quick actions in groups. Windows has short rows, each window's other settings open under Settings. Behaviour is in four groups.",
+        "The Logbook has an on/off switch at the top of its page. Off, it keeps no new line, and it stays off the next time you start GRAVITAS.",
+        "The S, M and L buttons under About make the left menu's icons and words smaller or bigger, and the menu remembers your size. S is the size it always had. While you drag a favourite, the others fade and a line shows where it will go.",
+        "Hide or show the windows (on the Combat page, in the GRAVITAS menu and on its key) no longer hides Local Instance. Its windows stay as they are, in the lobby too.",
+        "BGS Watch: the Tick tab now shows the range each system's tick usually falls in, in the order the ticks come during the day. It uses all your snapshots, not only the month shown, and learns how much each system's tick moves from day to day, so new snapshots usually narrow the range. The Time of day chart is gone: every system ticks at its own time, so one tick time for all of them did not fit.",
+        "BGS Watch: the Faction map tab now has the same bar as the other tabs (search, month, Band, Compare with, View, Show), with the map's own controls as its second row. A change made there is seen in every tab. The search zooms the map in on the system, and its panel tells when a system is outside your Band.",
+        "The window lists on the Thargoid, Debrief, PVP and Instance pages now look like Combat > Windows: each window has its switch and a Settings button that opens the rest.",
+        "Thargoid page: Hunt history is a list of rows, dates follow the app's language, the windows note says how to open Edit HUD, and a button opens the recordings folder.",
+        "Each mode page has its own Preview: it shows only the windows you turned on there, with made-up data, and turns no mode on. A preview lasts 10 seconds by default (was 3 minutes), set from 5 to 60.",
+        "Fight history and PVP fights are lists of rows too, the same as Hunt history. Each window's Settings has its own Dark ground.",
+        "PVP page: the fight files are one row with their folder button. In Compare each side has its own Clear, and the fights found in both sets are rows.",
+        "Debrief now only shows the ship keys you press, live over the game. It keeps no record, and the report after a fight is gone. The What the log shows switch is on the PVP page now.",
+        "On Foot page: one card with the mode's switch and what it does today. Local Instance page: one Always show switch for both windows, how to move them, and what it reads.",
+        "BGS Watch, Setup tab: the BGS Watch switch comes first, the Reading boxes match the theme and line up, Show the population is a switch, and the Inara box shows its whole hint. Import from screenshots is also on the bar of every BGS tab now. Fixed: Export CSV no longer puts an extra invisible character before the first column name.",
+        "Visits: switching the travel history off keeps what was kept, and the card shown then now has Forget travel history too. Forget deletes only GRAVITAS's own copy: the game's files, like your Journals, are only read, never changed or deleted. The distances in a stop's panel use your language's unit, and the page text describes the map.",
+        "Visits: a Filters menu under the search box shows only the stops where one of 23 things happened, each with its icon and how often it happened on the page. Star up to 5 to keep them above the map. New: bodies you scanned, all bodies found, bodies mapped, bio samples, Codex entries, bounties, combat bonds, interdictions, deaths, and missions accepted or failed (counts only, no names). They come from the Journals still on your PC, which are read once more for this. A stop's panel shows an icon for each thing you did, and the page summary lists them all.",
+        "Sync page: Stop sharing now asks for a second click, so one slip cannot end the pairing for every device. When the GRAVITAS server does not answer for a moment, your devices stay listed.",
+        "Lighter on your PC: a page you are not looking at no longer works in the background, and the Key Bindings tab reads the game's key file only when you open it or change a key. Settings texts were corrected, and the empty Thargoid and On Foot key tabs are hidden until they have keys."
+      ],
+      "de": [
+        "Neu: ein neuer Startbildschirm. Die Modi stehen in Gruppen (Karte, Gefecht, Zu Fuß, Intel, Sync), und das Menü links hat eigene Seiten für Visits, Local Instance, das Logbook und Sync. Zu Fuß und Waypoints sind als geplant markiert.",
+        "Neu: das Logbook. Es zeigt, was das Spiel gerade in sein Journal geschrieben hat, das Neueste zuerst, mit einem Symbol für jede Art von Ereignis. Klicke auf eine Zeile, um alle Details zu sehen, oder durchsuche sie. Dasselbe Ereignis mehrmals hintereinander teilt sich einen Eintrag (×37), so passt mehr von deiner Sitzung hinein. Bis zu 300 Einträge bleiben nur im Speicher und sind weg, wenn die App schließt. Zeilen von vor dem Start von GRAVITAS zeigen ihren Tag.",
+        "Updates ist jetzt ein Tab in den Optionen. Die Update-Leiste unten im Fenster funktioniert wie bisher.",
+        "Karte öffnet die GRAVITAS MAP sofort, vom Startbildschirm und vom Menü links. Die Einstellungen der Systemkarte über dem Spiel liegen hinter dem Overlay-Knopf auf der Karten-Kachel.",
+        "Behoben: Wurde die GRAVITAS MAP in den ersten Sekunden geschlossen, ließ sich das App-Fenster einige Sekunden lang nicht anklicken. Das Kartenfenster läuft jetzt getrennt davon, und was es gespeichert hat, bleibt erhalten.",
+        "Das linke Menü hat unter Modi deine Favoriten: Der Stern auf einer Modus-Kachel oder auf dem Logbook-Kasten setzt ihren Knopf dorthin, und du ziehst die Knöpfe in deine eigene Reihenfolge. Sync steht jetzt über den Optionen. Die Karten-Kachel heißt jetzt GRAVITAS MAP.",
+        "Kampf-Seite aufgeräumt: Übersicht hat nur den Schalter für den Kampfmodus (der Thargoid-Schalter ist auf seiner eigenen Seite) und die Schnellaktionen in Gruppen. Fenster hat kurze Zeilen, die weiteren Einstellungen jedes Fensters öffnen sich unter Einstellungen. Verhalten ist in vier Gruppen.",
+        "Das Logbook hat oben auf seiner Seite einen Ein/Aus-Schalter. Aus, behält es keine neue Zeile, und es bleibt beim nächsten Start von GRAVITAS aus.",
+        "Die Knöpfe S, M und L unter Info machen Symbole und Wörter im linken Menü kleiner oder größer, und das Menü merkt sich deine Größe. S ist die Größe, die es immer hatte. Während du einen Favoriten ziehst, verblassen die anderen und eine Linie zeigt, wo er landet.",
+        "Fenster verbergen oder zeigen (auf der Combat-Seite, im GRAVITAS-Menü und auf seiner Taste) blendet Local Instance nicht mehr aus. Seine Fenster bleiben, wie sie sind, auch in der Lobby.",
+        "BGS Watch: Der Reiter Tick zeigt jetzt den Bereich, in den der Tick jedes Systems meist fällt, in der Reihenfolge, in der die Ticks im Lauf des Tages kommen. Er nutzt alle deine Snapshots, nicht nur den gezeigten Monat, und lernt, wie sehr sich der Tick jedes Systems von Tag zu Tag verschiebt, also machen neue Snapshots den Bereich meist enger. Das Diagramm Tageszeit ist weg: Jedes System tickt zu seiner eigenen Zeit, eine Tick-Zeit für alle passte nicht.",
+        "BGS Watch: Der Reiter Fraktionskarte hat jetzt dieselbe Leiste wie die anderen Reiter (Suche, Monat, Band, Vergleichen mit, Ansicht, Zeigen), die eigenen Kartenregler sind ihre zweite Zeile. Eine Änderung dort sieht man in jedem Reiter. Die Suche zoomt die Karte auf das System, und sein Feld zeigt, wenn ein System außerhalb deines Bands liegt.",
+        "Die Fensterlisten auf den Seiten Thargoid, Debriefing, PVP und Instance sehen jetzt aus wie Kampf > Fenster: Jedes Fenster hat seinen Schalter und einen Knopf Einstellungen, der den Rest öffnet.",
+        "Thargoid-Seite: Der Jagdverlauf ist eine Liste aus Zeilen, Daten folgen der Sprache der App, der Hinweis bei den Fenstern sagt, wie HUD bearbeiten aufgeht, und ein Knopf öffnet den Ordner der Aufzeichnungen.",
+        "Jede Modus-Seite hat ihre eigene Vorschau: Sie zeigt nur die Fenster, die du dort eingeschaltet hast, mit erfundenen Daten und schaltet keinen Modus ein. Eine Vorschau dauert standardmäßig 10 Sekunden (vorher 3 Minuten), einstellbar von 5 bis 60.",
+        "Kampfverlauf und PVP-Kämpfe sind jetzt auch Listen aus Zeilen, wie der Jagdverlauf. Die Einstellungen jedes Fensters haben ihren eigenen dunklen Grund.",
+        "PVP-Seite: die Kampfdateien sind eine Zeile mit ihrem Ordner-Knopf. Bei Vergleichen hat jede Seite ihr eigenes Leeren, und die Kämpfe aus beiden Sätzen sind Zeilen.",
+        "Debriefing zeigt jetzt nur die Schiffstasten, die du drückst, live im Spiel. Es zeichnet nichts auf, und der Bericht nach einem Kampf ist weg. Der Schalter Was das Log zeigt ist jetzt auf der PVP-Seite.",
+        "Seite Zu Fuß: eine Karte mit dem Schalter des Modus und dem, was er heute tut. Seite Local Instance: ein Schalter Immer zeigen für beide Fenster, wie man sie verschiebt und was sie liest.",
+        "BGS Watch, Reiter Einrichtung: Der Schalter BGS Watch steht zuerst, die Felder unter Lesen haben die Farben des Fensters und stehen auf einer Linie, Einwohnerzahl neben den Systemen zeigen ist ein Schalter, und das Inara-Feld zeigt seinen ganzen Hinweis. Aus Screenshots einlesen ist jetzt auch in der Leiste jedes BGS-Reiters. Behoben: CSV exportieren setzt kein zusätzliches unsichtbares Zeichen mehr vor den ersten Spaltennamen.",
+        "Besuche: Wird der Reiseverlauf ausgeschaltet, bleibt das Behaltene erhalten, und die Karte, die dann erscheint, hat jetzt auch Reiseverlauf vergessen. Vergessen löscht nur die eigene Kopie von GRAVITAS: Die Dateien des Spiels, wie deine Journale, werden nur gelesen, nie geändert oder gelöscht. Die Entfernungen im Feld eines Stopps nutzen die Einheit deiner Sprache, und der Text der Seite beschreibt die Karte.",
+        "Besuche: Ein Menü Filter unter dem Suchfeld zeigt nur die Stopps, an denen eines von 23 Dingen passiert ist, jedes mit seinem Symbol und wie oft es auf der Seite vorkam. Bis zu 5 mit Stern bleiben über der Karte. Neu: gescannte Körper, alle Körper gefunden, kartierte Körper, Bioproben, Kodex-Einträge, Kopfgelder, Kampfanleihen, Abfangen, Tode sowie angenommene oder gescheiterte Missionen (nur Anzahlen, keine Namen). Sie kommen aus den Journalen, die noch auf deinem PC sind und dafür einmal neu gelesen werden. Das Feld eines Stopps zeigt ein Symbol für alles, was du dort getan hast, und die Übersicht der Seite listet alles auf.",
+        "Sync-Seite: Teilen beenden braucht jetzt einen zweiten Klick, damit ein Ausrutscher die Kopplung nicht für alle Geräte beendet. Antwortet der GRAVITAS-Server kurz nicht, bleiben deine Geräte in der Liste.",
+        "Schonender für deinen PC: Eine Seite, die du nicht ansiehst, arbeitet nicht mehr im Hintergrund, und der Tasten-Reiter liest die Tastendatei des Spiels nur beim Öffnen oder wenn du eine Taste änderst. Texte in den Optionen wurden korrigiert, und die leeren Tasten-Reiter Thargoid und Zu Fuß sind ausgeblendet, bis es dort Tasten gibt."
+      ],
+      "es": [
+        "Nuevo: una nueva pantalla de inicio. Los modos están en grupos (Mapa, Lucha, A pie, Intel, Sync) y el menú de la izquierda tiene páginas propias para Visits, Local Instance, el Logbook y Sync. A pie y Waypoints aparecen como planeados.",
+        "Nuevo: el Logbook. Muestra lo que el juego acaba de escribir en su Journal, lo más reciente primero, con un icono para cada tipo de evento. Haz clic en una línea para ver todos sus detalles, o búscalos. El mismo evento varias veces seguidas comparte una fila (×37), así cabe más de tu sesión. Se guardan hasta 300 filas solo en memoria y se borran al cerrar la app. Las líneas de antes de iniciar GRAVITAS muestran su día.",
+        "Actualizaciones es ahora una pestaña en Ajustes. La barra de actualización abajo en la ventana funciona como antes.",
+        "Mapa abre el GRAVITAS MAP al instante, desde la pantalla de inicio y desde el menú de la izquierda. Los ajustes del mapa del sistema sobre el juego están en el botón Overlay de la tarjeta Mapa.",
+        "Corregido: al cerrar el GRAVITAS MAP en sus primeros segundos, la ventana de la app no respondía a los clics durante unos segundos. Ahora la ventana del mapa funciona aparte, y lo que guardó se conserva.",
+        "El menú de la izquierda tiene tus Favoritos bajo Modos: la estrella de una tarjeta de modo o del cuadro Logbook pone su botón ahí, y arrastras los botones a tu propio orden. Sync está ahora encima de Ajustes. La tarjeta Mapa ahora se llama GRAVITAS MAP.",
+        "Página Combate ordenada: Resumen tiene solo el interruptor del modo combate (el de Thargoid está en su propia página) y las Acciones rápidas en grupos. Ventanas tiene filas cortas, los demás ajustes de cada ventana se abren en Ajustes. Comportamiento está en cuatro grupos.",
+        "El Logbook tiene un interruptor de encendido y apagado arriba de su página. Apagado, no guarda ninguna línea nueva, y sigue apagado la próxima vez que abras GRAVITAS.",
+        "Los botones S, M y L bajo Acerca de hacen más pequeños o más grandes los iconos y las palabras del menú de la izquierda, y el menú recuerda tu tamaño. S es el tamaño que siempre tuvo. Mientras arrastras un favorito, los demás se atenúan y una línea muestra dónde quedará.",
+        "Ocultar o mostrar las ventanas (en la página Combat, en el menú GRAVITAS y en su tecla) ya no oculta Local Instance. Sus ventanas se quedan como están, también en el lobby.",
+        "BGS Watch: la pestaña Tick muestra ahora el rango en que suele caer el tick de cada sistema, en el orden en que llegan los ticks durante el día. Usa todas tus capturas, no solo el mes que ves, y aprende cuánto se mueve el tick de cada sistema de un día a otro, así que las capturas nuevas suelen estrechar el rango. El gráfico Hora del día ya no está: cada sistema hace tick a su propia hora, así que una sola hora para todos no encajaba.",
+        "BGS Watch: la pestaña Mapa de facción tiene ahora la misma barra que las demás pestañas (búsqueda, mes, Banda, Comparar con, Vista, Mostrar), con los controles propios del mapa como segunda fila. Un cambio hecho ahí se ve en todas las pestañas. La búsqueda acerca el mapa al sistema, y su panel indica cuándo un sistema está fuera de tu Banda.",
+        "Las listas de ventanas de las páginas Thargoid, Informe, PVP e Instance se ven ahora como Combate > Ventanas: cada ventana tiene su interruptor y un botón Ajustes que abre el resto.",
+        "Página Thargoid: el Historial de cacerías es una lista de filas, las fechas siguen el idioma de la app, la nota de las ventanas dice cómo abrir Editar HUD y un botón abre la carpeta de grabaciones.",
+        "Cada página de modo tiene su propia vista previa: muestra solo las ventanas que activaste allí, con datos inventados, y no activa ningún modo. Dura 10 segundos por defecto (antes 3 minutos), ajustable de 5 a 60.",
+        "El historial de combates y los combates PVP también son listas de filas, como el Historial de cacerías. Los ajustes de cada ventana tienen su propio fondo oscuro.",
+        "Página PVP: los archivos de combate son una fila con su botón de carpeta. En Comparar cada lado tiene su propio Vaciar, y los combates hallados en ambos grupos son filas.",
+        "Informe ahora solo muestra las teclas de la nave que pulsas, en vivo sobre el juego. No graba nada, y el informe tras un combate ya no está. El interruptor Lo que muestra el registro está ahora en la página PVP.",
+        "Página A pie: una tarjeta con el interruptor del modo y lo que hace hoy. Página Local Instance: un solo interruptor Mostrar siempre para las dos ventanas, cómo moverlas y qué lee.",
+        "BGS Watch, pestaña Ajustes: el interruptor BGS Watch va primero, las casillas de Lectura siguen el tema y quedan alineadas, Mostrar la población junto a los sistemas es un interruptor, y la casilla de Inara muestra su pista entera. Importar desde capturas está ahora también en la barra de cada pestaña de BGS. Corregido: Exportar CSV ya no pone un carácter invisible de más antes del nombre de la primera columna.",
+        "Visitas: al desactivar el historial de viajes se conserva lo guardado, y la tarjeta que aparece entonces ahora también tiene Olvidar el historial de viajes. Olvidar borra solo la copia propia de GRAVITAS: los archivos del juego, como tus Journals, solo se leen, nunca se cambian ni se borran. Las distancias en el panel de una parada usan la unidad de tu idioma, y el texto de la página describe el mapa.",
+        "Visitas: un menú Filtros bajo la búsqueda muestra solo las paradas donde pasó una de 23 cosas, cada una con su icono y cuántas veces pasó en la página. Marca hasta 5 con estrella para tenerlas sobre el mapa. Nuevo: cuerpos escaneados, todos los cuerpos hallados, cuerpos cartografiados, muestras biológicas, entradas del Códice, recompensas, bonos de combate, intercepciones, muertes y misiones aceptadas o fallidas (solo cuántas, sin nombres). Vienen de los Journals que siguen en tu PC, que se leen una vez más para esto. El panel de una parada muestra un icono por cada cosa que hiciste, y el resumen de la página las lista todas.",
+        "Página Sync: Dejar de compartir ahora pide un segundo clic, para que un despiste no termine la vinculación de todos los dispositivos. Si el servidor de GRAVITAS no responde un momento, tus dispositivos siguen en la lista.",
+        "Más ligero para tu PC: una página que no estás mirando ya no trabaja en segundo plano, y la pestaña de atajos de teclado lee el archivo de teclas del juego solo al abrirla o al cambiar una tecla. Se corrigieron textos de Ajustes, y las pestañas vacías Thargoid y A pie se ocultan hasta que tengan teclas."
+      ],
+      "fr": [
+        "Nouveau : un nouvel écran d'accueil. Les modes sont rangés en groupes (Carte, Affrontement, À pied, Intel, Synchro) et le menu de gauche a ses propres pages pour Visits, Local Instance, le Logbook et Sync. À pied et Waypoints sont indiqués comme prévus.",
+        "Nouveau : le Logbook. Il montre ce que le jeu vient d'écrire dans son Journal, le plus récent d'abord, avec une icône pour chaque type d'événement. Clique sur une ligne pour voir tous ses détails, ou cherche dedans. Le même événement plusieurs fois de suite partage une rangée (×37), pour garder plus de ta session. Jusqu'à 300 rangées restent seulement en mémoire et disparaissent à la fermeture de l'app. Les lignes d'avant le démarrage de GRAVITAS montrent leur jour.",
+        "Mises à jour est maintenant un onglet dans Réglages. La barre de mise à jour en bas de la fenêtre marche comme avant.",
+        "Carte ouvre la GRAVITAS MAP tout de suite, depuis l'écran d'accueil et depuis le menu de gauche. Les réglages de la carte du système par-dessus le jeu sont derrière le bouton Overlay de la tuile Carte.",
+        "Corrigé : en fermant la GRAVITAS MAP dans ses premières secondes, la fenêtre de l'app ne répondait plus aux clics pendant quelques secondes. La fenêtre de la carte tourne maintenant à part, et ce qu'elle avait gardé est conservé.",
+        "Le menu de gauche a tes Favoris sous Modes : l'étoile d'une tuile de mode ou du cadre Logbook y met son bouton, et tu fais glisser les boutons dans ton propre ordre. Sync est maintenant au-dessus de Réglages. La tuile Carte s'appelle maintenant GRAVITAS MAP.",
+        "Page Combat rangée : Aperçu n'a plus que l'interrupteur du mode combat (celui des Thargoids est sur sa propre page) et les Actions rapides en groupes. Fenêtres a des lignes courtes, les autres réglages de chaque fenêtre s'ouvrent sous Réglages. Comportement est en quatre groupes.",
+        "Le Logbook a un interrupteur marche/arrêt en haut de sa page. Coupé, il ne garde aucune nouvelle ligne, et il reste coupé au prochain démarrage de GRAVITAS.",
+        "Les boutons S, M et L sous À propos rendent les icônes et les mots du menu de gauche plus petits ou plus grands, et le menu retient ta taille. S est la taille qu'il a toujours eue. Pendant que tu fais glisser un favori, les autres s'estompent et une ligne montre où il va se placer.",
+        "Masquer ou afficher les fenêtres (sur la page Combat, dans le menu GRAVITAS et sur sa touche) ne masque plus Local Instance. Ses fenêtres restent comme elles sont, dans le lobby aussi.",
+        "BGS Watch : l'onglet Tick montre maintenant la plage où tombe d'habitude le tick de chaque système, dans l'ordre où les ticks arrivent au cours de la journée. Il utilise tous vos instantanés, pas seulement le mois affiché, et apprend de combien le tick de chaque système se décale d'un jour à l'autre, donc les nouveaux instantanés resserrent d'habitude la plage. Le graphique Heure de la journée a disparu : chaque système a son tick à sa propre heure, une seule heure pour tous ne convenait pas.",
+        "BGS Watch : l'onglet Carte de faction a maintenant la même barre que les autres onglets (recherche, mois, Bande, Comparer avec, Vue, Afficher), avec les réglages propres à la carte en deuxième ligne. Un changement fait là se voit dans tous les onglets. La recherche zoome la carte sur le système, et son panneau indique quand un système est hors de ta Bande.",
+        "Les listes de fenêtres des pages Thargoid, Débriefing, PVP et Instance ressemblent maintenant à Combat > Fenêtres : chaque fenêtre a son interrupteur et un bouton Réglages qui ouvre le reste.",
+        "Page Thargoid : l'Historique des chasses est une liste de lignes, les dates suivent la langue de l'appli, la note des fenêtres dit comment ouvrir Modifier le HUD, et un bouton ouvre le dossier des enregistrements.",
+        "Chaque page de mode a son propre aperçu : il n'affiche que les fenêtres que vous y avez activées, avec des données inventées, et n'active aucun mode. Il dure 10 secondes par défaut (avant 3 minutes), réglable de 5 à 60.",
+        "L'historique des combats et les combats PVP sont aussi des listes de lignes, comme l'Historique des chasses. Les réglages de chaque fenêtre ont leur propre fond sombre.",
+        "Page PVP : les fichiers de combat tiennent sur une ligne avec leur bouton de dossier. Dans Comparer, chaque côté a son propre Vider, et les combats trouvés des deux côtés sont des lignes.",
+        "Le Débriefing montre maintenant seulement les touches de vaisseau que vous pressez, en direct dans le jeu. Il n'enregistre rien, et le rapport après un combat a disparu. L'interrupteur Ce que montre le journal est maintenant sur la page PVP.",
+        "Page À pied : une carte avec l'interrupteur du mode et ce qu'il fait aujourd'hui. Page Local Instance : un seul interrupteur Toujours afficher pour les deux fenêtres, comment les déplacer et ce qu'elle lit.",
+        "BGS Watch, onglet Réglages : l'interrupteur BGS Watch vient en premier, les cases de Lecture suivent le thème et sont alignées, Afficher la population à côté des systèmes est un interrupteur, et la case Inara montre son indication en entier. Importer depuis les captures est maintenant aussi dans la barre de chaque onglet BGS. Corrigé : Exporter en CSV ne met plus un caractère invisible en trop avant le nom de la première colonne.",
+        "Visites : désactiver l'historique de voyage garde ce qui a été gardé, et la carte affichée alors a maintenant aussi Oublier l'historique de voyage. Oublier supprime seulement la copie de GRAVITAS : les fichiers du jeu, comme vos Journals, sont seulement lus, jamais modifiés ni supprimés. Les distances dans le panneau d'un arrêt utilisent l'unité de votre langue, et le texte de la page décrit la carte.",
+        "Visites : un menu Filtres sous la recherche montre seulement les étapes où l'une de 23 choses s'est passée, chacune avec son icône et combien de fois sur la page. Mets une étoile à 5 au plus pour les garder au-dessus de la carte. Nouveau : corps scannés, tous les corps trouvés, corps cartographiés, échantillons bio, entrées du Codex, primes, obligations de combat, interceptions, morts, et missions acceptées ou échouées (seulement combien, aucun nom). Ils viennent des Journals encore sur ton PC, relus une fois pour cela. Le panneau d'une étape montre une icône pour chaque chose faite, et le résumé de la page les liste toutes.",
+        "Page Synchro : Arrêter le partage demande maintenant un second clic, pour qu'une erreur ne mette pas fin à l'association de tous les appareils. Si le serveur GRAVITAS ne répond pas un instant, tes appareils restent dans la liste.",
+        "Plus léger pour votre PC : une page que vous ne regardez pas ne travaille plus en arrière-plan, et l'onglet des raccourcis clavier ne lit le fichier de touches du jeu qu'à l'ouverture ou quand une touche change. Des textes de Réglages ont été corrigés, et les onglets vides Thargoid et À pied sont masqués jusqu'à ce qu'ils aient des touches."
+      ],
+      "pt-br": [
+        "Novo: uma nova tela inicial. Os modos estão em grupos (Mapa, Luta, A pé, Intel, Sync) e o menu da esquerda tem páginas próprias para Visits, Local Instance, o Logbook e Sync. A pé e Waypoints aparecem como planejados.",
+        "Novo: o Logbook. Mostra o que o jogo acabou de escrever no Journal, o mais recente primeiro, com um ícone para cada tipo de evento. Clique numa linha para ver todos os detalhes, ou busque neles. O mesmo evento várias vezes seguidas divide uma linha (×37), assim cabe mais da sua sessão. Até 300 linhas da lista ficam só na memória e somem quando o app fecha. As linhas de antes do GRAVITAS iniciar mostram o dia.",
+        "Atualizações agora é uma aba em Ajustes. A barra de atualização embaixo da janela funciona como antes.",
+        "Mapa abre o GRAVITAS MAP na hora, pela tela inicial e pelo menu da esquerda. Os ajustes do mapa do sistema sobre o jogo ficam no botão Overlay do cartão Mapa.",
+        "Corrigido: ao fechar o GRAVITAS MAP nos primeiros segundos, a janela do app não respondia a cliques por alguns segundos. Agora a janela do mapa roda separada, e o que ela salvou é mantido.",
+        "O menu da esquerda tem seus Favoritos abaixo de Modos: a estrela no cartão de um modo ou no quadro Logbook coloca o botão dele ali, e você arrasta os botões para a sua própria ordem. Sync agora fica acima de Ajustes. O cartão Mapa agora se chama GRAVITAS MAP.",
+        "Página Combate organizada: Visão geral tem só o interruptor do modo combate (o do Thargoid está na própria página) e as Ações rápidas em grupos. Janelas tem linhas curtas, os outros ajustes de cada janela abrem em Ajustes. Comportamento está em quatro grupos.",
+        "O Logbook tem um interruptor de liga e desliga no topo da sua página. Desligado, ele não guarda nenhuma linha nova, e continua desligado na próxima vez que você abrir o GRAVITAS.",
+        "Os botões S, M e L abaixo de Sobre deixam os ícones e as palavras do menu da esquerda menores ou maiores, e o menu lembra o seu tamanho. S é o tamanho que ele sempre teve. Enquanto você arrasta um favorito, os outros ficam mais fracos e uma linha mostra onde ele vai ficar.",
+        "Esconder ou mostrar as janelas (na página Combat, no menu GRAVITAS e na sua tecla) não oculta mais o Local Instance. As janelas dele ficam como estão, no lobby também.",
+        "BGS Watch: a aba Tick agora mostra a faixa em que o tick de cada sistema costuma cair, na ordem em que os ticks chegam ao longo do dia. Ela usa todos os seus snapshots, não só o mês mostrado, e aprende quanto o tick de cada sistema muda de um dia para o outro, então novos snapshots costumam estreitar a faixa. O gráfico Hora do dia saiu: cada sistema tem o tick no seu próprio horário, então um só horário para todos não servia.",
+        "BGS Watch: a aba Mapa da facção agora tem a mesma barra das outras abas (busca, mês, Faixa, Comparar com, Visão, Mostrar), com os controles do próprio mapa como segunda linha. Uma mudança feita ali aparece em todas as abas. A busca aproxima o mapa do sistema, e o painel dele diz quando um sistema está fora da sua Faixa.",
+        "As listas de janelas das páginas Thargoid, Debriefing, PVP e Instance agora se parecem com Combate > Janelas: cada janela tem seu botão de ligar e um botão Ajustes que abre o resto.",
+        "Página Thargoid: o Histórico de caçadas é uma lista de linhas, as datas seguem o idioma do app, a nota das janelas diz como abrir Editar HUD e um botão abre a pasta das gravações.",
+        "Cada página de modo tem sua própria prévia: mostra só as janelas que você ligou ali, com dados inventados, e não liga nenhum modo. Dura 10 segundos por padrão (antes 3 minutos), ajustável de 5 a 60.",
+        "O histórico de combates e os combates PVP também são listas de linhas, como o Histórico de caçadas. Os ajustes de cada janela têm seu próprio fundo escuro.",
+        "Página PVP: os arquivos de luta ficam numa linha com o botão da pasta. Em Comparar cada lado tem seu próprio Limpar, e as lutas achadas nos dois grupos são linhas.",
+        "O Debriefing agora só mostra as teclas da nave que você pressiona, ao vivo sobre o jogo. Ele não grava nada, e o relatório após uma luta saiu. A chave O que o registro mostra agora está na página PVP.",
+        "Página A pé: um cartão com a chave do modo e o que ele faz hoje. Página Local Instance: uma só chave Mostrar sempre para as duas janelas, como movê-las e o que ele lê.",
+        "BGS Watch, aba Configuração: a chave BGS Watch vem primeiro, as caixas de Leitura seguem o tema e ficam alinhadas, Mostrar a população ao lado dos sistemas é uma chave, e a caixa do Inara mostra a dica inteira. Importar das capturas agora também está na barra de cada aba do BGS. Corrigido: Exportar CSV não põe mais um caractere invisível a mais antes do nome da primeira coluna.",
+        "Visitas: desligar o histórico de viagens mantém o que foi guardado, e o cartão mostrado então agora também tem Esquecer o histórico de viagens. Esquecer apaga só a cópia do próprio GRAVITAS: os arquivos do jogo, como seus Journals, só são lidos, nunca alterados nem apagados. As distâncias no painel de uma parada usam a unidade do seu idioma, e o texto da página descreve o mapa.",
+        "Visitas: um menu Filtros abaixo da busca mostra só as paradas onde aconteceu uma de 23 coisas, cada uma com seu ícone e quantas vezes aconteceu na página. Marque até 5 com estrela para mantê-las acima do mapa. Novo: corpos escaneados, todos os corpos achados, corpos mapeados, amostras biológicas, entradas do Códex, recompensas, títulos de combate, interceptações, mortes e missões aceitas ou falhadas (só quantas, sem nomes). Vêm dos Journals ainda no seu PC, lidos mais uma vez para isso. O painel de uma parada mostra um ícone para cada coisa que você fez, e o resumo da página lista todas.",
+        "Página Sync: Parar de compartilhar agora pede um segundo clique, para que um descuido não encerre o pareamento de todos os dispositivos. Se o servidor do GRAVITAS não responder por um momento, seus dispositivos continuam na lista.",
+        "Mais leve para o seu PC: uma página que você não está olhando não trabalha mais em segundo plano, e a aba de atalhos de teclado lê o arquivo de teclas do jogo só ao abrir ou quando uma tecla muda. Textos dos Ajustes foram corrigidos, e as abas vazias Thargoid e A pé ficam ocultas até terem teclas."
+      ],
+      "ru": [
+        "Новое: новый главный экран. Режимы собраны в группы (Карта, Сражения, Пешком, Разведка, Синхро), а в меню слева есть отдельные страницы для Visits, Local Instance, Logbook и Sync. Пешком и Waypoints отмечены как запланированные.",
+        "Новое: Logbook. Он показывает, что игра только что записала в свой Journal, сначала самое новое, со значком для каждого вида события. Нажмите на строку, чтобы увидеть все детали, или ищите по ним. Одно и то же событие подряд занимает одну строку (×37), так помещается больше вашей сессии. До 300 строк списка хранятся только в памяти и исчезают при закрытии приложения. У строк, записанных до запуска GRAVITAS, виден день.",
+        "Обновления теперь вкладка в разделе «Настройки». Полоса обновления внизу окна работает как раньше.",
+        "«Карта» сразу открывает GRAVITAS MAP, с главного экрана и из меню слева. Настройки карты системы поверх игры открывает кнопка «Оверлей» на карточке «Карта».",
+        "Исправлено: если закрыть GRAVITAS MAP в первые секунды, окно приложения несколько секунд не реагировало на нажатия. Теперь окно карты работает отдельно, а всё, что оно сохранило, остаётся.",
+        "В левом меню под «Режимами» теперь ваше избранное: звезда на карточке режима или на блоке Logbook ставит туда его кнопку, а порядок кнопок вы задаёте перетаскиванием. Sync теперь над настройками. Карточка «Карта» теперь называется GRAVITAS MAP.",
+        "Страница «Бой» приведена в порядок: в «Обзоре» только переключатель боевого режима (переключатель таргоидов на своей странице) и быстрые действия по группам. В «Окнах» короткие строки, остальные настройки окна открываются кнопкой «Настройки». «Поведение» разбито на четыре группы.",
+        "У Logbook вверху страницы есть переключатель. Выключенный, он не сохраняет новые строки и остаётся выключенным при следующем запуске GRAVITAS.",
+        "Кнопки S, M и L под «Инфо» делают значки и подписи левого меню меньше или больше, и меню запоминает ваш размер. S: прежний размер. Пока вы перетаскиваете кнопку из избранного, остальные бледнеют, а линия показывает, куда она встанет.",
+        "«Скрыть или показать окна» (на странице Combat, в меню GRAVITAS и на своей клавише) больше не скрывает Local Instance. Его окна остаются как есть, и в лобби тоже.",
+        "BGS Watch: вкладка «Тик» теперь показывает диапазон, в который обычно попадает тик каждой системы, в том порядке, в котором тики приходят в течение дня. Она использует все ваши снимки, а не только показанный месяц, и узнаёт, насколько тик каждой системы сдвигается изо дня в день, поэтому новые снимки обычно сужают диапазон. Графика «Время суток» больше нет: у каждой системы свой тик в своё время, одно время для всех не подходило.",
+        "BGS Watch: на вкладке «Карта фракции» теперь та же панель, что и на других вкладках (поиск, месяц, Диапазон, Сравнить с, Вид, Показать), а собственные настройки карты стали её второй строкой. Изменение там видно на всех вкладках. Поиск приближает карту к системе, а её панель показывает, когда система вне вашего диапазона.",
+        "Списки окон на страницах Таргоид, Разбор, PVP и Instance теперь выглядят как Бой > Окна: у каждого окна есть свой переключатель и кнопка «Настройки», которая открывает остальное.",
+        "Страница Таргоид: История охот теперь список строк, даты идут на языке приложения, подсказка у окон говорит, как открыть Править HUD, а кнопка открывает папку записей.",
+        "У каждой страницы режима своё превью: оно показывает только включённые там окна с выдуманными данными и не включает никакой режим. Длится 10 секунд по умолчанию (было 3 минуты), можно от 5 до 60.",
+        "История боёв и PVP-бои теперь тоже списки строк, как История охот. В настройках каждого окна есть свой тёмный фон.",
+        "Страница PVP: файлы боёв стоят в одной строке с кнопкой папки. В разделе Сравнение у каждой стороны своя кнопка Очистить, а бои, найденные в обоих наборах, показаны строками.",
+        "Разбор теперь только показывает клавиши корабля, которые вы нажимаете, прямо в игре. Он ничего не записывает, а отчёта после боя больше нет. Переключатель «Что показывает журнал» теперь на странице PVP.",
+        "Страница пешего режима: одна карточка с переключателем режима и тем, что он делает сейчас. Страница Local Instance: один переключатель «Всегда показывать» для обоих окон, как их двигать и что он читает.",
+        "BGS Watch, вкладка «Настройка»: переключатель BGS Watch стоит первым, поля в «Чтение» в цветах темы и выровнены, «Показывать население рядом с системами» теперь переключатель, а поле Inara показывает подсказку целиком. «Импорт из скриншотов» теперь есть и на панели каждой вкладки BGS. Исправлено: «Экспорт CSV» больше не ставит лишний невидимый символ перед названием первого столбца.",
+        "Посещения: при выключении истории путешествий сохранённое остаётся, и карточка, которая тогда показывается, теперь тоже имеет «Стереть историю путешествий». «Стереть» удаляет только собственную копию GRAVITAS: файлы игры, например ваши Journal, только читаются и никогда не меняются и не удаляются. Расстояния в панели остановки показаны в единицах вашего языка, а текст страницы описывает карту.",
+        "Посещения: меню «Фильтры» под поиском показывает только остановки, где случилось одно из 23 событий, у каждого свой значок и число на странице. До 5 со звездой остаются над картой. Новое: сканированные тела, все тела найдены, картографированные тела, биообразцы, записи кодекса, награды за головы, боевые облигации, перехваты, гибели, а также принятые или проваленные миссии (только количество, без названий). Они берутся из журналов, которые ещё есть на вашем ПК, и для этого журналы читаются ещё раз. Панель остановки показывает значок для каждого дела, а сводка страницы перечисляет их все.",
+        "Страница «Синхро»: «Прекратить показ» теперь требует второго нажатия, чтобы одна ошибка не отключила все устройства. Если сервер GRAVITAS на миг не отвечает, ваши устройства остаются в списке.",
+        "Меньше нагрузки на ПК: страница, на которую вы не смотрите, больше не работает в фоне, а вкладка клавиш читает файл клавиш игры только при открытии или когда клавиша меняется. Тексты настроек исправлены, а пустые вкладки «Таргоид» и «Пешком» скрыты, пока в них нет клавиш."
+      ]
+    },
+    {
       "v": "0.9.80",
       "en": [
         "Fixed: in Local Instance a player you invited to your wing showed as \"In wing\" before accepting. The game puts an invited player into the wing's network session at once, so the app now waits for the line that says the player really joined. The same for an invite you get: the one who invited you is in your wing when you accept."
@@ -420,22 +579,22 @@
     {
       "v": "0.9.62",
       "en": [
-        "Rebuilt for a cleaner antivirus result. Nothing changes for you: same features as 0.9.61."
+        "Rebuilt. Nothing changes for you: same features as 0.9.61."
       ],
       "de": [
-        "Neu gebaut für ein sauberes Antivirus-Ergebnis. Für dich ändert sich nichts: gleiche Funktionen wie 0.9.61."
+        "Neu gebaut. Für dich ändert sich nichts: gleiche Funktionen wie 0.9.61."
       ],
       "es": [
-        "Reconstruida para un resultado limpio del antivirus. Para ti no cambia nada: las mismas funciones que la 0.9.61."
+        "Reconstruida. Para ti no cambia nada: las mismas funciones que la 0.9.61."
       ],
       "fr": [
-        "Reconstruite pour un résultat antivirus plus net. Rien ne change pour toi : mêmes fonctions que la 0.9.61."
+        "Reconstruite. Rien ne change pour toi : mêmes fonctions que la 0.9.61."
       ],
       "pt-br": [
-        "Recompilada para um resultado limpo do antivírus. Nada muda para você: mesmas funções da 0.9.61."
+        "Recompilada. Nada muda para você: mesmas funções da 0.9.61."
       ],
       "ru": [
-        "Пересобрана для чистого результата антивируса. Для вас ничего не меняется: те же функции, что и в 0.9.61."
+        "Пересобрана. Для вас ничего не меняется: те же функции, что и в 0.9.61."
       ]
     },
     {
@@ -1591,33 +1750,33 @@
       "v": "0.9.7",
       "en": [
         "Your settings, Past combats and Past Thargoid now get a second copy in %LOCALAPPDATA%\\GRAVITAS-backup, outside the app's folders, so an uninstall or a repair does not take them with it. A lost file comes back by itself at the next start.",
-        "A blocked update now says so and what to do (an antivirus can block it), instead of \"Could not check\".",
-        "Build changes against false antivirus alarms. The app is being prepared for code signing."
+        "A blocked update now says so and what to do, instead of \"Could not check\".",
+        "Build changes. The app is being prepared for code signing."
       ],
       "de": [
         "Deine Einstellungen, früheren Kämpfe und Thargoid-Jagden bekommen jetzt eine zweite Kopie in %LOCALAPPDATA%\\GRAVITAS-backup, außerhalb der App-Ordner, damit eine Deinstallation oder Reparatur sie nicht mitnimmt. Eine verlorene Datei kommt beim nächsten Start von selbst zurück.",
-        "Ein blockiertes Update sagt das jetzt und was zu tun ist (ein Virenschutz kann es blockieren), statt \"Could not check\".",
-        "Änderungen am Build gegen falsche Virenalarme. Die App wird für die Code-Signierung vorbereitet."
+        "Ein blockiertes Update sagt das jetzt und was zu tun ist, statt \"Could not check\".",
+        "Änderungen am Build. Die App wird für die Code-Signierung vorbereitet."
       ],
       "es": [
         "Tus ajustes, combates anteriores y cazas Thargoid anteriores ahora tienen una segunda copia en %LOCALAPPDATA%\\GRAVITAS-backup, fuera de las carpetas de la app, para que una desinstalación o reparación no se los lleve. Un archivo perdido vuelve solo en el siguiente inicio.",
-        "Una actualización bloqueada ahora lo dice y explica qué hacer (un antivirus puede bloquearla), en lugar de \"Could not check\".",
-        "Cambios en la compilación contra falsas alarmas de antivirus. La app se prepara para la firma de código."
+        "Una actualización bloqueada ahora lo dice y explica qué hacer, en lugar de \"Could not check\".",
+        "Cambios en la compilación. La app se prepara para la firma de código."
       ],
       "fr": [
         "Tes réglages, tes combats passés et tes chasses Thargoid passées ont maintenant une seconde copie dans %LOCALAPPDATA%\\GRAVITAS-backup, hors des dossiers de l'app, pour qu'une désinstallation ou une réparation ne les emporte pas. Un fichier perdu revient seul au prochain démarrage.",
-        "Une mise à jour bloquée le dit maintenant et explique quoi faire (un antivirus peut la bloquer), au lieu de \"Could not check\".",
-        "Changements de compilation contre les fausses alertes antivirus. L'app est préparée pour la signature de code."
+        "Une mise à jour bloquée le dit maintenant et explique quoi faire, au lieu de \"Could not check\".",
+        "Changements de compilation. L'app est préparée pour la signature de code."
       ],
       "pt-br": [
         "Suas configurações, combates anteriores e caças Thargoid anteriores agora têm uma segunda cópia em %LOCALAPPDATA%\\GRAVITAS-backup, fora das pastas do app, para que uma desinstalação ou reparo não as leve junto. Um arquivo perdido volta sozinho na próxima abertura.",
-        "Uma atualização bloqueada agora avisa e diz o que fazer (um antivírus pode bloqueá-la), em vez de \"Could not check\".",
-        "Mudanças na compilação contra falsos alarmes de antivírus. O app está sendo preparado para a assinatura de código."
+        "Uma atualização bloqueada agora avisa e diz o que fazer, em vez de \"Could not check\".",
+        "Mudanças na compilação. O app está sendo preparado para a assinatura de código."
       ],
       "ru": [
         "Ваши настройки, прошлые бои и прошлые охоты на таргоидов теперь получают вторую копию в %LOCALAPPDATA%\\GRAVITAS-backup, вне папок приложения, чтобы удаление или восстановление не уносило их с собой. Потерянный файл возвращается сам при следующем запуске.",
-        "Заблокированное обновление теперь сообщает об этом и о том, что делать (его может блокировать антивирус), вместо \"Could not check\".",
-        "Изменения сборки против ложных тревог антивируса. Приложение готовится к подписи кода."
+        "Заблокированное обновление теперь сообщает об этом и о том, что делать, вместо \"Could not check\".",
+        "Изменения сборки. Приложение готовится к подписи кода."
       ]
     },
     {

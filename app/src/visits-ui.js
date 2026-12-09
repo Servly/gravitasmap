@@ -28,7 +28,7 @@
     var lang = h.lang ? h.lang() : (document.documentElement.lang || "en");
     var s = {
       h: h, dead: false, on: false, tr: function (k, v) { return h.tr(k, v); }, f: G.makeFmt(lang),
-      D: null, idx: null, mon: G.last && G.last.mon ? G.last.mon : new Map(), arch: null, gen: 0, rbDirty: false, pumping: false, pendLast: 0, pendSel: null, R: { i0: 0, i1: 0, unit: "all", ta: 0, tb: 0 }, M: null, mask: 0, query: "", matchId: 0, sel: -1, hov: -1, hovC: -1, resp: null, sig: "",
+      D: null, idx: null, mon: G.last && G.last.mon ? G.last.mon : new Map(), arch: null, gen: 0, rbDirty: false, pumping: false, pendLast: 0, pendSel: null, R: { i0: 0, i1: 0, unit: "all", ta: 0, tb: 0 }, M: null, mask: 0, fav: G.favs(), fmOpen: false, fmBuilt: false, fmWarn: false, fmWarnT: 0, query: "", matchId: 0, sel: -1, hov: -1, hovC: -1, resp: null, sig: "",
       cam: { cx: 0, cz: 0, cy: 0, ls: Math.log(.05), ox: 0, oy: 0, pitch: 0 }, tgt: null, accPan: [0, 0], cache: new Map(), lvCur: null, indiv: false, replay: null, raf: 0, dockQ: 0, lastTs: 0,
       W: 600, H: 400, dpr: 1, tlW: 600, histDirty: true, hist: null, tlHover: -1, staticBg: false, panelOpen: true, panelInit: false, topInset: 84, touched: false,
       perf: { ring: new Float32Array(240), n: 0, nodes: 0, segs: 0, renders: 0 }, perfOn: /perf=1/.test(location.search),
@@ -57,7 +57,7 @@
       '<div class="vs-top"><div class="vs-stats" aria-live="polite"></div><span class="vs-last" data-r="lastBox"><span>' + t("vis.last.l1") + '</span><input type="text" inputmode="numeric" maxlength="7" data-r="lastIn" placeholder="' + t("vis.u.all") + '" title="' + t("tip.vis.last") + '" aria-label="' + t("tip.vis.last") + '"><span>' + t("vis.last.l2") + '</span><button class="vs-btn" data-r="lastGo" title="' + t("tip.vis.last.apply") + '">' + t("vis.last.apply") + '</button>' + [10, 50, 100, 500].map(function (n) { return '<button class="vs-pre" data-n="' + n + '" title="' + esc(tr("tip.vis.last.preset", { n: n })) + '">' + n + "</button>"; }).join("") + '<span class="vs-bad" data-r="lastBad" role="alert"></span></span></div>' +
       '<section class="vs-stage po" tabindex="0" aria-label="' + t("vis.aria.map") + '">' +
       '<canvas class="vs-bg"></canvas><canvas class="vs-fg"></canvas><div class="vs-vig"></div>' +
-      '<div class="vs-tl"><div class="vs-search vs-gl">' + SVG.search + '<input type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" placeholder="' + t("vis.search.ph") + '" title="' + t("tip.vis.search") + '" aria-label="' + t("tip.vis.search") + '"><kbd>/</kbd><button class="vs-x" data-r="qx" title="' + t("tip.vis.search.clear") + '" aria-label="' + t("tip.vis.search.clear") + '">&times;</button><div class="vs-res vs-gl" role="listbox"></div></div><div class="vs-chips"></div></div>' +
+      '<div class="vs-tl"><div class="vs-search vs-gl">' + SVG.search + '<input type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" placeholder="' + t("vis.search.ph") + '" title="' + t("tip.vis.search") + '" aria-label="' + t("tip.vis.search") + '"><kbd>/</kbd><button class="vs-x" data-r="qx" title="' + t("tip.vis.search.clear") + '" aria-label="' + t("tip.vis.search.clear") + '">&times;</button><div class="vs-res vs-gl" role="listbox"></div></div><div class="vs-chips"></div><div class="vs-fm vs-gl" role="group" aria-label="' + t("vis.f.btn") + '" hidden></div></div>' +
       '<div class="vs-tools">' + tools + "</div>" +
       '<aside class="vs-panel vs-gl"><div class="vs-pbody"></div></aside>' +
       '<div class="vs-help vs-gl"><h4>' + t("vis.help.h") + "</h4>" + help + "</div>" +
@@ -72,15 +72,17 @@
     parent.appendChild(root);
     // the card shown instead of the map while the history is switched off
     var off = document.createElement("div"); off.className = "card vs-off"; off.hidden = true; s.off = off;
-    off.innerHTML = "<h2>" + t("vis.keep.h") + '</h2><p class="note" style="margin-top:0">' + t("vis.keep.off") + '</p><div class="opt"><div><div>' + t("vis.keep.h") + '</div></div><button class="sw" role="switch" aria-checked="false" data-r="keep2" title="' + t("tip.vis.keep") + '" aria-label="' + t("vis.keep.h") + '"></button></div>';
+    // (0.9.81, Burak 9 Dec: the switch first, the note under it, and Forget here too: switching off keeps what was kept until it is forgotten. Forget removes only GRAVITAS's own files, the game's files are only read)
+    off.innerHTML = '<div class="opt"><div><div>' + t("vis.keep.h") + '</div></div><button class="sw" role="switch" aria-checked="false" data-r="keep2" title="' + t("tip.vis.keep") + '" aria-label="' + t("vis.keep.h") + '"></button></div><p class="note">' + t("vis.keep.off") + "</p>" +
+      '<span class="vs-forget"><button class="vs-btn" data-r="forget2" title="' + t("tip.vis.forget") + '">' + t("vis.forget") + '</button><span data-r="fconf2" hidden>' + t("vis.forget.ask") + ' <button class="vs-btn warn" data-r="fyes2" title="' + t("tip.vis.forget.yes") + '">' + t("vis.forget.yes") + '</button> <button class="vs-btn" data-r="fno2" title="' + t("tip.vis.forget.no") + '">' + t("vis.forget.no") + "</button></span></span>";
     parent.appendChild(off);
     var q = function (sel) { return root.querySelector(sel); }, e = s.e;
     e.main = root; e.stage = q(".vs-stage"); e.bg = q(".vs-bg"); e.fg = q(".vs-fg"); e.tlc = q(".vs-tlc"); e.tl = q(".vs-tl"); e.stats = q(".vs-stats"); e.q = q(".vs-search input"); e.search = q(".vs-search");
-    e.res = q(".vs-res"); e.chips = q(".vs-chips"); e.tools = q(".vs-tools"); e.panel = q(".vs-panel"); e.pbody = q(".vs-pbody"); e.help = q(".vs-help"); e.dock = q(".vs-dock"); e.pgl = q(".vs-pgl");
+    e.res = q(".vs-res"); e.chips = q(".vs-chips"); e.fm = q(".vs-fm"); e.tools = q(".vs-tools"); e.panel = q(".vs-panel"); e.pbody = q(".vs-pbody"); e.help = q(".vs-help"); e.dock = q(".vs-dock"); e.pgl = q(".vs-pgl");
     e.tip = q(".vs-tip"); e.toast = q(".vs-toast"); e.perf = q(".vs-perf"); e.lod = q(".vs-lod"); e.ill = q(".vs-ill"); e.ill.textContent = tr("vis.ill"); e.ill.title = tr("tip.vis.ill"); e.scBar = q(".vs-scale i"); e.scTxt = q(".vs-scale span"); e.st = q(".vs-st");
     e.arch = q(".vs-arch"); e.ach = q(".vs-ach"); e.al = q(".vs-al"); e.an = q(".vs-an"); e.ldv = q(".vs-ldv"); e.ldb = q(".vs-ldv b"); e.ldp = q(".vs-ldv i"); e.none = q(".vs-none"); e.prog = q(".vs-prog i"); e.plog = q(".vs-log"); e.noneH = q(".vs-nc h3"); e.noneP = q(".vs-nc p"); e.hud = q(".vs-hud");
     ["bFit", "bReplay", "bTilt", "bFlip", "bPanel", "bHelp", "pOld", "pNew", "unitSeg", "fx", "fxr", "keep", "keepr", "forget", "fconf", "fyes", "fno", "toastBtn", "toastX", "qx", "lastBox", "lastIn", "lastGo", "lastBad", "archX"].forEach(function (r) { e[r] = q('[data-r="' + r + '"]'); });
-    e.keep2 = off.querySelector('[data-r="keep2"]');
+    ["keep2", "forget2", "fconf2", "fyes2", "fno2"].forEach(function (r) { e[r] = off.querySelector('[data-r="' + r + '"]'); });
     s.bg = e.bg.getContext("2d", { alpha: false }); s.fg = e.fg.getContext("2d"); s.tl = e.tlc.getContext("2d");
     e.fx.setAttribute("aria-checked", s.FX ? "false" : "true");
   }
@@ -144,7 +146,22 @@
     function onDoc(ev, fn) { document.addEventListener(ev, fn); s.offs.push(function () { document.removeEventListener(ev, fn); }); }
     function touch() { s.touched = true; }
     // filters and search
-    on(e.chips, "click", function (ev) { var b = ev.target.closest(".vs-fc"); if (!b || !s.D) return; touch(); s.mask ^= 1 << (+b.dataset.k); G.recomputeMatch(s); s.ui.summaryLater(); });
+    // (0.9.81) the chips, the filter menu and the page summary's icon chips all switch a filter by its id; the menu closes on a click outside it or Esc
+    function flip(id) { touch(); s.mask ^= 1 << G.FIDX[id]; G.recomputeMatch(s); s.ui.summaryLater(); }
+    function clearF() { touch(); s.mask = 0; G.recomputeMatch(s); s.ui.summaryLater(); }
+    on(e.chips, "click", function (ev) {
+      if (!s.D) return;
+      if (ev.target.closest("[data-fm]")) { s.ui.fmOpen(!s.fmOpen); return; }
+      if (ev.target.closest("[data-fclr]")) { clearF(); return; }
+      var b = ev.target.closest("[data-f]"); if (b) flip(b.dataset.f);
+    });
+    on(e.fm, "click", function (ev) {
+      if (!s.D) return;
+      var o = ev.target.closest("[data-fo]"); if (o) { flip(o.dataset.fo); return; }
+      var st = ev.target.closest("[data-fs]"); if (st) { s.ui.star(st.dataset.fs); return; }
+      if (ev.target.closest("[data-fclr]")) clearF();
+    });
+    onDoc("pointerdown", function (ev) { if (s.fmOpen && !(ev.target.closest && ev.target.closest(".vs-fm, .vs-fbtn"))) s.ui.fmOpen(false); });
     on(e.q, "input", function (ev) {
       clearTimeout(qT); qT = setTimeout(function () { if (s.dead) return; var v = ev.target.value.trim().toLowerCase(); s.query = v.length < 2 ? "" : v; e.search.classList.toggle("has", !!ev.target.value); G.recomputeMatch(s); s.ui.showRes(); }, 80);
     });
@@ -162,6 +179,7 @@
       var D = s.D, g = ev.target.closest("[data-go]"); if (g) { touch(); goTo(s, +g.dataset.go); return; }
       var q = ev.target.closest("[data-q]"); if (q) { e.q.value = q.dataset.q; s.query = q.dataset.q.toLowerCase(); e.search.classList.add("has"); G.recomputeMatch(s); s.ui.showRes(); return; }
       var ss = ev.target.closest("[data-ses]"); if (ss) { touch(); s.sel = -1; G.setUnit(s, "session", +ss.dataset.ses); pageChanged(s); return; }
+      var fl = ev.target.closest("[data-f]"); if (fl) { flip(fl.dataset.f); return; }
       var d = ev.target.closest("[data-do]"); if (d && D && d.dataset.do === "resume" && s.lastSel >= 0 && s.lastSel < D.n) { touch(); select(s, s.lastSel, false); return; }
       if (!d || !D || s.sel < 0) return; var name = D.v[s.sel].sys;
       if (d.dataset.do === "back") select(s, -1);
@@ -247,6 +265,8 @@
     on(e.toastBtn, "click", function () { setFX(s, false); e.toast.classList.remove("on"); }); on(e.toastX, "click", function () { e.toast.classList.remove("on"); });
     // keys: only while the focus is inside this page
     on(s.root, "keydown", function (ev) {
+      if (s.fmOpen && ev.key === "Escape") { ev.preventDefault(); s.ui.fmOpen(false); var fb = e.chips.querySelector(".vs-fbtn"); if (fb) fb.focus(); return; }
+      if (ev.target.closest && ev.target.closest(".vs-fm")) return;   // (the keys of the map do not work inside the menu)
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || ev.ctrlKey || ev.metaKey || ev.altKey || !s.D) return; var k = ev.key, t = s.tgt, pan = 70 / Math.exp(t.ls), used = true;
       if (k === "Escape") { e.help.classList.remove("on"); if (s.sel >= 0) select(s, -1); ev.preventDefault(); return; }
       if (ev.target.tagName === "BUTTON" && (k === " " || k === "Enter")) return;
@@ -264,13 +284,19 @@
     // footer: the history switch and forgetting it
     function keepSet(on) { s.h.invoke("visits_keep_set", { on: on }).then(function () { G.poll(s); }).catch(function () { }); setKeep(s, on); }
     on(e.keepr, "click", function () { keepSet(e.keep.getAttribute("aria-checked") !== "true"); }); on(e.keep2, "click", function () { keepSet(true); });
-    on(e.forget, "click", function () { e.forget.hidden = true; e.fconf.hidden = false; e.fno.focus(); clearTimeout(s.forgetT); s.forgetT = setTimeout(endForget, 8000); });
-    function endForget() { clearTimeout(s.forgetT); e.fconf.hidden = true; e.forget.hidden = false; }
-    on(e.fno, "click", endForget);
-    on(e.fyes, "click", function () {
-      endForget(); s.h.invoke("visits_forget").then(function () { G.last = null; s.rev = null; s.mon.clear(); s.arch = null; s.gen++; s.D = null; G.onIndex(s, { months: [], scanning: false, keep: true }); if (s.h.toast) s.h.toast(s.tr("vis.forgot")); G.poll(s); }).catch(function () { });
-    });
-    s.clearTimers.push(function () { clearTimeout(s.forgetT); });
+    // Forget, in two steps: in the footer and on the card shown while the history is off. visits_forget removes only GRAVITAS's own visits folder and old visits.json (never a game file).
+    function forgetUi(bf, bc, by, bn) {
+      var tm = 0;
+      function end() { clearTimeout(tm); bc.hidden = true; bf.hidden = false; }
+      on(bf, "click", function () { bf.hidden = true; bc.hidden = false; bn.focus(); clearTimeout(tm); tm = setTimeout(end, 8000); });
+      on(bn, "click", end);
+      on(by, "click", function () {
+        end(); var keep = e.keep.getAttribute("aria-checked") === "true";   // (forgetting does not switch the history on or off)
+        s.h.invoke("visits_forget").then(function () { G.last = null; s.rev = null; s.mon.clear(); s.arch = null; s.gen++; s.D = null; G.onIndex(s, { months: [], scanning: false, keep: keep }); if (s.h.toast) s.h.toast(s.tr("vis.forgot")); G.poll(s); }).catch(function () { });
+      });
+      s.clearTimers.push(function () { clearTimeout(tm); });
+    }
+    forgetUi(e.forget, e.fconf, e.fyes, e.fno); forgetUi(e.forget2, e.fconf2, e.fyes2, e.fno2);
   }
   function hitAt(s, mx, my) { var h = s.hit, best = -1, bd = 1e9; for (var k = 0; k < h.n; k++) { var dx = h.x[k] - mx, dy = h.y[k] - my, d = dx * dx + dy * dy, r = h.r[k] + 5; if (d < r * r && d < bd) { bd = d; best = h.id[k]; } } return best; }
   function zoomToGroup(s, q) {

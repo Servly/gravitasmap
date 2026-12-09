@@ -4,6 +4,11 @@ Every GRAVITAS release, newest first. The same notes are in the site's **About G
 
 ## 2026 Q4
 
+### v0.99.54 · minor · 9 Dec 2026
+- Changed: the download now offers app 0.9.81: a new home screen, a Logbook, Visits and BGS Watch pages, and a lighter app in the background. The full list is in the app's What's new and in app/CHANGELOG.md on GitHub.
+- Changed: this site now offers only the newest installer. Older installers stay on GitHub.
+- Changed: the credit line now reads: Developed by CMDR Hongark and CMDR Cyanidex, with Claude, an AI by Anthropic, helping with the coding.
+
 ### v0.99.53 · minor · 8 Dec 2026
 - Changed: the download now offers app 0.9.80. Fixed in LOCAL INSTANCE: a player you invited to your wing showed as In wing before accepting. The game puts an invited player into the wing's network session at once, so the app now waits for the line that says the player really joined. The same for an invite you get. Checked on 462 netLogs from August to December.
 

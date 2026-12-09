@@ -23,7 +23,7 @@ impl Settings {
         json!({
             "combat_on": self.combat_on, "calm_s": self.calm_s, "sc_ends": self.sc_ends, "report_s": self.report_s, "drop_lost": self.drop_lost,
             "hide_maps": self.hide_maps, "look_hide": self.look_hide, "keep_hidden_in_panel": self.keep_hidden_in_panel, "bonds": self.bonds, "rows": self.rows, "sort": self.sort, "order": self.order,
-            "brief": self.brief, "feed_rows": self.feed_rows, "wing_bonus_on": self.wing_bonus_on, "wing_bonus_op": self.wing_bonus_op, "claim_bonds": self.claim_bonds, "claims_note": self.claims_note, "claims_dedupe": self.claims_dedupe, "claims_fix": self.claims_fix, "always": self.always, "show_gone": self.show_gone, "auto": self.auto,
+            "brief": self.brief, "feed_rows": self.feed_rows, "preview_s": self.preview_s, "wing_bonus_on": self.wing_bonus_on, "wing_bonus_op": self.wing_bonus_op, "claim_bonds": self.claim_bonds, "claims_note": self.claims_note, "claims_dedupe": self.claims_dedupe, "claims_fix": self.claims_fix, "always": self.always, "show_gone": self.show_gone, "auto": self.auto,
             "bg": self.bg, "opacity": self.opacity, "size_auto": self.size_auto, "size_pct": self.size_pct, "front": self.front, "boot": self.boot, "keys": self.keys, "look_btn": self.look_btn, "look_hold": self.look_hold, "win": Value::Object(win),
         })
     }
@@ -52,6 +52,7 @@ impl Settings {
         self.claims_fix = flag(v.get("claims_fix"), d.claims_fix);
         self.keep_hidden_in_panel = flag(v.get("keep_hidden_in_panel"), d.keep_hidden_in_panel);
         self.feed_rows = clamp(v.get("feed_rows"), 1, 10, d.feed_rows);
+        self.preview_s = clamp(v.get("preview_s"), 5, 60, d.preview_s);
         self.brief = flag(v.get("brief"), d.brief);
         self.wing_bonus_op = flag(v.get("wing_bonus_op"), d.wing_bonus_op);
         self.always = flag(v.get("always"), d.always);
@@ -124,14 +125,15 @@ mod tests {
     #[test]
     fn settings_round_trip_and_limits() {
         let mut a = Settings::default();
-        a.rows = 9; a.sort = "s".into(); a.bg = true; a.opacity = 70; a.look_hide = false; a.order = vec!["Corsair".into()];
+        a.rows = 9; a.preview_s = 25; a.sort = "s".into(); a.bg = true; a.opacity = 70; a.look_hide = false; a.order = vec!["Corsair".into()];
         a.win[0].1.on = false; a.win[1].1.x = 12.5; a.win[2].1.colour = "#3ddc84".into();
         let mut b = Settings::default();
         b.apply_json(&a.to_json());
         assert_eq!(b.to_json(), a.to_json(), "what is saved comes back as it was");
         let mut c = Settings::default();
-        c.apply_json(&json!({"rows": 99, "calm_s": 1, "opacity": 5, "size_pct": 999, "report_s": 1, "sort": "x", "order": [" a ", "", "b"], "win": {"status": {"colour": "red", "when": "nonsense", "dx": 999}}}));
+        c.apply_json(&json!({"rows": 99, "preview_s": 999, "calm_s": 1, "opacity": 5, "size_pct": 999, "report_s": 1, "sort": "x", "order": [" a ", "", "b"], "win": {"status": {"colour": "red", "when": "nonsense", "dx": 999}}}));
         assert_eq!((c.rows, c.calm_s, c.opacity, c.size_pct, c.report_s), (20, 3, 40, 200, 5.0));
+        assert_eq!(c.preview_s, 60, "a Preview never lasts more than a minute");
         assert_eq!(c.sort, "v");
         assert_eq!(c.order, vec!["a", "b"]);
         let st = &c.win[0].1;

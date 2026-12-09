@@ -237,7 +237,7 @@ fn answer(g: &Inner) -> Value {
 fn item(st: &Stop, m: &str, k: &str, a: Option<&Act>) -> Value {
     match a {
         None => json!({"t": st.t, "sys": st.sys, "m": m, "k": k, "what": "", "st": "", "n": 0, "cr": 0}),
-        Some(a) => json!({"t": st.t, "sys": st.sys, "m": m, "k": k, "what": a.what, "st": a.st, "n": a.n.unwrap_or(0), "cr": a.cr.unwrap_or(0)}),
+        Some(a) => json!({"t": st.t, "sys": st.sys, "m": m, "k": k, "what": a.what, "st": a.st, "n": a.n.unwrap_or(0), "cr": a.cr.unwrap_or(0), "org": a.org}),
     }
 }
 

@@ -42,7 +42,7 @@ The old EDMC plugin is retired and replaced by this app. Everything it knows com
 |---|---|
 | **Map and orrery** | The live System map and a 3D orrery of any system, with true orbits, shadows, an eclipse calendar and a Sky view. The default view is a readable overview, and *True scale* is one click away. |
 | **Sync with the game** | The map follows you: jump to a new system and it jumps with you. In the app this needs no folder question. In a browser you choose your Journal folder once, read-only. |
-| **Combat, Thargoid, Debrief, PVP** | Panels over your cockpit: bounty counter, claims, targets by value, kill feed, current fight, a report after each fight, Xeno Hunt windows, a Debrief of the ship keys you pressed, and PVP fight files you can compare with a friend's. Debrief and PVP are **off until you switch them on**. |
+| **Combat, Thargoid, Debrief, PVP** | Panels over your cockpit: bounty counter, claims, targets by value, kill feed, current fight, a report after each fight, Xeno Hunt windows, Debrief, which shows the ship keys you press live, and PVP fight files you can compare with a friend's. Debrief and PVP are **off until you switch them on**. |
 | **Collisions, Sonification, Lenses** | Watch bodies pass close to each other, listen to a system (orbits become sound) and look at it through the Landscape and Time lenses. These tools open in the map window. |
 | **Phone and tablet** | Pair a phone or tablet as a second screen that follows your ship (up to four devices). |
 | **Six languages** | English, German, French, Spanish, Brazilian Portuguese and Russian (the translations other than English are drafts). |
@@ -123,7 +123,7 @@ More in the [FAQ](docs/faq.md) and [docs/app.md](docs/app.md).
 
 - GRAVITAS reads the **Journal and Status.json** that Elite Dangerous writes on your PC, read-only.
 - **The Journal is not uploaded.** What leaves your computer because of it is the **name of a star system**, so the map can show it (the same request as typing it in the search box).
-- **Travel history:** the app keeps the list of systems you arrived at, with what you did there (docked, traded, explored, missions), as a small archive on your PC: one file per month and a summary index in the folder `visits\` of the app's data folder. It holds no commander name, FID or ship name, it is never uploaded, it can always be rebuilt from your Journals, you can switch it off, and Forget deletes all of it (details in [PRIVACY.md](PRIVACY.md)).
+- **Travel history:** the app keeps the list of systems you arrived at, with what you did there (docked, traded, explored, scanned, fought, missions; counts with no names), as a small archive on your PC: one file per month and a summary index in the folder `visits\` of the app's data folder. It holds no commander name, FID or ship name, it is never uploaded, it can always be rebuilt from your Journals, you can switch it off, and Forget deletes all of it. Forget removes only GRAVITAS's own files: your game's Journals are only read, never changed or deleted (details in [PRIVACY.md](PRIVACY.md)).
 - The app's own network calls are the update check (and the installer download when you update), and, only while you have a phone or tablet pairing, the list of paired devices. If the WebView2 runtime is missing, the app opens Microsoft's download page in your browser, only if you click Yes in its message box. The map window is the website, so the website's calls apply there.
 - **BGS Watch** (off by default) reads, only when you press its button, the newest screenshots (BMP or PNG named Screenshot...) in the game's screenshot folder and the `Screenshot` lines of your Journal for their times. Both are read only: the app never writes to or changes any game file or screenshot. It keeps on your PC only the system names, influence percentages, times and screenshot file names, and, if you correct a cell, the small shape of the digits or letters it misread (glyph bitmaps, no pictures) so that it reads better next time (a setting turns this off). The pictures are processed in memory and are never kept or sent. It makes no network call: the names of your faction's systems come from a CSV you export yourself from Inara in your browser and load from your disk (only the "Star system" column is kept), or from names you type. It can also import a CSV that its own Export CSV wrote (a file you choose, only time, system, influence and the confirmed flag are used, a summary is shown before anything is saved).
  The population shown next to each system comes from Spansh: while the switch in the BGS Setup is on (default), the app sends the system names of your newest snapshot to `spansh.co.uk` (nothing else) at most every 6 hours; switched off, BGS Watch makes no network call.
@@ -183,7 +183,7 @@ docs/             guides and images
 
 ## Credits and thanks
 
-Developed by [**CMDR Hongark**](https://inara.cz/elite/cmdr/88456/), [**CMDR Cyanidex**](https://inara.cz/elite/cmdr/175753/) and **Claude**, an AI by Anthropic.
+Developed by [**CMDR Hongark**](https://inara.cz/elite/cmdr/88456/) and [**CMDR Cyanidex**](https://inara.cz/elite/cmdr/175753/). **Claude**, an AI by Anthropic, helped with the coding.
 
 | Who | For |
 |---|---|

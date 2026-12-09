@@ -9,6 +9,9 @@ use std::path::PathBuf;
 
 pub const KEEP_S: f64 = 600.0;
 
+/// The recordings' folder (<settings folder>/thargoid-rec): the recorder writes there (live.rs), the Thargoid page's button opens it (appprefs::open_folder "threc").
+pub fn dir() -> Option<PathBuf> { crate::store::dir().map(|d| d.join("thargoid-rec")) }
+
 /// The names of Status.json's Flags bits (the game's documented ones).
 pub const FLAGS: [&str; 32] = [
     "Docked", "Landed", "LandingGear", "ShieldsUp", "Supercruise", "FlightAssistOff", "Hardpoints", "InWing", "Lights", "CargoScoop", "SilentRunning", "ScoopingFuel",

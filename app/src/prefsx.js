@@ -1,4 +1,5 @@
-/* Settings page extras: start with Windows, tray behaviour, where the data lives, the settings file (export and import).
+/* Settings page extras: tray behaviour, where the data lives, the settings file (export and import).
+   (Start with Windows was removed from every build on 4 Dec 2026: appprefs.rs only deletes an entry an older version made. Its row went in 0.9.81.)
    Built with the same helpers as the other pages (combatui.js GVC.h). The Rust side is appprefs.rs; nothing here runs unless the player presses something. */
 (function () {
   "use strict";
@@ -15,9 +16,9 @@
       swEls[key] = b; return b;
     }
 
-    /* ---- starting and closing ---- */
-    var c1 = h.card("prefs.x.start.h", p), st = mk("p", "note prefx-msg");
-    var rows = mk("div"); c1.appendChild(rows); c1.appendChild(st);
+    /* ---- minimize and close ---- */
+    var c1 = h.card("prefs.x.start.h", p);
+    var rows = mk("div"); c1.appendChild(rows);
 
     /* ---- where the data is ---- */
     var c2 = h.card("prefs.data.h", p); c2.appendChild(mk("p", "note", tr("prefs.data.note")));
@@ -45,11 +46,6 @@
 
     function show(s) {
       state = s; rows.innerHTML = ""; dataRows.innerHTML = "";
-      if (s.autostart && s.autostart.supported) {
-        rows.appendChild(h.row(tr("prefs.autostart"), mkSwitch("autostart", s.autostart.on, function (n, done) {
-          inv("autostart_set", { on: n }).then(function (ok) { done(!!ok); msg(st, ok ? "" : tr("prefs.autostart.fail"), !ok); }).catch(function () { done(false); msg(st, tr("prefs.autostart.fail"), true); });
-        }), tr("prefs.autostart.d"), "tip.prefs.autostart"));
-      }
       [["minimize_to_tray", "prefs.mintray"], ["close_to_tray", "prefs.closetray"]].forEach(function (r) {
         rows.appendChild(h.row(tr(r[1]), mkSwitch(r[0], s[r[0]], function (n, done) {
           inv("tray_pref_set", { name: r[0], on: n }).then(function (ok) { done(!!ok); }).catch(function () { done(false); });

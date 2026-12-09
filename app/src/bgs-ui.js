@@ -98,9 +98,14 @@
         invoke("bgs_pop_refresh", { force: false }).then(function (r) { if (r && r.ok && !r.off && !r.empty) { BG.dirty = true; store.popAt = Date.now(); load(true); } }, function () {});
       }
       if (!changedSnaps && !force && !BG.dirty) { if (sig !== store.sig) { store.sig = sig; build(); store.rev++; } return; }
-      BG.dirty = false; store.snapIds = idsKey; store.sig = sig;
-      if (!g.snapshots.length) { store.data = null; build(); store.rev++; return; }
-      return invoke("bgs_snapshots", { n: 500, month: store.sel }).then(function (r) { store.data = r && r.ok ? toData(r.snapshots, store.sel) : null; build(); store.rev++; });
+      var dirty = BG.dirty; BG.dirty = false; store.snapIds = idsKey; store.sig = sig;
+      // 0.9.81: the per-system tick estimate reads ALL snapshots (bgs_tick_windows), never the month shown. Fetched again only when a snapshot was
+      // added, changed or removed (a band or month change does not touch it). The answer is small (two times per change), the estimate takes about 35 ms.
+      var twKey = JSON.stringify(g.snapshots.map(function (x) { return x.id; })), twGet = Promise.resolve();
+      if (!g.snapshots.length) BG.tickT = [];
+      else if (twKey !== store.twKey || dirty) twGet = invoke("bgs_tick_windows").then(function (r) { store.twKey = twKey; BG.tickT = r && r.ok ? C.tickEst(r) : []; }, function () { BG.tickT = []; });
+      if (!g.snapshots.length) { store.twKey = twKey; store.data = null; build(); store.rev++; return; }
+      return Promise.all([twGet, invoke("bgs_snapshots", { n: 500, month: store.sel })]).then(function (x) { var r = x[1]; store.data = r && r.ok ? toData(r.snapshots, store.sel) : null; build(); store.rev++; });
     }).catch(function () {}).then(function () { store.busy = false; store.last = Date.now(); });
   }
   BG.bandChanged = function () { load(true); };
@@ -172,7 +177,8 @@
       lab("tip.bgs.bar.tick", t("bgs.bar.tick"), '<input type="text" inputmode="decimal" class="bg-num" autocomplete="off" id="btick" value="' + ui.tickPct + '">');
     var names = M.sys.map(function (x) { return x.n; }).sort();
     var srch = '<input type="search" id="bgq" class="bg-search" list="bgnames" autocomplete="off" spellcheck="false" placeholder="' + esc(t("bgs.search.ph")) + '" value="' + esc(ui.sq || "") + '" data-tip="' + esc(t("tip.bgs.search")) + '"><datalist id="bgnames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist>";
-    return '<div class="bg-pin">' + srch + monthHtml() + '<span class="bg-qchip" data-tip="' + esc(t("tip.bgs.qchip")) + '">' + esc(chip) + "</span>" + main + cmpChip(M) +
+    var scan = '<button type="button" class="btn go bg-scango" data-scango="1" data-tip="' + esc(t("tip.bgs.scango")) + '">' + esc(t("bgs.scan.btn")) + "</button>";   // 0.9.81: the daily button on every tab (it opens Setup and reads there)
+    return '<div class="bg-pin">' + srch + monthHtml() + '<span class="bg-qchip" data-tip="' + esc(t("tip.bgs.qchip")) + '">' + esc(chip) + "</span>" + main + cmpChip(M) + scan +
       '<details class="bg-more"><summary data-tip="' + esc(t("tip.bgs.more")) + '">' + t("bgs.more") + '</summary><div class="bg-moreb"><div class="bg-dq">' + head(M) + '</div><div class="bg-bar">' + more + "</div></div></details></div>";
   }
   function empty() {
@@ -182,12 +188,17 @@
   function renderPane(p) {
     var M = store.M; p.rev = store.rev;
     var keep = p.el.querySelector(".bg-scroll"), sx = keep ? keep.scrollLeft : 0, sy = p.sc ? p.sc.scrollTop : 0;
+    if (p.tab === "pin") {   // 0.9.81: the Faction map tab has only the bar (no view under it, no second empty message: the map says it), the map's own controls dock in as its second row
+      p.el.innerHTML = M ? pin(M) : ""; applyHl(p.el);
+      if (BG.fmDock) BG.fmDock(M ? p.el.querySelector(".bg-pin") : null);
+      return;
+    }
     if (!M) { p.el.innerHTML = empty(); return; }
     p.el.innerHTML = pin(M) + '<div class="bg-view">' + (V[p.tab] || V.defend)(M, ui) + "</div>"; applyHl(p.el);
     var k2 = p.el.querySelector(".bg-scroll"); if (k2) k2.scrollLeft = sx;
     if (ui.sel && drawer && drawer.classList.contains("on")) drawer.innerHTML = V.detail(M, ui.sel);
   }
-  function renderAll() { panes.forEach(function (p) { if (!p.el.isConnected) return; if (p.el.offsetParent) renderPane(p); else p.rev = -1; }); }
+  function renderAll() { panes.forEach(function (p) { if (!p.el.isConnected) return; if (GVC.onScreen(p.el)) renderPane(p); else p.rev = -1; }); }
   BG.render = renderAll;
 
   // the search box: a name (or the start of one) opens that system. Enter does it, and so does Tab (the focus then stays in the box: it must not jump into the Band fields)
@@ -208,21 +219,26 @@
     });
     return first;
   }
-  function searchSys(x) {
+  function searchSys(x, p) {
     var q = x.value.trim(), hit = findSys(q);
     ui.sq = x.value;
-    if (q && hit) { openSys(hit); ui.sq = hit; x.value = hit; } else if (q && BG.toast) BG.toast(t("bgs.search.none", { q: x.value }));
+    if (q && hit) { if (p && p.tab === "pin" && BG.fmFind) { BG.fmFind(hit); p.found = hit; } else openSys(hit); ui.sq = hit; x.value = hit; if (BG.fmHl) BG.fmHl(); }   // the map tab: zoom in on it there else if (q && BG.toast) BG.toast(t("bgs.search.none", { q: x.value }));
   }
 
-  function wire(el) {
+  function wire(el, p) {
     el.addEventListener("keydown", function (e) {
       var x = e.target; if (!x || x.id !== "bgq") return;
-      if (e.key === "Enter") { e.preventDefault(); searchSys(x); }
-      else if (e.key === "Tab" && !e.shiftKey) { var hit = findSys(x.value); if (hit && hit !== ui.sel) { e.preventDefault(); searchSys(x); } }
+      if (e.key === "Enter") { e.preventDefault(); searchSys(x, p); }
+      else if (e.key === "Tab" && !e.shiftKey) { var hit = findSys(x.value); if (hit && (p && p.tab === "pin" ? hit !== p.found : hit !== ui.sel)) { e.preventDefault(); searchSys(x, p); } }
     });
     el.addEventListener("click", function (e) {
       var x = e.target, b;
       if ((b = x.closest("[data-gosetup]"))) { var tb = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="setup"]'); if (tb) tb.click(); return; }
+      if (x.closest("[data-scango]")) {   // the same as Setup > Import from screenshots: Setup opens and its own button runs, the confirm table is shown there
+        var st = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="setup"]'), sg = document.querySelector("#bgs-setup .bg-scan .btn.go");
+        if (st) st.click(); if (sg) { sg.click(); var sc = sg.closest(".bg-scan"); if (sc && sc.scrollIntoView) sc.scrollIntoView({ block: "start" }); }
+        return;
+      }
       if ((b = x.closest("[data-seg] button"))) { ui[b.parentNode.dataset.seg] = b.dataset.v; persistUi(); renderAll(); return; }
       if ((b = x.closest("[data-mon]"))) {
         var ms = store.months || [], j = ms.indexOf(store.sel) + (+b.dataset.mon);
@@ -237,7 +253,7 @@
     });
     el.addEventListener("change", function (e) {
       var x = e.target, id = x.id;
-      if (id === "bgq") { searchSys(x); return; }
+      if (id === "bgq") { searchSys(x, p); return; }
       if (id === "blo" || id === "bhi") {
         var bx = x.closest(".bg-pin") || document;   // 0.9.60: every tab has its own Band boxes with the same ids: read the ones you typed in, not the first on the page
         var lo = num(bx.querySelector("#blo").value), hi = num(bx.querySelector("#bhi").value);
@@ -259,8 +275,9 @@
       var x = e.target;
       if (x.id === "bgq") {   // typing in the search box lights the system at once (no redraw: the box keeps the focus)
         ui.sq = x.value; var f1st = null;
-        panes.forEach(function (p) { if (!p.el.isConnected) return; var f = applyHl(p.el); if (f && p.el.offsetParent && !f1st) f1st = f; });
+        panes.forEach(function (p) { if (!p.el.isConnected) return; var f = applyHl(p.el); if (f && GVC.onScreen(p.el) && !f1st) f1st = f; });
         if (f1st && f1st.scrollIntoView) f1st.scrollIntoView({ block: "center", inline: "nearest" });
+        if (BG.fmHl) BG.fmHl();   // and on the Faction map, when it is on the screen
         return;
       }
       if (x.id === "tq") { ui.q = x.value; renderAll(); var i = document.getElementById("tq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
@@ -272,9 +289,9 @@
   function mount(parent, tab, h) {
     tipInit(); BG.toast = h.toast; BG.lang = h.lang(); BG.loadEn();
     var el = document.createElement("div"); el.className = "bg-wrap"; parent.appendChild(el);
-    var p = { el: el, tab: tab, rev: -1, sc: null }; panes.push(p); wire(el);
+    var p = { el: el, tab: tab, rev: -1, sc: null }; panes.push(p); wire(el, p);
     panes = panes.filter(function (q) { return q.el.isConnected; });
-    el.innerHTML = '<div class="bg-empty">' + t("bgs.e.load") + "</div>";
+    el.innerHTML = tab === "pin" ? "" : '<div class="bg-empty">' + t("bgs.e.load") + "</div>";
     function tick() { var stale = Date.now() - store.last > 6000; (stale ? load() : Promise.resolve()).then(function () { if (p.rev !== store.rev) renderPane(p); }); }
     tick(); BG.poll(el, tick, 2000);
   }

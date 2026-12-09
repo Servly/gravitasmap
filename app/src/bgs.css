@@ -64,8 +64,9 @@ table.bg-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums
 .bg-prefix{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
 .bg-pfx{font:12.5px Consolas,"Cascadia Mono",monospace;color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:rgba(255,255,255,.03);user-select:text}
 .bg-wrap .bg-idin{width:120px;font-family:Consolas,monospace}
+.bg-names .bg-idin{flex:1 1 360px;max-width:460px}   /* 0.9.81: wide enough for the whole hint in every language (fr is the longest, 349 px) */
 .bg-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 18px;margin:8px 0}
-.bg-form label{display:grid;gap:4px;font-size:12.5px;color:var(--dim)}
+.bg-form label{display:grid;gap:4px;font-size:12.5px;color:var(--dim);align-content:start;grid-row:span 3;grid-template-rows:subgrid}.bg-form label>span{align-self:end}
 .bg-form input{width:100%!important}
 .bg-msg{margin:8px 0 0;font-size:12.5px;color:var(--dim)}.bg-msg.err{color:var(--bad)}.bg-msg.ok{color:var(--good)}
 .bg-paste{width:100%;min-height:110px;background:rgba(255,255,255,.05);border:1px solid var(--line-2);color:var(--text);border-radius:10px;padding:8px 10px;font:12.5px Consolas,monospace;resize:vertical;user-select:text}

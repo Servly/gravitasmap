@@ -6,8 +6,6 @@ use crate::inputs::{Edge, Item, Map};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-/// how long the report of a finished fight stays on the screen
-pub const REPORT_S: f64 = 40.0;
 /// a press shorter than this is a tap, else a hold
 pub const TAP_MAX: f64 = 0.30;
 /// the mouse's movement is kept in slices of this many seconds
@@ -153,9 +151,8 @@ pub struct LiveKey {
 pub struct Db {
     /// the mode is switched on (settings)
     pub on: bool,
-    /// the live window's own switch
+    /// the record being made (PVP's own Db makes one, pvp.rs; Debrief's never does since 9 Dec 2026)
     pub rec: Option<Rec>,
-    pub finished: Vec<Value>,
     pub fa_off: Option<bool>,
     pub sh_up: Option<bool>,
     hot_since: Option<f64>,
@@ -166,10 +163,8 @@ pub struct Db {
     team: HashSet<String>,
     pub map: Option<Map>,
     pub following: bool,
-    /// the Loadout's ship, and the last finished record with the time its report stops showing in the game
+    /// the Loadout's ship
     pub ship: String,
-    pub last: Option<(Rec, f64)>,
-    pub rules_on: bool,
     tg_open: Option<usize>,
     tg_pilot: String,
     pips: (i64, i64, i64),
@@ -223,15 +218,6 @@ impl Db {
         if let Some(i) = self.tg_open.take() { if let Some(g) = r.tg.get_mut(i) { g.b = t; } }
         if let Some(s) = self.hot_since.take() { let a = (s - r.t0).max(0.0); r.over.push((a, t)); }
         Some(r)
-    }
-
-    /// The record is over: it is kept when anything happened in it.
-    pub fn end(&mut self, ts: f64) {
-        let Some(r) = self.finish(ts) else { return };
-        if !r.keys.is_empty() || !r.kills.is_empty() || !r.atk.is_empty() {
-            self.finished.push(r.to_value());
-            self.last = Some((r, ts + REPORT_S));
-        }
     }
 
     /// Whether the keys are being followed now (called every step with `want`).
@@ -378,9 +364,7 @@ mod tests {
             db.feed(&e, t);
             last = t;
         }
-        db.end(last);
-        let v = db.finished.pop().expect("a record was kept");
-        let r = Rec::from_value(&v).unwrap();
+        let r = db.finish(last).expect("a record was made");
         assert!(!r.atk.is_empty() && r.atk.windows(2).all(|w| w[0] <= w[1]), "attacks in time order");
         assert!(r.atk.iter().all(|t| *t >= 0.0 && *t <= r.len()));
         println!("attacks {} kills {} hull steps {} targets {} len {:.0}", r.atk.len(), r.kills.len(), r.hull.len(), r.tg.len(), r.len());

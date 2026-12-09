@@ -1,5 +1,5 @@
 "use strict";
-/* BGS Watch, part 6: the system drawer (opens from any system name): line chart with both band edges and the tick gaps, numbers, snapshot table. */
+/* BGS Watch, part 6: the system drawer (opens from any system name): line chart with both band edges, the usual tick time, numbers, snapshot table. */
 (function () {
   var BG = window.BG, S = BG.svg, C = BG.calc, COL = S.COL, V = BG.views, esc = S.esc, t = function (k, v) { return BG.tr(k, v); };
   V.detail = function (M, name) {
@@ -9,7 +9,6 @@
     Y[0] = Math.floor(Math.min(Y[0], lo) - 2); Y[1] = Math.ceil(Math.max(Y[1], hi) + 2);
     var X = function (tt) { return 34 + (tt - t0) / Math.max(1, t1 - t0) * (w - 46); }, Yp = function (v) { return h - 26 - (v - Y[0]) / (Y[1] - Y[0]) * (h - 40); };
     o += S.R(34, Yp(hi), w - 46, Yp(lo) - Yp(hi), COL.band);
-    M.ticks.iv.forEach(function (x) { if (x.kind === "tick" && x.a >= t0) o += S.R(X(x.a), 8, Math.max(2, X(x.b) - X(x.a)), h - 34, COL.accA(.08), { extra: ' data-tip="' + esc(t("bgs.dt.tick", { p: x.pct.toFixed(0) })) + '"' }); });
     [lo, hi].forEach(function (g) { o += S.L(34, Yp(g), w - 12, Yp(g), g === lo ? COL.badA(.5) : COL.warnA(.4), { dash: "3 3" }) + S.T(30, Yp(g) + 3, String(g), { anchor: "end", size: 9.5, fill: COL.faint }); });
     var pts = [], seg = [];
     for (i = M.first; i <= M.K; i++) { if (s.v[i] == null) { if (seg.length) pts.push(seg); seg = []; } else seg.push([X(M.snaps[i].t), Yp(s.v[i]), i]); }
@@ -22,7 +21,8 @@
     for (var dd = 0; dd <= days; dd += stp) { var tt = t0 + dd * 864e5; o += S.T(X(tt), h - 8, C.dmy(tt), { anchor: "middle", size: 9.5, fill: COL.faint }); }
     var edgeSince = null, edgeZone = s.zone; for (i = s.li; i >= 0; i--) { var vv = s.v[i]; if (vv != null && (edgeZone === "low" ? vv < lo : edgeZone === "high" ? vv > hi : false)) edgeSince = i; else if (vv != null) break; }
     var vs = s.v.filter(function (v) { return v != null; });
-    var stat = [[t("bgs.dt.now"), S.f1(s.last)], [t("bgs.dt.lastchg"), s.lastChg ? C.tm(s.lastChg.a) + " – " + C.tm(s.lastChg.b) : t("bgs.dt.none")], [t("bgs.dt.change"), s.d == null ? t("bgs.dt.none") : S.sg(s.d)], [t("bgs.dt.run"), s.run ? t(s.run.sign > 0 ? "bgs.dt.runup" : "bgs.dt.rundn", { n: s.run.n, tot: S.sg(s.run.tot) }) : t("bgs.dt.none")],
+    var tk = V.tickOf ? V.tickOf(s.n) : null;   // 0.9.81: this system's own usual tick time (from all snapshots), in place of the old all-systems tick gaps
+    var stat = [[t("bgs.dt.now"), S.f1(s.last)], [t("bgs.dt.ticktime"), tk && tk.win ? V.tickTxt(tk) + " (" + V.lvName(tk.level) + ")" : tk && tk.wide ? V.tickTxt(tk) : t("bgs.dt.none")], [t("bgs.dt.lastchg"), s.lastChg ? C.tm(s.lastChg.a) + " – " + C.tm(s.lastChg.b) : t("bgs.dt.none")], [t("bgs.dt.change"), s.d == null ? t("bgs.dt.none") : S.sg(s.d)], [t("bgs.dt.run"), s.run ? t(s.run.sign > 0 ? "bgs.dt.runup" : "bgs.dt.rundn", { n: s.run.n, tot: S.sg(s.run.tot) }) : t("bgs.dt.none")],
       [t("bgs.dt.trend"), s.slope ? S.sg(s.slope.perDay) + t("bgs.perday") + " (" + t("bgs.est") + ")" : t("bgs.needmore")], [t("bgs.dt.room", { lo: lo }), S.sg(s.last - lo)], [t("bgs.dt.room", { lo: hi }), S.sg(hi - s.last)],
       [t("bgs.dt.lowhigh"), S.f1(Math.min.apply(0, vs)) + " / " + S.f1(Math.max.apply(0, vs))], [t("bgs.dt.step"), s.vol == null ? t("bgs.needmore") : "+/-" + s.vol.toFixed(1)],
       [t(edgeZone === "high" ? "bgs.dt.abovesince" : "bgs.dt.belowsince"), edgeSince == null ? t("bgs.no") : t("bgs.dt.since", { d: C.tm(M.snaps[edgeSince].t) })]];

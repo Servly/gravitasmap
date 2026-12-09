@@ -339,3 +339,90 @@ fn a_cleared_fight_is_left_out_between_fights() {
     assert!(!h.is_cleared(&json!({"on": true, "ep": {"t0": 1000}})), "a fight that is on is never hidden");
     assert!(!h.is_cleared(&json!({"on": false, "ep": {"t0": 5000, "t1": 6000}})), "the next fight shows");
 }
+
+/// The hide key (Hide or show the windows) is not tied to LOCAL INSTANCE (0.9.81): in the cockpit, the lobby and the maps, with Always show on or off and
+/// with the Claims chip or not, Local Instance shows the same with the key as without it; every other window stays hidden by the key (only the chip shows).
+/// (draw() may read the real netLog folder: read only. LOOKOUT_ALWAYS is a global: only this test changes it, and puts it back.)
+#[test]
+fn the_hide_key_leaves_local_instance_alone() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let names = |t: crate::host::Tick| -> Vec<String> { t.items.unwrap_or_default().iter().map(|i| i[0].as_str().unwrap().to_string()).collect() };
+    let lk = |v: &Vec<String>| -> Vec<String> { v.iter().filter(|k| *k == "lookout" || *k == "lookwarn").cloned().collect() };
+    let mut seen_lk = 0;
+    for always in [false, true] {
+        crate::live::LOOKOUT_ALWAYS.store(always, Relaxed);
+        for place in ["cockpit", "lobby", "map"] {
+            for chip in [false, true] {
+                let now = 1_800_000_000.0;
+                let mut h = crate::host::Host::new(true).unwrap();
+                h.claims.start(None, None);
+                h.lk.armed = true;
+                for (k, w) in h.set.win.iter_mut() { if *k == "lookout" || *k == "lookwarn" { w.on = true; } }
+                h.set.hide_maps = true;
+                h.flags = 0x0100_0000;
+                h.in_game = Some(place != "lobby");
+                if place == "map" { h.gui = 6; }
+                if chip { h.show_claims(now, false); }
+                h.key_hidden = false;
+                let off = names(h.draw(now));
+                h.key_hidden = true;
+                let on = names(h.draw(now));
+                let ctx = format!("always {always}, {place}, chip {chip}: without the key {off:?}, with it {on:?}");
+                assert_eq!(lk(&off), lk(&on), "Local Instance changed with the hide key ({ctx})");
+                let rest: Vec<String> = on.iter().filter(|k| !(*k == "lookout" || *k == "lookwarn")).cloned().collect();
+                if chip { assert!(rest.iter().all(|k| k == "modecard"), "only the chip with the key ({ctx})"); } else { assert!(rest.is_empty(), "nothing else with the key ({ctx})"); }
+                if !lk(&on).is_empty() { seen_lk += 1; }
+                if place == "cockpit" { assert!(lk(&on).contains(&"lookout".to_string()), "Local Instance shows in the cockpit with the key ({ctx})"); }
+            }
+        }
+    }
+    crate::live::LOOKOUT_ALWAYS.store(false, Relaxed);
+    assert!(seen_lk >= 4, "Local Instance was drawn in too few states: {seen_lk}");
+}
+
+/// 0.9.81 (Burak: "each mode its own preview"): a mode's Preview shows only that mode's windows, with every mode off (no mode is turned on
+/// for it); the every-window Preview (the GRAVITAS menu's Tests card) still shows the Combat windows and the others together.
+/// Burak: "only the panels he turned on": a window that is off never shows in a Preview (Local Instance's need its switch on too).
+#[test]
+fn each_mode_previews_only_its_own_windows() {
+    use crate::host::preview_kind;
+    use crate::live::{PV_ALL, PV_COMBAT, PV_DB, PV_LK, PV_PVP, PV_TH};
+    assert_eq!((preview_kind("lookout"), preview_kind("lookwarn"), preview_kind("pvp")), (PV_LK, PV_LK, PV_PVP));
+    assert_eq!((preview_kind("inputs"), preview_kind("debrief")), (PV_DB, PV_DB));
+    assert_eq!((preview_kind("sysmap"), preview_kind("report"), preview_kind("modecard")), (PV_ALL, PV_COMBAT, PV_COMBAT));
+    let names = |t: crate::host::Tick| -> Vec<String> { t.items.unwrap_or_default().iter().map(|i| i[0].as_str().unwrap().to_string()).collect() };
+    let now = 1_800_000_000.0;
+    for of in [PV_COMBAT, PV_TH, PV_DB, PV_PVP, PV_LK, PV_ALL] {
+        let mut h = crate::host::Host::new(true).unwrap();
+        h.claims.start(None, None);
+        for (_, w) in h.set.win.iter_mut() { w.on = true; }
+        h.combat_enabled = false;
+        h.th_on = false;
+        h.db.on = false;
+        h.pvp.on = false;
+        h.lk.armed = of == PV_LK; // (Local Instance's On is its mode: its preview needs it, as its page's switch shows)
+        h.flags = 0x0100_0000;
+        h.in_game = Some(true);
+        h.preview = true;
+        h.preview_of = of;
+        h.preview_t0 = now - 6.0; // (past the COMBAT banner: the report shows)
+        let got = names(h.draw(now));
+        assert!(!got.is_empty(), "preview {of} shows its windows with every mode off");
+        if of == PV_ALL {
+            assert!(got.iter().any(|k| preview_kind(k) == PV_COMBAT) && got.iter().any(|k| preview_kind(k) == PV_TH), "the every-window preview shows Combat and Thargoid: {got:?}");
+        } else {
+            for k in &got { assert_eq!(preview_kind(k), of, "preview {of} drew {k}: {got:?}"); }
+        }
+        // a window turned off is not in the preview
+        if of != PV_ALL {
+            let off = got[0].clone();
+            for (k, w) in h.set.win.iter_mut() { if *k == off.as_str() { w.on = false; } }
+            let got2 = names(h.draw(now));
+            assert!(!got2.contains(&off), "preview {of}: {off} is off but shows: {got2:?}");
+        }
+        // no preview: nothing, every mode is off
+        h.preview = false;
+        h.lk.armed = false;
+        assert!(names(h.draw(now)).is_empty(), "nothing without a preview ({of})");
+    }
+}

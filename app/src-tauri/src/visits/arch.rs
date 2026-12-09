@@ -127,7 +127,11 @@ pub struct Entry {
     /// the month holding the stop this file's head actions were put on ("" = none)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pm: String,
+    /// the parser this file was read with (parse::PARSE_V, 0 = before 0.9.81). An older one = read again once while the file is still there.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pv: u32,
 }
+fn is_zero(v: &u32) -> bool { *v == 0 }
 
 #[derive(Serialize)]
 pub struct IndexOut<'a> { pub v: u64, pub files: &'a BTreeMap<String, Entry>, pub months: &'a BTreeMap<String, MonthSum> }

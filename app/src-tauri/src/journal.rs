@@ -97,6 +97,8 @@ pub struct Tail {
     /// every line applied since the last take(), with whether it came live (false: the past, read as the app started); only when `collect` is on
     pub collect: bool,
     taken: Vec<(Value, bool)>,
+    /// feeds the Logbook (logbook.rs, memory only): on for the app's one main reader (main.rs), off for every other (live.rs, the tests)
+    pub book: bool,
 }
 
 impl Tail {
@@ -111,6 +113,7 @@ impl Tail {
             state: State::default(),
             collect: false,
             taken: Vec::new(),
+            book: false,
         }
     }
 
@@ -247,6 +250,9 @@ impl Tail {
         let ev = s("event");
         crate::drift::event(ev);
         crate::drift::check_fields(v);
+        if self.book {
+            crate::logbook::push(v, live);
+        }
         if live {
             self.state.lines += 1;
         }
@@ -340,7 +346,7 @@ mod tests {
         f.write_all(line("2026-11-16T03:04:10Z", "\"event\":\"Location\", \"StarSystem\":\"Col 285 Sector VR-E b27-1\", \"Docked\":true, \"StationName\":\"$Raw;\", \"StationName_Localised\":\"Servly Alloys\"").as_bytes()).unwrap();
         f.flush().unwrap();
 
-        let mut t = Tail { folder: Some(dir.clone()), path: None, pos: 0, buf: Vec::new(), skipping: false, look: Instant::now() - FIND_EVERY, state: State::default(), collect: false, taken: Vec::new() };
+        let mut t = Tail { folder: Some(dir.clone()), path: None, pos: 0, buf: Vec::new(), skipping: false, look: Instant::now() - FIND_EVERY, state: State::default(), collect: false, taken: Vec::new(), book: false };
         assert!(t.poll(), "the past fills the state");
         assert_eq!(t.state.commander, "Hongark");
         assert_eq!(t.state.system, "Col 285 Sector VR-E b27-1");

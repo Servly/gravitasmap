@@ -9,7 +9,7 @@ A free, fan-made Windows companion for Elite Dangerous. Built with Tauri 2 and t
 - **Modes.**
   - **Combat**: bounty counter, claims, targets by value, kill feed, current fight, time to kill, and a report after each fight.
   - **Thargoid**: Xeno Hunt windows and a report while Thargoids are about.
-  - **Debrief** (off until you switch it on): which ship keys you pressed and how a fight went.
+  - **Debrief** (off until you switch it on): the ship keys you press, live over the game, so a trainer can see how you fly. Nothing is recorded.
   - **PVP** (preview, off until you switch it on): one file per fight that you can send to the other commander and compare.
   - **Collisions, Sonification, Lenses**: open in the map window.
   - **On Foot**: planned.
@@ -46,7 +46,7 @@ Windows **Settings > Apps > Installed apps > GRAVITAS > Uninstall**.
 | Second copy of your settings and history | `%LOCALAPPDATA%\GRAVITAS-backup\` |
 | Log | `gravitas.log` in the app's data folder |
 
-The travel history (the Visits page) lists the systems you arrived at and what you did there: time, system, its place in the galaxy, docked stations, trades, exploration and mission credits. It is kept as an archive in the folder `visits\`: one file per month and a small index with a summary of each month (counts, credits, top goods and stations, a coarse density map). The page loads the last twelve months and an older month only when you open it. It holds no commander name, FID or ship name, and it can be rebuilt from your Journals at any time. You can switch it off, and **Forget** deletes all of it.
+The travel history (the Visits page) lists the systems you arrived at and what you did there: time, system, its place in the galaxy, docked stations, trades, exploration and mission credits, and (since 0.9.81) how many bodies you scanned or mapped, bio samples, Codex entries, bounties, combat bonds, interdictions, deaths and missions accepted or failed, as counts with no names. The **Filters** menu above the map shows only the stops where one of 23 things happened; up to 5 starred filters stay above the map as chips. It is kept as an archive in the folder `visits\`: one file per month and a small index with a summary of each month (counts, credits, top goods and stations, a coarse density map). The page loads the last twelve months and an older month only when you open it. It holds no commander name, FID or ship name, and it can be rebuilt from your Journals at any time. You can switch it off (what was kept stays until you forget it), and **Forget** deletes all of it. Forget removes only GRAVITAS's own files: your Journals are only read, never changed or deleted.
 
 All of it stays on your computer. Delete the folders by hand if you want nothing left. If the app cannot read one of its own files it keeps it as `<name>.bad-<time>` and uses the backup copy.
 

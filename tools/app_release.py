@@ -60,6 +60,18 @@ def main():
     SITE_DIR.mkdir(parents=True, exist_ok=True)
     name = f"GRAVITAS_{version}_x64-setup.exe"
     shutil.copy2(rel, SITE_DIR / name)
+    # 9 Dec 2026: the site serves ONLY the latest installer. Old ones stay in releases\ (copied there first when missing) and on GitHub.
+    # Every old installer left on gravitasmap.com stayed downloadable forever (95 of them on 9 Dec), and Kaspersky then rated the whole domain.
+    for old in SITE_DIR.glob("GRAVITAS_*_x64-setup.exe"):
+        if old.name == name:
+            continue
+        keep = ROOT / "releases" / ("GRAVITAS_v" + old.name[len("GRAVITAS_"):])
+        if old.stat().st_size and not keep.exists():
+            shutil.copy2(old, keep)
+        if old.stat().st_size and keep.read_bytes() != old.read_bytes():
+            sys.exit(f"{old.name} differs from {keep.name}: move it out of site\\gravitas-app by hand")
+        old.unlink()
+        print(f"removed from the site (kept in releases\\): {old.name}")
     sha = run([SIGN, "sha256", SITE_DIR / name])
     info = {"latest": version, "minimum": a.minimum, "breaking": a.breaking, "url": BASE + name, "sha256": sha,
             "size": (SITE_DIR / name).stat().st_size, "notes": a.notes, "published": datetime.date.today().isoformat()}

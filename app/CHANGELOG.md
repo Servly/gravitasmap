@@ -2,6 +2,32 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.81
+- New: a new home screen. The modes are in groups (Map, Fight, On Foot, Intel, Sync), and the menu on the left has its own pages for Visits, Local Instance, the Logbook and Sync. On Foot and Waypoints are shown as planned.
+- New: the Logbook. It shows what the game just wrote in its Journal, newest first, with an icon for every kind of event. Click a line to see all its details, or search them. The same event several times in a row shares one row (×37), so more of your session fits. Up to 300 rows are kept in memory only, and they are gone when the app closes. Lines from before GRAVITAS started show their day.
+- Updates is now a tab in Settings. The update bar at the bottom of the window works as before.
+- Map opens the GRAVITAS MAP at once, from the home screen and from the menu on the left. The settings of the System map over the game are behind the Overlay button on the Map card.
+- Fixed: after closing the GRAVITAS MAP in its first seconds, the app window could not be clicked for a few seconds. The map window now runs apart from it, and what it saved is kept.
+- The left menu has your Favourites under Modes: the star on a mode card or on the Logbook box puts its button there, and you drag the buttons into your own order. Sync now sits above Settings. The Map card is now called GRAVITAS MAP.
+- Combat page tidied: Overview has only the Combat mode switch (the Thargoid one is on its own page) and the Quick actions in groups. Windows has short rows, each window's other settings open under Settings. Behaviour is in four groups.
+- The Logbook has an on/off switch at the top of its page. Off, it keeps no new line, and it stays off the next time you start GRAVITAS.
+- The S, M and L buttons under About make the left menu's icons and words smaller or bigger, and the menu remembers your size. S is the size it always had. While you drag a favourite, the others fade and a line shows where it will go.
+- Hide or show the windows (on the Combat page, in the GRAVITAS menu and on its key) no longer hides Local Instance. Its windows stay as they are, in the lobby too.
+- BGS Watch: the Tick tab now shows the range each system's tick usually falls in, in the order the ticks come during the day. It uses all your snapshots, not only the month shown, and learns how much each system's tick moves from day to day, so new snapshots usually narrow the range. The Time of day chart is gone: every system ticks at its own time, so one tick time for all of them did not fit.
+- BGS Watch: the Faction map tab now has the same bar as the other tabs (search, month, Band, Compare with, View, Show), with the map's own controls as its second row. A change made there is seen in every tab. The search zooms the map in on the system, and its panel tells when a system is outside your Band.
+- The window lists on the Thargoid, Debrief, PVP and Instance pages now look like Combat > Windows: each window has its switch and a Settings button that opens the rest.
+- Thargoid page: Hunt history is a list of rows, dates follow the app's language, the windows note says how to open Edit HUD, and a button opens the recordings folder.
+- Each mode page has its own Preview: it shows only the windows you turned on there, with made-up data, and turns no mode on. A preview lasts 10 seconds by default (was 3 minutes), set from 5 to 60.
+- Fight history and PVP fights are lists of rows too, the same as Hunt history. Each window's Settings has its own Dark ground.
+- PVP page: the fight files are one row with their folder button. In Compare each side has its own Clear, and the fights found in both sets are rows.
+- Debrief now only shows the ship keys you press, live over the game. It keeps no record, and the report after a fight is gone. The What the log shows switch is on the PVP page now.
+- On Foot page: one card with the mode's switch and what it does today. Local Instance page: one Always show switch for both windows, how to move them, and what it reads.
+- BGS Watch, Setup tab: the BGS Watch switch comes first, the Reading boxes match the theme and line up, Show the population is a switch, and the Inara box shows its whole hint. Import from screenshots is also on the bar of every BGS tab now. Fixed: Export CSV no longer puts an extra invisible character before the first column name.
+- Visits: switching the travel history off keeps what was kept, and the card shown then now has Forget travel history too. Forget deletes only GRAVITAS's own copy: the game's files, like your Journals, are only read, never changed or deleted. The distances in a stop's panel use your language's unit, and the page text describes the map.
+- Visits: a Filters menu under the search box shows only the stops where one of 23 things happened, each with its icon and how often it happened on the page. Star up to 5 to keep them above the map. New: bodies you scanned, all bodies found, bodies mapped, bio samples, Codex entries, bounties, combat bonds, interdictions, deaths, and missions accepted or failed (counts only, no names). They come from the Journals still on your PC, which are read once more for this. A stop's panel shows an icon for each thing you did, and the page summary lists them all.
+- Sync page: Stop sharing now asks for a second click, so one slip cannot end the pairing for every device. When the GRAVITAS server does not answer for a moment, your devices stay listed.
+- Lighter on your PC: a page you are not looking at no longer works in the background, and the Key Bindings tab reads the game's key file only when you open it or change a key. Settings texts were corrected, and the empty Thargoid and On Foot key tabs are hidden until they have keys.
+
 ## 0.9.80
 - Fixed: in Local Instance a player you invited to your wing showed as "In wing" before accepting. The game puts an invited player into the wing's network session at once, so the app now waits for the line that says the player really joined. The same for an invite you get: the one who invited you is in your wing when you accept.
 
@@ -67,7 +93,7 @@ Every version of the GRAVITAS Windows app, newest first. These are the same note
 - Fewer rows to check: systems of your last saved snapshot count as known names, and a new button saves the unsure rows as read (they stay marked as not looked at in the Edit table).
 
 ## 0.9.62
-- Rebuilt for a cleaner antivirus result. Nothing changes for you: same features as 0.9.61.
+- Rebuilt. Nothing changes for you: same features as 0.9.61.
 
 ## 0.9.61
 - BGS WATCH: the time of every snapshot is now the time you took the screenshots, and nothing else. The game's "LAST UPDATED" text on the page is wrong, so it is no longer read and no longer used anywhere. Snapshots are put in order by that time (before, two checks with the same data time could swap places, a later check landing before an earlier one), and the tick estimate is built on those times. Your saved snapshots are moved to their screenshot times by themselves, once.
@@ -237,8 +263,8 @@ Every version of the GRAVITAS Windows app, newest first. These are the same note
 
 ## 0.9.7
 - Your settings, Past combats and Past Thargoid now get a second copy in %LOCALAPPDATA%\GRAVITAS-backup, outside the app's folders, so an uninstall or a repair does not take them with it. A lost file comes back by itself at the next start.
-- A blocked update now says so and what to do (an antivirus can block it), instead of "Could not check".
-- Build changes against false antivirus alarms. The app is being prepared for code signing.
+- A blocked update now says so and what to do, instead of "Could not check".
+- Build changes. The app is being prepared for code signing.
 
 ## 0.9.6
 - Past Thargoid keeps your Xeno Hunts: system, what you killed (Scout, Cyclops, Orthrus, Basilisk, Medusa or Hydra, named by the bond), time, bonds and the full report. Copy for Discord and Show in the game work there too.

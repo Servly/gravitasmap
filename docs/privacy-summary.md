@@ -21,7 +21,7 @@ This page is a summary. **[PRIVACY.md](../PRIVACY.md) is the exact text**, with 
 
 ## What stays on your computer
 
-Settings, combat, Thargoid, Debrief and PVP records, and recordings are files on your PC (see [the app page](app.md)). Debrief and PVP are off until you switch them on, and PVP files hold no key or mouse data.
+Settings, combat, Thargoid and PVP records, and recordings are files on your PC (see [the app page](app.md)). Debrief keeps no record at all. Debrief and PVP are off until you switch them on, and PVP files hold no key or mouse data.
 
 ## What we cannot see or control
 

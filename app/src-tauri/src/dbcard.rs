@@ -129,6 +129,8 @@ fn money(v: i64) -> String {
 }
 
 /// The report after a fight, as a card: the figures, the key moments, and (when switched on) the lines the rules found.
+/// (NOT SHOWN since 9 Dec 2026, Burak: Debrief keeps no record and has no report window. Kept with its tests and its picture.)
+#[allow(dead_code)]
 pub fn report_model(tr: &I18n, r: &Rec, obs_on: bool) -> Value {
     let w = dbrules::waves(&r.atk);
     let kills_v: i64 = r.kills.iter().map(|k| k.1).sum();
@@ -174,6 +176,7 @@ pub fn report_model(tr: &I18n, r: &Rec, obs_on: bool) -> Value {
     })
 }
 
+#[allow(dead_code)]
 pub fn sample_report(tr: &I18n) -> Value {
     let mut r = Rec { t0: 0.0, t1: 210.0, kind: "fight".into(), ship: "Krait Mk II".into(), sys: "Muang".into(), fa: vec![(0.0, false), (22.0, true), (96.0, false), (101.0, true)],
         sh: vec![(0.0, true), (62.0, false), (84.0, true)], atk: vec![30.0, 62.0, 63.0, 88.0, 120.0, 148.0], kills: vec![(45.0, 1_200_000), (78.0, 2_400_000)],

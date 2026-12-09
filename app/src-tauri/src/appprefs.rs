@@ -211,10 +211,17 @@ pub fn folders() -> Value {
 }
 
 /// Opens one of those folders in Explorer (by its full path, never by a name). `which` = data, backup or journal.
+/// 0.9.81: or "threc", the Thargoid recordings (the Thargoid page's button). Not in folders(), so the Settings list is unchanged.
+/// A folder that is not there yet is not made: false, and the page says nothing is recorded yet.
 pub fn open_folder(which: &str) -> bool {
-    let f = folders();
-    let Some(p) = f.get(which).and_then(Value::as_str) else { return false };
-    let p = PathBuf::from(p);
+    let p = if which == "threc" {
+        let Some(p) = crate::thargoid_rec::dir() else { return false };
+        p
+    } else {
+        let f = folders();
+        let Some(p) = f.get(which).and_then(Value::as_str) else { return false };
+        PathBuf::from(p)
+    };
     if !p.is_dir() { return false; }
     std::process::Command::new(explorer()).arg(&p).spawn().is_ok()
 }

@@ -2,7 +2,7 @@
 
 A free, fan-made Windows companion for Elite Dangerous. It reads the files the game itself writes (the Journal and Status.json) on your PC and does not upload them. Beta, built with [Tauri 2](https://tauri.app) and the Windows WebView2 runtime.
 
-Developed by [CMDR Hongark](https://inara.cz/elite/cmdr/88456/), [CMDR Cyanidex](https://inara.cz/elite/cmdr/175753/) and Claude, an AI by Anthropic.
+Developed by [CMDR Hongark](https://inara.cz/elite/cmdr/88456/) and [CMDR Cyanidex](https://inara.cz/elite/cmdr/175753/). Built on Tauri and WebView2. Claude, an AI by Anthropic, helped with the coding.
 
 Players: see [docs/app.md](../docs/app.md). Privacy: [PRIVACY.md](../PRIVACY.md), section "The GRAVITAS app".
 

@@ -105,6 +105,49 @@ fn exploration_organic_vouchers_and_missions() {
 }
 
 #[test]
+fn the_counters_count_and_keep_no_name() {
+    let mut t = jump("2026-11-24T10:00:00Z", "A", 1.0);
+    t += &l("2026-11-24T10:00:10Z", "Scan", ", \"ScanType\":\"AutoScan\", \"BodyName\":\"A 1\", \"BodyID\":1");
+    t += &l("2026-11-24T10:01:00Z", "Scan", ", \"ScanType\":\"Detailed\", \"BodyName\":\"A 2\", \"BodyID\":2");
+    t += &l("2026-11-24T10:01:30Z", "Scan", ", \"ScanType\":\"Detailed\", \"BodyName\":\"A 2\", \"BodyID\":2");
+    t += &l("2026-11-24T10:02:00Z", "Scan", ", \"ScanType\":\"NavBeaconDetail\", \"BodyName\":\"A 3\", \"BodyID\":3");
+    t += &l("2026-11-24T10:02:30Z", "FSSAllBodiesFound", ", \"SystemName\":\"A\", \"SystemAddress\":5, \"Count\":3");
+    t += &l("2026-11-24T10:03:00Z", "SAAScanComplete", ", \"BodyName\":\"A 2\", \"BodyID\":2, \"ProbesUsed\":5, \"EfficiencyTarget\":6");
+    for s in 0..3 { t += &l(&format!("2026-11-24T10:04:0{s}Z"), "ScanOrganic", ", \"ScanType\":\"Log\", \"Genus\":\"$Codex_Ent_X;\", \"Species_Localised\":\"Secret Species\", \"Body\":2"); }
+    t += &l("2026-11-24T10:05:00Z", "CodexEntry", ", \"EntryID\":1, \"Name\":\"$Codex_Secret;\", \"Name_Localised\":\"Secret Codex\", \"System\":\"A\"");
+    t += &l("2026-11-24T10:06:00Z", "Bounty", ", \"Rewards\":[{\"Faction\":\"Secret Faction\",\"Reward\":5000}], \"Target\":\"x\", \"TotalReward\":5000, \"VictimFaction\":\"Secret Faction\"");
+    t += &l("2026-11-24T10:06:30Z", "Bounty", ", \"Faction\":\"Secret Faction\", \"Target\":\"skimmer\", \"Reward\":1000, \"VictimFaction\":\"Secret Faction\"");
+    t += &l("2026-11-24T10:07:00Z", "FactionKillBond", ", \"Reward\":3000, \"AwardingFaction\":\"Secret Faction\", \"VictimFaction\":\"Other Secret\"");
+    t += &l("2026-11-24T10:08:00Z", "Interdicted", ", \"Submitted\":false, \"Interdictor\":\"CMDR Somebody\", \"IsPlayer\":true");
+    t += &l("2026-11-24T10:09:00Z", "Died", ", \"KillerName\":\"CMDR Somebody\", \"KillerShip\":\"anaconda\"");
+    t += &dock("2026-11-24T10:10:00Z", "Port A", 55);
+    t += &l("2026-11-24T10:11:00Z", "MissionAccepted", ", \"Faction\":\"Secret Faction\", \"Name\":\"Mission_Secret\", \"LocalisedName\":\"Secret text\", \"MissionID\":777001");
+    t += &l("2026-11-24T10:11:30Z", "MissionAccepted", ", \"Faction\":\"Secret Faction\", \"Name\":\"Mission_Secret\", \"LocalisedName\":\"Secret text\", \"MissionID\":777002");
+    t += &l("2026-11-24T10:12:00Z", "MissionFailed", ", \"Name\":\"Mission_Secret\", \"LocalisedName\":\"Secret text\", \"MissionID\":777003");
+    // the same body at the next stop counts again
+    t += &jump("2026-11-24T11:00:00Z", "B", 2.0);
+    t += &l("2026-11-24T11:01:00Z", "Scan", ", \"ScanType\":\"Detailed\", \"BodyName\":\"B 2\", \"BodyID\":2");
+    let s = one(&t);
+    let get = |i: usize, k: &str| s[i].acts.iter().find(|a| a.k == k).cloned();
+    let n = |i: usize, k: &str| get(i, k).and_then(|a| a.n);
+    assert_eq!(n(0, "scan"), Some(2), "AutoScan is not counted, the same body once");
+    assert_eq!(n(0, "all"), Some(1));
+    assert_eq!(n(0, "map"), Some(1));
+    assert_eq!(n(0, "bio"), Some(3));
+    assert_eq!(n(0, "codex"), Some(1));
+    assert_eq!(get(0, "bounty").map(|a| (a.n, a.cr)), Some((Some(2), Some(6000))));
+    assert_eq!(get(0, "bond").map(|a| (a.n, a.cr)), Some((Some(1), Some(3000))));
+    assert_eq!(n(0, "interdicted"), Some(1));
+    assert_eq!(n(0, "died"), Some(1));
+    assert_eq!(get(0, "maccept").map(|a| (a.n, a.st)), Some((Some(2), "Port A".to_string())));
+    assert_eq!(get(0, "mfail").map(|a| (a.n, a.st)), Some((Some(1), "Port A".to_string())));
+    assert!(get(0, "scan").unwrap().cr.is_none(), "a counter without credits keeps none");
+    assert_eq!(n(1, "scan"), Some(1));
+    let out = serde_json::to_string(&s).unwrap();
+    for x in ["Secret", "Somebody", "777001", "777003", "anaconda", "skimmer", "Codex_"] { assert!(!out.contains(x), "{x} must not be kept"); }
+}
+
+#[test]
 fn raw_tokens_are_cleaned() {
     let t = jump("2026-11-24T10:00:00Z", "A", 1.0) + &l("2026-11-24T10:02:00Z", "Docked", ", \"StationName\":\"$Operations_Runner_Name:#index=1;\", \"MarketID\":9")
         + &l("2026-11-24T10:03:00Z", "Docked", ", \"StationName\":\"$EXT_PANEL_X:#index=1;\", \"StationName_Localised\":\"Colonisation Ship\", \"MarketID\":10");

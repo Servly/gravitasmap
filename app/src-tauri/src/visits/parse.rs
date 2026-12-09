@@ -9,8 +9,15 @@ use std::io::BufRead;
 pub const STM_KEEP: usize = 12;
 /// the station names remembered while a file is read
 const STM_RUN: usize = 64;
+/// what the parser reads. Another number = the Journal files still on this PC are read again once (0.9.81: the counters below).
+/// The months of files the game has since removed stay as they were.
+pub const PARSE_V: u32 = 1;
+/// at most this many scanned bodies remembered per stop (a body scanned twice at one stop counts once)
+const BODIES_RUN: usize = 512;
+/// the counters (0.9.81): only how many (and the credits of bounties and combat bonds), never a name. maccept and mfail keep the docked station.
+pub const COUNTERS: [&str; 11] = ["scan", "all", "map", "bio", "codex", "bounty", "bond", "interdicted", "died", "maccept", "mfail"];
 
-/// One action done at a stop. k: dock, sell, buy, explore, voucher, mission.
+/// One action done at a stop. k: dock, sell, buy, explore, voucher, mission, and the COUNTERS (n = how many).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Act {
     pub k: String,
@@ -81,10 +88,10 @@ pub fn merge_act(v: &mut Vec<Act>, a: Act) {
                 return;
             }
         }
-        "mission" => {
-            if let Some(x) = v.iter_mut().find(|x| x.k == "mission" && x.st == a.st) {
+        k if k == "mission" || COUNTERS.contains(&k) => {
+            if let Some(x) = v.iter_mut().find(|x| x.k == a.k && x.st == a.st) {
                 x.n = Some(x.n.unwrap_or(0) + a.n.unwrap_or(0));
-                x.cr = Some(x.cr.unwrap_or(0) + a.cr.unwrap_or(0));
+                x.cr = match (x.cr, a.cr) { (None, None) => None, (p, q) => Some(p.unwrap_or(0) + q.unwrap_or(0)) };
                 return;
             }
         }
@@ -134,15 +141,19 @@ pub struct Parser {
     pre: Vec<Act>,
     stops: Vec<Stop>,
     tail: Tail,
+    /// the BodyIDs scanned at the current stop
+    bodies: Vec<u64>,
 }
 
 impl Parser {
-    pub fn new(tail: Tail) -> Parser { Parser { pre: Vec::new(), stops: Vec::new(), tail } }
+    pub fn new(tail: Tail) -> Parser { Parser { pre: Vec::new(), stops: Vec::new(), tail, bodies: Vec::new() } }
 
     fn add(&mut self, a: Act) {
         let v = match self.stops.last_mut() { Some(s) => &mut s.acts, None => &mut self.pre };
         merge_act(v, a);
     }
+    /// one more of a counter (k in COUNTERS)
+    fn count(&mut self, k: &str, cr: u64, st: String) { self.add(Act { k: k.into(), n: Some(1), cr: (cr > 0).then_some(cr), st, ..Default::default() }); }
     fn remember(&mut self, mid: u64, name: &str) {
         if mid == 0 || name.is_empty() { return; }
         self.tail.stm.retain(|(m, _)| *m != mid);
@@ -163,7 +174,8 @@ impl Parser {
     pub fn line(&mut self, l: &str) {
         let Some(ev) = event_of(l) else { return };
         if !matches!(ev, "FSDJump" | "CarrierJump" | "Location" | "Docked" | "Undocked" | "MarketBuy" | "MarketSell" | "MultiSellExplorationData"
-            | "SellExplorationData" | "SellOrganicData" | "RedeemVoucher" | "MissionCompleted") { return; }
+            | "SellExplorationData" | "SellOrganicData" | "RedeemVoucher" | "MissionCompleted" | "Scan" | "FSSAllBodiesFound" | "SAAScanComplete"
+            | "ScanOrganic" | "CodexEntry" | "Bounty" | "FactionKillBond" | "Interdicted" | "Died" | "MissionAccepted" | "MissionFailed") { return; }
         let Ok(j) = serde_json::from_str::<Value>(l) else { return };
         match ev {
             "FSDJump" | "CarrierJump" | "Location" => self.arrival(ev, &j),
@@ -199,6 +211,25 @@ impl Parser {
                 let st = self.tail.st.clone();
                 self.add(Act { k: "mission".into(), n: Some(1), cr: Some(num(&j, "Reward")), st, ..Default::default() });
             }
+            // 0.9.81, the counters. A body the game scans on its own when you arrive (AutoScan) is not counted: only the scans you made.
+            "Scan" => {
+                if text(&j, "ScanType") == "AutoScan" { return; }
+                if let Some(id) = j.get("BodyID").and_then(Value::as_u64) {
+                    if self.bodies.contains(&id) { return; }
+                    if self.bodies.len() < BODIES_RUN { self.bodies.push(id); }
+                }
+                self.count("scan", 0, String::new());
+            }
+            "FSSAllBodiesFound" => self.count("all", 0, String::new()),
+            "SAAScanComplete" => self.count("map", 0, String::new()),
+            "ScanOrganic" => self.count("bio", 0, String::new()),
+            "CodexEntry" => self.count("codex", 0, String::new()),
+            "Bounty" => { let cr = { let t = num(&j, "TotalReward"); if t > 0 { t } else { num(&j, "Reward") } }; self.count("bounty", cr, String::new()); }
+            "FactionKillBond" => self.count("bond", num(&j, "Reward"), String::new()),
+            "Interdicted" => self.count("interdicted", 0, String::new()),
+            "Died" => self.count("died", 0, String::new()),
+            "MissionAccepted" => { let st = self.tail.st.clone(); self.count("maccept", 0, st); }
+            "MissionFailed" => { let st = self.tail.st.clone(); self.count("mfail", 0, st); }
             _ => {}
         }
     }
@@ -215,6 +246,7 @@ impl Parser {
             self.stops.push(Stop { t: t.to_string(), sys: sys.to_string(), x: r2(x), y: r2(y), z: r2(z), how: how.into(), acts: Vec::new(), fl: fl.into() });
             self.tail.sys = sys.to_string();
             self.tail.st.clear();
+            self.bodies.clear();
         }
         match ev {
             "FSDJump" => {}

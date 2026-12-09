@@ -165,35 +165,78 @@
     out.tight = tight; out.drift = tr("bgs.tick.drift");
     return out;
   }
-  // Per system tick: every time a system's value changed between two readings, its tick fell inside that window (a tick that changes nothing is invisible).
-  // The windows are laid on the 24 h clock (UTC minutes, circular); the minutes covered by the most windows are the estimate. Windows over 14 h tell too little and are left out
-  // unless they are all there is. The game's panels can be up to 12 h late, so this is a range, never a time.
-  function tickSys(R) {
-    var NARROW = 14 * 60;
-    function cover(ws) {
-      var cov = [], m, i; for (m = 0; m < 1440; m++) cov[m] = 0;
-      ws.forEach(function (w) { var s = Math.floor(tod(w.a)), len = Math.min(1440, Math.max(1, Math.round((w.b - w.a) / 6e4))); for (i = 0; i < len; i++) cov[(s + i) % 1440]++; });
-      var mx = 0; for (m = 0; m < 1440; m++) if (cov[m] > mx) mx = cov[m];
-      var best = null, run = null;
-      for (m = 0; m < 2880; m++) {                                  // two laps find a run that crosses midnight
-        var on = cov[m % 1440] === mx;
-        if (on) { if (!run) run = { s: m, len: 0 }; run.len++; if (run.len > 1440) break; } else { if (run && (!best || run.len > best.len)) best = run; run = null; }
-      }
-      if (run && (!best || run.len > best.len)) best = run;
-      return { mx: mx, s: best ? best.s % 1440 : 0, len: best ? Math.min(best.len, 1440) : 0 };
+  // Per system tick (0.9.81): every time a system's value changed between two readings, its tick fell inside that window (a tick that changes nothing is
+  // invisible). W = bgs_tick_windows: the windows of ALL saved snapshots, never one month, so every new snapshot narrows the range.
+  // The goal is the RANGE the tick comes in, not an exact time. Model: each system has a usual time c and each day's tick is c plus a day to day move
+  // (normal, the system's own jitter). Every change window says that day's tick fell inside it (5 % room for an odd reading). That gives how likely each
+  // usual time is (5 min steps). Adding the jitter gives where the next tick falls, and the range is the shortest stretch of the clock holding 80 % of it.
+  // The jitter is learnt per system from its windows up to 2 h, pulled toward 60 min while it has few of them (k = 10), never under 25 min: a steady
+  // system's range keeps narrowing as readings come in, but never below its own day to day move (a fixed 60 min could never go under about 2.5 h).
+  // Windows up to 6 h when there are 3 or more of them, else up to 14 h (wider ones tell nothing). Higher = 6+ windows and a range up to 3 h,
+  // medium = 3+ windows and up to 6 h, low = the rest. Measured on real data (8 Dec 2026, 240 snapshots, the range made before a day and checked on the
+  // 4 days after it, changes seen within 90 min): the old 1 h range held the next tick fully only about 1 time in 4 on the surest systems. This one:
+  // higher about 8 in 10 (only 20 checks), medium about 3 in 4, low about 6 in 10. Cost: about 35 ms for 78 systems, only when the snapshots change.
+  var T_EPS = 0.05, T_STEP = 5, T_Q = 0.8, T_SG = 60, T_K = 10, T_FLOOR = 25;
+  function erf(x) { var s = x < 0 ? -1 : 1; x = Math.abs(x); var u = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * u - 1.453152027) * u) + 1.421413741) * u - 0.284496736) * u + 0.254829592) * u * Math.exp(-x * x)); }
+  function phi(z) { return 0.5 * (1 + erf(z / Math.SQRT2)); }
+  function todF(t) { return ((t % 864e5) + 864e5) % 864e5 / 6e4; }   // UTC minute of the day, with seconds
+  function pIn(c, a, L, sg) {                                        // chance that a tick of usual time c falls in the window a .. a+L (clock wraps)
+    var d = ((a - c) % 1440 + 1440) % 1440, p = 0, k;
+    if (d > 720) d -= 1440;
+    for (k = -1440; k <= 1440; k += 1440) p += phi((d + k + L) / sg) - phi((d + k) / sg);
+    return Math.min(1, Math.max(0, p));
+  }
+  function shortest(d, q) {                                          // shortest stretch of the 24 h clock holding q of the mass
+    var tot = 0, i, j = 0, acc = 0, best = null;
+    for (i = 0; i < 1440; i++) tot += d[i];
+    var need = q * tot;
+    for (i = 0; i < 1440; i++) {
+      while (acc < need && j < i + 1440) { acc += d[j % 1440]; j++; }
+      if (acc >= need - 1e-12 && (!best || j - i < best.L)) best = { s: i, L: j - i };
+      acc -= d[i];
     }
-    return R.sys.map(function (s) {
-      var ws = [], pi = -1, i;
-      for (i = 0; i < s.v.length; i++) { if (s.v[i] == null) continue; if (pi >= 0 && s.v[i] !== s.v[pi]) ws.push({ a: R.snaps[pi].t, b: R.snaps[i].t }); pi = i; }
-      var out = { n: s.n, changes: ws.length, win: null, level: 0, used: 0, last: ws.length ? ws[ws.length - 1] : null };
+    return best;
+  }
+  function tickRange(use, sg) {
+    var G = 1440 / T_STEP, lp = new Float64Array(G), g, mx = -Infinity, i;
+    for (g = 0; g < G; g++) { var s = 0; for (i = 0; i < use.length; i++) s += Math.log(T_EPS + (1 - T_EPS) * pIn(g * T_STEP, use[i].a, use[i].L, sg)); lp[g] = s; if (s > mx) mx = s; }
+    var K = Math.ceil(3 * sg), kern = new Float64Array(2 * K + 1), pred = new Float64Array(1440), k;
+    for (k = -K; k <= K; k++) kern[k + K] = Math.exp(-0.5 * (k / sg) * (k / sg));
+    for (g = 0; g < G; g++) {
+      var p = Math.exp(lp[g] - mx); if (p < 1e-6) continue;
+      var c = g * T_STEP; for (k = -K; k <= K; k++) pred[((c + k) % 1440 + 1440) % 1440] += p * kern[k + K];
+    }
+    return shortest(pred, T_Q);
+  }
+  function tickEst(W) {
+    function len(w) { return (w[1] - w[0]) / 6e4; }
+    function win(w) { return { a: todF(w[0]), L: Math.max(1, len(w)) }; }
+    return ((W && W.sys) || []).map(function (o) {
+      var ws = (o.w || []).filter(function (w) { return w && w[1] > w[0]; }), out = { n: o.n, changes: ws.length, win: null, mid: null, level: 0, used: 0, wide: false, span: null, jit: null, jitN: 0, last: ws.length ? ws[ws.length - 1] : null };
       if (!ws.length) return out;
-      var narrow = ws.filter(function (w) { return (w.b - w.a) / 6e4 <= NARROW; }), use = narrow.length ? narrow : ws;
-      out.used = use.length; out.wide = !narrow.length;
-      var c = cover(use); out.win = [c.s, (c.s + c.len) % 1440]; out.span = c.len; out.agree = c.mx / use.length;
-      out.level = out.wide || use.length < 2 ? 1 : (use.length >= 3 && c.mx === use.length ? 3 : (c.mx / use.length >= 0.75 ? 2 : 1));
-      if (c.len > 360) out.level = 1; else if (c.len > 180) out.level = Math.min(out.level, 2);   // agreement alone is not precision: a 5 hour range stays low
+      var n6 = ws.filter(function (w) { return len(w) <= 360; }), n14 = ws.filter(function (w) { return len(w) <= 840; }), use = (n6.length >= 3 ? n6 : n14).map(win);
+      if (!use.length) { out.wide = true; out.level = 1; return out; }   // only windows wider than 14 h (a long gap between readings): no range can be told yet
+      var first = tickRange(use, T_SG), c = first.s + first.L / 2, ss = 0, nw = 0;
+      ws.forEach(function (w) {                                       // the system's own jitter from its close readings (a window of L minutes adds L*L/12 by itself)
+        var L = len(w); if (L > 120) return;
+        var r = ((todF(w[0]) + L / 2 - c) % 1440 + 1440) % 1440; if (r > 720) r -= 1440;
+        ss += r * r - L * L / 12; nw++;
+      });
+      var sg = Math.max(T_FLOOR, Math.sqrt(Math.max(0, (T_K * T_SG * T_SG + ss) / (T_K + nw)))), b = tickRange(use, sg);
+      out.used = use.length; out.jit = Math.round(sg); out.jitN = nw; out.span = b.L;
+      out.win = [b.s % 1440, (b.s + b.L) % 1440]; out.mid = Math.round(b.s + b.L / 2) % 1440;   // mid only orders the rows, it is never shown
+      out.level = use.length >= 6 && b.L <= 180 ? 3 : use.length >= 3 && b.L <= 360 ? 2 : 1;
       return out;
     });
   }
-  BG.calc = { tickSys: tickSys, DEF: DEF, model: model, hhmm: hhmm, dmy: dmy, dt: dt, dtl: dtl, dl: dl, tmc: tmc, lhm: lhm, both: both, dml: dml, hml: hml, tm: tm, offMin: offMin, tod: tod, ago: ago, r1: r1, median: median, quant: quant };
+  // the order the ticks come in the day: start after the longest quiet gap of the clock (the time no system with a usual time ticks)
+  function tickOrder(T) {
+    var ms = T.filter(function (x) { return x.mid != null && x.level >= 2; }).map(function (x) { return x.mid; });
+    if (!ms.length) ms = T.filter(function (x) { return x.mid != null; }).map(function (x) { return x.mid; });
+    ms.sort(function (a, b) { return a - b; });
+    var start = 0, gap = -1, i;
+    for (i = 0; i < ms.length; i++) { var nx = i + 1 < ms.length ? ms[i + 1] : ms[0] + 1440, g = nx - ms[i]; if (g > gap) { gap = g; start = (ms[i] + Math.floor(g / 2)) % 1440; } }
+    return function (m) { return ((m - start) % 1440 + 1440) % 1440; };   // minutes after the start of the day's wave
+  }
+  BG.calc = { tickEst: tickEst, tickOrder: tickOrder, DEF: DEF, model: model, hhmm: hhmm, dmy: dmy, dt: dt, dtl: dtl, dl: dl, tmc: tmc, lhm: lhm, both: both, dml: dml, hml: hml, tm: tm, offMin: offMin, tod: tod, ago: ago, r1: r1, median: median, quant: quant };
 })();

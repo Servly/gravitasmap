@@ -69,7 +69,7 @@ def build(app):
           f"- What GRAVITAS sends and reads: [PRIVACY.md]({REPO}/blob/main/PRIVACY.md)",
           f"- Licences of the parts: [THIRD-PARTY-LICENSES.txt]({REPO}/blob/main/THIRD-PARTY-LICENSES.txt)",
           "- Free fan-made tool for Elite Dangerous. MIT licence. No ads, no tracking.",
-          "- Developed by [CMDR Hongark](https://inara.cz/elite/cmdr/88456/), [CMDR Cyanidex](https://inara.cz/elite/cmdr/175753/) and Claude, an AI by Anthropic.", ""]
+          "- Developed by [CMDR Hongark](https://inara.cz/elite/cmdr/88456/) and [CMDR Cyanidex](https://inara.cz/elite/cmdr/175753/). Built on Tauri and WebView2. Claude, an AI by Anthropic, helped with the coding.", ""]
     return {"title": f"GRAVITAS app {app}", "tag": f"app-v{app}", "body": "\n".join(b), "assets": assets, "warnings": warn}
 
 def main():

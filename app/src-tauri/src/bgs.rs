@@ -382,6 +382,36 @@ pub fn snapshot(id: &str) -> Value {
     match store().and_then(|s| s.get(id)) { Some(s) => json!({"ok": true, "snapshot": s}), None => err("snapshot not found") }
 }
 
+/// Tick windows (0.9.81): for every system, each two readings in a row whose values differ (its tick fell between them), over ALL saved snapshots,
+/// never one month. Rows saved unchecked are left out (one misread would make two false changes) and a missing value does not break the chain.
+/// Times are the snapshot times (data_utc, so Edit tab corrections count) in ms. The newest spelling of a name is the one shown.
+pub fn tick_windows() -> Value {
+    let Some(st) = store() else { return err("the BGS folder is not available") };
+    windows_of(&st.all())
+}
+
+/// `all` is oldest first (Store::all)
+pub fn windows_of(all: &[Snapshot]) -> Value {
+    struct Sys { name: String, last: Option<(i64, i32)>, w: Vec<[i64; 2]>, r: usize }
+    let mut idx: std::collections::HashMap<String, usize> = Default::default();
+    let mut out: Vec<Sys> = Vec::new();
+    for s in all {
+        let Some(t) = timeutil::parse_iso(&s.data_utc) else { continue };
+        let t = t * 1000;
+        for r in &s.rows {
+            let Some(v) = r.inf_x10 else { continue };
+            if r.accepted_unchecked { continue; }
+            let i = *idx.entry(snap::norm(&r.system)).or_insert_with(|| { out.push(Sys { name: String::new(), last: None, w: Vec::new(), r: 0 }); out.len() - 1 });
+            let o = &mut out[i];
+            o.name = r.system.clone();
+            o.r += 1;
+            if let Some((pt, pv)) = o.last { if pv != v && t > pt { o.w.push([pt, t]); } }
+            o.last = Some((t, v));
+        }
+    }
+    json!({"ok": true, "snapshots": all.len(), "sys": out.iter().map(|o| json!({"n": o.name, "r": o.r, "w": o.w})).collect::<Vec<_>>()})
+}
+
 pub fn names_get() -> Value {
     let nf = names_of(&names_dir());
     json!({"ok": true, "names": nf.names, "source": nf.source, "updated_utc": nf.updated_utc})
@@ -482,6 +512,38 @@ pub fn forget() -> Value {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *HANDOFF.lock().unwrap_or_else(|e| e.into_inner()) = None;
     json!({"ok": true, "files_removed": n})
+}
+
+#[cfg(test)]
+mod tick_tests {
+    use super::*;
+    use model::StoredRow;
+    fn row(sys: &str, v: Option<i32>, unchecked: bool) -> StoredRow { StoredRow { system: sys.into(), inf_x10: v, accepted_unchecked: unchecked, ..Default::default() } }
+    fn snap(data: &str, rows: Vec<StoredRow>) -> Snapshot { Snapshot { id: data.into(), taken_utc: data.into(), data_utc: data.into(), rows, ..Default::default() } }
+    fn ms(s: &str) -> i64 { timeutil::parse_iso(s).unwrap() * 1000 }
+
+    #[test]
+    fn tick_windows_follow_each_system_over_every_snapshot() {
+        let all = vec![
+            snap("2026-11-30T20:00:00Z", vec![row("Corin", Some(600), false), row("Sivara", Some(550), false)]),
+            snap("2026-11-30T23:00:00Z", vec![row("Corin", Some(612), false), row("Sivara", None, false)]),
+            snap("2026-12-01T09:00:00Z", vec![row("corin ", Some(612), false), row("Sivara", Some(560), false)]),
+            snap("2026-12-01T20:00:00Z", vec![row("Corin", Some(999), true), row("Sivara", Some(560), false)]),
+            snap("2026-12-01T23:30:00Z", vec![row("Corin", Some(620), false)]),
+        ];
+        let v = windows_of(&all);
+        let sys = v["sys"].as_array().unwrap();
+        let get = |n: &str| sys.iter().find(|s| s["n"].as_str().unwrap().trim().eq_ignore_ascii_case(n)).unwrap().clone();
+        let c = get("corin");
+        assert_eq!(sys.len(), 2, "a name in other letters or spaces is the same system");
+        assert_eq!(c["n"], "Corin", "the newest spelling is shown");
+        assert_eq!(c["w"], json!([[ms("2026-11-30T20:00:00Z"), ms("2026-11-30T23:00:00Z")], [ms("2026-12-01T09:00:00Z"), ms("2026-12-01T23:30:00Z")]]),
+            "a row saved unchecked (999) makes no change of its own, the chain jumps over it");
+        assert_eq!(c["r"], 4);
+        assert_eq!(get("Sivara")["w"], json!([[ms("2026-11-30T20:00:00Z"), ms("2026-12-01T09:00:00Z")]]), "a missing value does not break the chain");
+        assert_eq!(v["snapshots"], 5);
+        assert_eq!(windows_of(&[])["sys"], json!([]));
+    }
 }
 
 #[cfg(test)]

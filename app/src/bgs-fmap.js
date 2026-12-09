@@ -54,15 +54,14 @@
     parent.appendChild(root); root.appendChild(bar); root.appendChild(msg); root.appendChild(stage); stage.appendChild(side);
     var st = { data: null, busy: false, err: "", center: LS.get("gvFmCenter") || "", range: +LS.get("gvFmRange") || 20, sel: null, zoom: 1, ox: 0, oy: 0, fit: true, sig: "", asked: false, W: 800, H: 560, flip: LS.get("gvVisView") === "game", ring: +LS.get("gvFmRing") || 0, focus: null };
 
-    var selC = h.tip(mk("select", "bg-in fm-center"), "tip.bgs.fm.center"), rng = h.tip(mk("input", "bg-num"), "tip.bgs.fm.link"), refB = h.tip(mk("button", "btn", tr("bgs.fm.refresh")), "tip.bgs.fm.refresh"), fitB = h.tip(mk("button", "btn", tr("bgs.fm.fit")), "tip.bgs.fm.fit"), ringI = h.tip(mk("input", "bg-num"), "tip.bgs.fm.ring"), srch = h.tip(mk("input", "bg-in fm-search"), "tip.bgs.fm.search"), flipB = h.tip(mk("button", "btn", tr("bgs.fm.flip")), "tip.bgs.fm.flip");
+    var selC = h.tip(mk("select", "bg-in fm-center"), "tip.bgs.fm.center"), rng = h.tip(mk("input", "bg-num"), "tip.bgs.fm.link"), refB = h.tip(mk("button", "btn", tr("bgs.fm.refresh")), "tip.bgs.fm.refresh"), fitB = h.tip(mk("button", "btn", tr("bgs.fm.fit")), "tip.bgs.fm.fit"), ringI = h.tip(mk("input", "bg-num"), "tip.bgs.fm.ring"), flipB = h.tip(mk("button", "btn", tr("bgs.fm.flip")), "tip.bgs.fm.flip");
     refB.type = "button"; fitB.type = "button"; flipB.type = "button"; flipB.classList.toggle("on", st.flip); rng.type = "text"; rng.setAttribute("inputmode", "decimal"); rng.value = st.range;
     var l1 = mk("label"); l1.appendChild(document.createTextNode(tr("bgs.fm.center") + " ")); l1.appendChild(selC);
     var l2 = mk("label"); l2.appendChild(document.createTextNode(tr("bgs.fm.link") + " ")); l2.appendChild(rng);
     ringI.type = "text"; ringI.setAttribute("inputmode", "decimal"); ringI.value = st.ring || "";
     var l3 = mk("label"); l3.appendChild(document.createTextNode(tr("bgs.fm.ring") + " ")); l3.appendChild(ringI);
-    srch.type = "search"; srch.placeholder = tr("bgs.fm.search"); srch.setAttribute("list", "fm-names"); srch.autocomplete = "off";
-    var dl = mk("datalist"); dl.id = "fm-names";
-    bar.appendChild(l1); bar.appendChild(srch); bar.appendChild(dl); bar.appendChild(l2); bar.appendChild(l3); bar.appendChild(fitB); bar.appendChild(flipB); bar.appendChild(refB);
+    // 0.9.81: the search box is the bar's own (one box for every BGS tab). These controls are the bar's second row on this tab (BG.fmDock below).
+    bar.appendChild(l1); bar.appendChild(l2); bar.appendChild(l3); bar.appendChild(fitB); bar.appendChild(flipB); bar.appendChild(refB);
     var legend = mk("p", "note fm-legend", tr("bgs.fm.legend")); root.appendChild(legend);
     var svgBox = mk("div", "fm-svg"); stage.insertBefore(svgBox, side);
 
@@ -103,7 +102,7 @@
       var names = g.map(function (s) { return s.name; });
       if (!st.center || names.indexOf(st.center) < 0) { var best = g.slice().sort(function (a, b) { var x = infs[a.name.toLowerCase()], y = infs[b.name.toLowerCase()]; return (y ? y.last : -1) - (x ? x.last : -1); })[0]; st.center = best.name; }
       var sig = names.join("|"); if (sig !== st.sig || !selC.options.length) { st.sig = sig; selC.innerHTML = names.slice().sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).map(function (n) { return "<option>" + esc(n) + "</option>"; }).join(""); }
-      selC.value = st.center; if (dl.getAttribute('data-sig') !== sig) { dl.setAttribute('data-sig', sig); dl.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join(''); }
+      selC.value = st.center;
       var c = g.filter(function (s) { return s.name === st.center; })[0], L = FM.layout(g, c), maxD = Math.max(10, Math.max.apply(0, L.map(function (q) { return q.d; })));
       var W = st.W, Hh = st.H, k0 = Math.min(W, Hh) / 2 * 0.86 / maxD;
       if (st.fit) { st.zoom = 1; st.ox = W / 2; st.oy = Hh / 2; st.fit = false; }
@@ -117,15 +116,15 @@
       rings.forEach(function (rg) { o += '<circle class="fm-ring" cx="' + st.ox.toFixed(1) + '" cy="' + st.oy.toFixed(1) + '" r="' + (rg * k).toFixed(1) + '"/><text class="fm-rt" x="' + (st.ox + rg * k + 4).toFixed(1) + '" y="' + (st.oy - 3).toFixed(1) + '">' + rg + " ly</text>"; });
       var f = st.flip ? -1 : 1, P = L.map(function (q) { return { x: st.ox + f * q.px * k, y: st.oy + f * q.py * k }; });
       links.forEach(function (e) { o += '<line class="fm-link" x1="' + P[e[0]].x.toFixed(1) + '" y1="' + P[e[0]].y.toFixed(1) + '" x2="' + P[e[1]].x.toFixed(1) + '" y2="' + P[e[1]].y.toFixed(1) + '"><title>' + esc(g[e[0]].name + " - " + g[e[1]].name + ": " + pct(e[2]) + " ly") + "</title></line>"; });
-      var showNames = g.length <= 70 || st.zoom >= 2.5;
+      var showNames = g.length <= 70 || st.zoom >= 2.5, hq = String((BG.ui && BG.ui.sq) || "").trim().toLowerCase(); if (hq.length < 2) hq = "";
       L.forEach(function (q, i) {
         var s = q.s, m = infs[s.name.toLowerCase()], v = m ? m.last : null, d = m && m.d != null ? m.d : null;
         var r = 3 + (v == null ? 1 : Math.max(0, Math.min(100, v)) * 0.09), cls = d == null || Math.abs(d) < 0.05 ? "fl" : d > 0 ? "up" : "dn", mine = fac && s.ctrl === fac;
-        var cur = s.name === st.center;
-        o += '<g class="fm-n ' + cls + (mine ? " mine" : "") + (st.sel === s.name ? " sel" : "") + '" data-fm="' + esc(s.name) + '" transform="translate(' + P[i].x.toFixed(1) + " " + P[i].y.toFixed(1) + ')">' +
+        var cur = s.name === st.center, hl = hq && s.name.toLowerCase().indexOf(hq) >= 0, zt = zone(m);
+        o += '<g class="fm-n ' + cls + (mine ? " mine" : "") + (st.sel === s.name ? " sel" : "") + (hl ? " hl" : "") + '" data-fm="' + esc(s.name) + '" transform="translate(' + P[i].x.toFixed(1) + " " + P[i].y.toFixed(1) + ')">' +
           '<circle class="fm-glow" r="' + (r * 2.3).toFixed(1) + '" fill="url(#fmg-' + cls + ')"/><circle class="fm-dot" r="' + r.toFixed(1) + '"/>' + (cur ? '<circle class="fm-home" r="' + (r + 5).toFixed(1) + '"/>' : "") +
-          (showNames || cur || st.sel === s.name ? '<text class="fm-lb" y="' + (-r - 5).toFixed(1) + '">' + esc(s.name) + "</text>" : "") +
-          "<title>" + esc(s.name + (v == null ? "" : " · " + pct(v) + " %") + (d == null ? "" : " (" + sgn(d) + ")") + " · " + pct(q.d) + " ly") + "</title></g>";
+          (showNames || cur || hl || st.sel === s.name ? '<text class="fm-lb" y="' + (-r - 5).toFixed(1) + '">' + esc(s.name) + "</text>" : "") +
+          "<title>" + esc(s.name + (v == null ? "" : " · " + pct(v) + " %") + (d == null ? "" : " (" + sgn(d) + ")") + (zt ? " · " + zt : "") + " · " + pct(q.d) + " ly") + "</title></g>";
       });
       // Sagittarius A* and Colonia: far outside the map, so each one is a marker on the edge, in its real direction from the centre system (a compass)
       FM.LAND.forEach(function (m) {
@@ -140,6 +139,11 @@
       side.hidden = !st.sel; if (st.sel) panel(st.sel);
     }
 
+    // the Band from the bar: "below 50 by 3.2" or "above 65 by 1.0", nothing inside it
+    function zone(m) {
+      var M = model(); if (!m || !M || !M.st || m.last == null) return "";
+      return m.zone === "low" ? tr("bgs.why.below", { lo: M.st.lo, d: pct(M.st.lo - m.last) }) : m.zone === "high" ? tr("bgs.why.above", { hi: M.st.hi, d: pct(m.last - M.st.hi) }) : "";
+    }
     // ----- the side panel -----
     function panel(name) {
       var V = st.view; if (!V) return;
@@ -154,7 +158,7 @@
       o += '<div class="fm-kv"><span>' + esc(tr("bgs.fm.dist", { c: V.c.name })) + "</span><b>" + (q ? pct(q.d) : "") + " ly</b></div>";
       if (m) {
         var chg = m.d == null ? tr("bgs.fm.nochg") : tr("bgs.fm.chg", { d: sgn(m.d), p: m.base ? sgn(m.d / m.base * 100) : "-", t: M && M.cmp && M.cmp.a >= 0 ? BG.calc.tm(M.snaps[M.cmp.a].t, true) : "" });
-        o += '<div class="fm-inf"><span>' + esc(tr("bgs.fm.inf")) + "</span><b>" + pct(m.last) + ' %</b><em class="' + (m.d == null || Math.abs(m.d) < 0.05 ? "" : m.d > 0 ? "up" : "dn") + '">' + (m.d != null && Math.abs(m.d) >= 0.05 ? (m.d > 0 ? "▲ " : "▼ ") : "") + esc(chg) + "</em></div>";
+        o += '<div class="fm-inf"><span>' + esc(tr("bgs.fm.inf")) + "</span><b>" + pct(m.last) + ' %</b><em class="' + (m.d == null || Math.abs(m.d) < 0.05 ? "" : m.d > 0 ? "up" : "dn") + '">' + (m.d != null && Math.abs(m.d) >= 0.05 ? (m.d > 0 ? "▲ " : "▼ ") : "") + esc(chg) + "</em>" + (zone(m) ? '<em class="fm-zone">' + esc(tr("bgs.bar.band") + ": " + zone(m)) + "</em>" : "") + "</div>";
       }
       if (s.pres && s.pres.length) {
         o += "<h4>" + esc(tr("bgs.fm.pres")) + '</h4><p class="fm-pnote">' + esc(tr("bgs.fm.presnote")) + "</p>";
@@ -231,18 +235,29 @@
       var g = st.view.g, a = g.filter(function (s) { return s.name.toLowerCase() === q; })[0] || g.filter(function (s) { return s.name.toLowerCase().indexOf(q) === 0; })[0] || g.filter(function (s) { return s.name.toLowerCase().indexOf(q) >= 0; })[0];
       return a ? a.name : null;
     }
-    srch.addEventListener("keydown", function (e) { if (e.key !== "Enter") return; e.preventDefault(); var n = find(srch.value); srch.classList.toggle("bad", !n); if (!n) return; srch.value = n; st.sel = n; st.focus = n; draw(); });
-    srch.addEventListener("input", function () { srch.classList.remove("bad"); });
+    // 0.9.81: the bar (bgs-ui.js) asks these. Only the map on the screen now answers (a language change builds a new one, the old one is gone).
+    BG.fmFind = function (q) {   // the bar's search on this tab: zoom in on that system and open its panel (a system Spansh has no position for is not on the map)
+      if (!root.isConnected) return;
+      var k = String(q || "").trim().toLowerCase(), hit = st.view && st.view.g.filter(function (s) { return s.name.toLowerCase() === k; })[0], n = hit ? hit.name : null;   // the bar already made it a full name: exact only, so "Kalume" never opens "Kalume 2"
+      if (!n) { if (BG.toast) BG.toast(tr("bgs.fm.nopos", { n: q })); return; }
+      st.sel = n; st.focus = n; draw();
+    };
+    BG.fmHl = function () { if (GVC.onScreen(root)) draw(); };   // typing in the search box lights the balloons
+    BG.fmDock = function (pin) {   // the map's controls become the bar's second row; back to their own place when there is no bar (no snapshot yet)
+      if (!root.isConnected) return;
+      if (pin) { if (bar.parentNode !== pin) { pin.appendChild(bar); bar.classList.add("fm-row"); } if (!st.docked) { st.docked = true; st.key = ""; setTimeout(tick, 0); } }   // measured again ONCE: the bar pushed the map down
+      else if (bar.parentNode !== root) { bar.classList.remove("fm-row"); root.insertBefore(bar, msg); }
+    };
     rng.onchange = function () { var v = parseFloat(String(rng.value).replace(",", ".")); if (!isFinite(v)) { rng.value = st.range; return; } st.range = Math.max(1, Math.min(500, v)); rng.value = st.range; LS.set("gvFmRange", st.range); draw(); };
     fitB.onclick = function () { st.fit = true; draw(); };
     flipB.onclick = function () { st.flip = !st.flip; LS.set("gvVisView", st.flip ? "game" : "core"); flipB.classList.toggle("on", st.flip); st.fit = true; draw(); };
     refB.onclick = function () { load(true); };
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && st.sel && root.offsetParent) { st.sel = null; draw(); } });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && st.sel && GVC.onScreen(root)) { st.sel = null; draw(); } });
 
     // follow the model (a new snapshot, a new compare choice) while the tab is on the screen; read the size of the stage
-    var lastRev = -1;
+    var lastRev = -1, lastSq = "";
     function tick() {
-      if (!root.isConnected || !root.offsetParent) return;
+      if (!GVC.onScreen(root)) return;
       // the stage is as wide as its box and no taller than what is left of the window below it (so the edge markers at the bottom are never under the fold);
       // measured when the tab first shows and again only when the window itself changes size (opening the drawer never changes it)
       var w = Math.round(svgBox.clientWidth || 800), key = window.innerWidth + "x" + window.innerHeight;
@@ -251,7 +266,8 @@
         if (Math.abs(w - st.W) > 8 || Math.abs(h - st.H) > 8) { st.W = w; st.H = h; st.fit = true; lastRev = -1; }
       }
       var rev = BG.store ? BG.store.rev : 0;
-      if (rev !== lastRev) { lastRev = rev; if (!st.asked && model()) first(); draw(); }
+      var sq = String((BG.ui && BG.ui.sq) || "");
+      if (rev !== lastRev || sq !== lastSq) { lastRev = rev; lastSq = sq; if (!st.asked && model()) first(); draw(); }
     }
     BG.poll(root, tick, 1500); draw(); setTimeout(tick, 300);
   }

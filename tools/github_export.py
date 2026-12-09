@@ -41,7 +41,8 @@ PUBLIC_DIRS_EXPECTED = {"src", "functions", "lib", "worker", "docs", "assets", "
 # the EDMC plugin (plugin/) is retired: it is not exported (the old GitHub history keeps it). Archive: releases/ and CLAUDE.md
 # top-level things that are private on purpose (anything else not in KEEP is reported as "not classified" in --check)
 PRIVATE_TOP = {"plugin", "backups", "inbox", "releases", "avtest", "research", "site", "saved", "data", ".claude", ".wrangler", "node_modules",
-               "CLAUDE.md", "notes", "__pycache__"}
+               "CLAUDE.md", "notes", "__pycache__",
+               "atlas"}   # 8 Dec 2026: the code map is a work tool (it names private tools and notes/): private like notes/
 # never, wherever they are
 NEVER = re.compile(r"(app/src-tauri/target|/target/|\.private$|app_update_key|virustotal_key|report_mail\.json$|private_words\.txt$|\.env|node_modules|__pycache__|\.wrangler|"
                    r"virustotal|problem-reports|coll-canonn-private|\.pyc$|\.log$|plugin/dist/|(^|/)(backups|inbox|releases|avtest|research)/|\.claude/|\.dev\.vars|"

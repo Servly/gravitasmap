@@ -7,6 +7,7 @@
 .bg-pin label{display:inline-flex;gap:6px;align-items:center}
 .bg-qchip{padding:3px 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .bg-more{margin-left:auto}
+.bg-pin .bg-scango{height:30px;min-height:0;padding:0 14px;font-size:12.5px;margin-left:auto}.bg-pin .bg-scango~.bg-more{margin-left:0}   /* 0.9.81: Import from screenshots on the bar of every tab */
 .bg-more summary{cursor:pointer;color:var(--dim);list-style:none;padding:2px 8px;border-radius:8px}
 .bg-more summary::-webkit-details-marker{display:none}
 .bg-more summary:hover{color:var(--text)}
@@ -150,7 +151,10 @@ svg circle[data-tip]:hover,svg rect[data-tip]:not([fill="transparent"]):hover{st
 .fm-grp{border-top:1px solid var(--line)}.fm-grp summary{cursor:pointer;padding:5px 0;font-weight:600;font-size:12.5px}.fm-grp summary.mine{color:#7dff9b}.fm-grp summary em{font-style:normal;color:var(--dim);font-weight:400;margin-left:4px}.fm-grp .fm-st{padding-left:10px}
 
 
-.fm-search{width:190px}.fm-search.bad{border-color:var(--bad)}
+/* 0.9.81: the map's own controls as the second row of the BGS bar (bgs-fmap.js BG.fmDock), the searched balloons lit like the rows on the other tabs */
+.bg-pin .fm-bar.fm-row{flex-basis:100%;margin:0;padding-top:8px;border-top:1px solid var(--line)}
+.fm-n.hl .fm-dot{stroke:#ffd666;stroke-width:2.6;stroke-dasharray:none}.fm-n.hl .fm-lb{fill:#ffd666;font-weight:700}
+.fm-inf em.fm-zone{color:var(--warn)}
 .fm-pnote{margin:0 0 8px;font-size:11.5px;line-height:1.4;color:var(--faint)}
 .fm-kv span{white-space:nowrap}.fm-kv b{text-align:right}.fm-kv b .fm-mine{display:table;margin:3px 0 0 auto;white-space:nowrap}
 .fm-side h4{margin:16px 0 6px}.fm-side h4:first-of-type{margin-top:14px}

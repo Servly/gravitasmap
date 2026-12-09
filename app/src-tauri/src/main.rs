@@ -52,6 +52,7 @@ mod hotkeys;
 mod mapcap;
 mod guard;
 mod drift;
+mod logbook;
 mod mapfeed;
 mod pairing;
 mod visits;
@@ -265,6 +266,13 @@ fn drift_flag() -> bool {
     drift::flag()
 }
 
+/// The Logbook (logbook.rs): the latest Journal lines kept in memory, those after number `after` (0: all of them).
+#[tauri::command(async)]
+fn logbook_get(after: Option<u64>) -> serde_json::Value { logbook::since(after.unwrap_or(0)) }
+/// The Logbook page's on/off switch (off: no new line is kept, see logbook.rs).
+#[tauri::command]
+fn logbook_set(on: bool) -> bool { logbook::set_on(on); on }
+
 /// Opens THIRD-PARTY-LICENSES.txt (installed next to the exe; in a dev run the copy in the repo root), by its full path.
 #[tauri::command]
 fn open_licences() -> Result<(), String> {
@@ -456,6 +464,9 @@ fn bgs_commit(snapshot: serde_json::Value, accept_flagged: Option<bool>) -> serd
 fn bgs_snapshots(n: Option<u32>, month: Option<String>) -> serde_json::Value { bgs::snapshots(n.unwrap_or(100) as usize, month.as_deref()) }
 #[tauri::command(async)]
 fn bgs_snapshot(id: String) -> serde_json::Value { bgs::snapshot(&id) }
+/// every system's change windows over ALL snapshots, for the per-system tick estimate (0.9.81)
+#[tauri::command(async)]
+fn bgs_tick_windows() -> serde_json::Value { bgs::tick_windows() }
 #[tauri::command]
 fn bgs_names_import_csv(text: String) -> serde_json::Value { bgs::names_import_csv(&text) }
 #[tauri::command]
@@ -691,20 +702,31 @@ fn mode_set(name: String, on: bool, app: tauri::AppHandle) {
     }
 }
 
+/// Preview: made-up data on the windows for a while (settings preview_s, 10 s by default; live.rs turns it off).
+/// No `mode` = every window, the GRAVITAS menu's Tests card: as before, it turns the Combat overlay on too, and its Off ends any preview.
+/// `mode` "combat", "th", "db", "pvp" or "li" (0.9.81, each mode's page in the app): only that mode's windows, no mode is turned on,
+/// and Off from a page ends only that page's preview (another page's stays).
 #[tauri::command]
-fn combat_preview(on: bool, app: tauri::AppHandle) {
-    if on && !live::ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
-        // Preview shows the windows: it turns the Combat overlay on too (it works only with it)
-        live::ENABLED.store(true, std::sync::atomic::Ordering::Relaxed);
+fn combat_preview(on: bool, mode: Option<String>, app: tauri::AppHandle) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(of) = (match mode.as_deref() { None => Some(live::PV_ALL), Some(m) => live::preview_code(m) }) else { return };
+    if !on {
+        if of == live::PV_ALL || live::PREVIEW_OF.load(Relaxed) == of { live::PREVIEW.store(false, Relaxed); }
+        return;
+    }
+    if of == live::PV_ALL && !live::ENABLED.load(Relaxed) {
+        // the every-window Preview shows the Combat windows too: it turns the Combat overlay on (as it always did)
+        live::ENABLED.store(true, Relaxed);
         save_setting(&app, "combat", true);
     }
-    live::PREVIEW.store(on, std::sync::atomic::Ordering::Relaxed);
+    live::PREVIEW_OF.store(of, Relaxed);
+    live::PREVIEW.store(true, Relaxed);
 }
 
 #[tauri::command]
 fn combat_info() -> serde_json::Value {
     let i = live::info();
-    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed) })
+    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)) })
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -817,7 +839,7 @@ fn main() {
             }
             if let Some(p) = settings_file(&handle) {
                 let _ = FRESH.set(!p.exists()); // (before anything writes: a first install has no settings file yet)
-                if let Some(d) = p.parent() { history::init(d.join("combats.json")); history::init_hunts(d.join("hunts.json")); /* DEBRIEF records are NOT saved to disk (Burak, 4 Dec 2026): no history::init_debriefs, so DHIST stays None and no debriefs.json is ever written. The report of the fight just ended still shows in the game from memory (debrief.rs end() sets `last`). */ }
+                if let Some(d) = p.parent() { history::init(d.join("combats.json")); history::init_hunts(d.join("hunts.json")); /* DEBRIEF records are NOT saved to disk (Burak, 4 Dec 2026): no history::init_debriefs, so DHIST stays None and no debriefs.json is ever written. Since 9 Dec 2026 Debrief keeps no record at all (no report window, host.rs never starts one), so the db_* commands find nothing. */ }
                 store::init(p);
             }
             if !load_flag(&handle, "auto_update", true) {
@@ -844,8 +866,10 @@ fn main() {
             mapfeed::start(handle.clone());
             pairing::start(handle.clone());
             app.manage(overlay::Overlay::start(hover));
+            logbook::load(); // (the player's Logbook switch, before the reader's first read)
             std::thread::spawn(move || guard::keep_running("journal", || {
                 let mut tail = journal::Tail::new();
+                tail.book = true; // the one reader that feeds the Logbook (logbook.rs)
                 let mut sys = System::new();
                 let mut n: u32 = 0;
                 let mut running = false;
@@ -913,7 +937,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

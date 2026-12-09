@@ -124,6 +124,34 @@ fn hwnd_of(w: &tauri::WebviewWindow) -> Option<HWND> {
     w.hwnd().ok().map(|h| HWND(h.0 as *mut _))
 }
 
+/// The map window's own WebView2 folder (0.9.81): its own browser and graphics process. Measured on 8 Dec 2026: closing the map in its first
+/// seconds (while the site still prepares its drawing) kept the shared graphics process busy for 3 to 5 s, and the app's own window could neither
+/// draw nor take a click until it was done. In a folder of its own the map window never holds up the app's window. Costs one more browser and
+/// graphics process, only while the map window is open. The System map picture window (build_capture_window) stays in the shared folder: it is
+/// made while you play, so a folder of its own would cost a second browser for the whole game. It is hidden first and closed 20 s later, when its
+/// page is quiet. The site's settings in the map window (quality, names, ...) are now its own, the picture window keeps the shared folder's.
+/// None (the folder cannot be found) = the shared folder, as before: a missing map would be worse than the wait.
+/// WebView2 puts its own "EBWebView" folder inside: ...\com.gravitasmap.app\MapWindow\EBWebView (the shared one is ...\com.gravitasmap.app\EBWebView).
+fn map_data_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_local_data_dir().ok().map(|d| d.join("MapWindow"))
+}
+
+/// Once, when the map window's own folder is made: what the site saved in the map window until 0.9.81 (combat reports, your own carrier,
+/// journeys, view settings: the site's localStorage, about 50 KB) is copied over from the shared folder, so the move loses nothing.
+/// Only while the new folder does not exist yet (never into a folder a map window has used). The shared folder keeps its copy (nothing is
+/// deleted). leveldb's LOCK is not copied (it makes its own). A file that cannot be read only means a fresh store, as a new install has.
+fn carry_store(shared_root: &std::path::Path, own_root: &std::path::Path) -> usize {
+    let rel = std::path::Path::new("EBWebView").join("Default").join("Local Storage").join("leveldb");
+    let (from, to) = (shared_root.join(&rel), own_root.join(&rel));
+    if own_root.exists() || !from.is_dir() || std::fs::create_dir_all(&to).is_err() { return 0; }
+    let mut n = 0;
+    for e in std::fs::read_dir(&from).into_iter().flatten().flatten() {
+        if e.file_name() == "LOCK" || !e.path().is_file() { continue; }
+        if std::fs::copy(e.path(), to.join(e.file_name())).is_ok() { n += 1; }
+    }
+    n
+}
+
 /// The whole site in a normal window. Built on a thread of its own (a window built inside a command never finishes on Windows).
 /// `mode`: a tool of the map window to open at once ("sono", "lenses", "coll" or "pair" = the Devices dialog), nothing = the map itself. Only these words are ever used.
 pub fn open_site(app: &AppHandle, mode: Option<&str>, system: Option<&str>) {
@@ -147,8 +175,13 @@ pub fn open_site(app: &AppHandle, mode: Option<&str>, system: Option<&str>) {
         // the window only ever shows our own site: a link to another place opens in the browser instead (so the Journal hand-over never reaches a foreign page)
         let own_host = url.parse::<tauri::Url>().ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
         let opener = app.clone();
+        let dir = map_data_dir(&app);
+        if let (Some(own), Ok(shared)) = (&dir, app.path().app_local_data_dir()) {
+            let n = carry_store(&shared, own);
+            if n > 0 { crate::store::log(&format!("map window: its own WebView2 folder, the site's saved things copied over ({n} files)")); }
+        }
         let r = url.parse().map(|u| {
-            WebviewWindowBuilder::new(&app, "mapsite", WebviewUrl::External(u))
+            let b = WebviewWindowBuilder::new(&app, "mapsite", WebviewUrl::External(u))
                 .title("GRAVITAS Map")
                 .background_color(tauri::window::Color(11, 7, 22, 255)) // (the page's own dark ground: no white flash while it loads)
                 .inner_size(1400.0, 860.0)
@@ -166,8 +199,8 @@ pub fn open_site(app: &AppHandle, mode: Option<&str>, system: Option<&str>) {
                         Decision::Ignore(why) => { log_once(why); false }
                     }
                 })
-                .on_page_load(|_, p| { if matches!(p.event(), tauri::webview::PageLoadEvent::Finished) { crate::mapfeed::page_loaded(); } })
-                .build()
+                .on_page_load(|_, p| { if matches!(p.event(), tauri::webview::PageLoadEvent::Finished) { crate::mapfeed::page_loaded(); } });
+            match dir { Some(d) => b.data_directory(d), None => b }.build()
         });
         match r {
             Ok(Ok(w)) => { if let Some(h) = hwnd_of(&w) { crate::menu::force_foreground(h); } let _ = w.set_focus(); }
@@ -441,5 +474,25 @@ mod tests {
         assert_eq!(d("https://gravitasmap.com/", Some(now)), Decision::Stay);
         assert!(own_only("gravitasmap.com", &u("https://gravitasmap.com/?app=smap")));
         assert!(!own_only("gravitasmap.com", &u("https://inara.cz/")));
+    }
+
+    /// The map window's own folder (0.9.81) starts with what the site saved in the shared one, once, and is never written over again.
+    #[test]
+    fn the_map_window_keeps_what_the_site_saved() {
+        let base = std::env::temp_dir().join(format!("gv-carry-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (shared, own) = (base.join("shared"), base.join("own"));
+        let ldb = std::path::Path::new("EBWebView").join("Default").join("Local Storage").join("leveldb");
+        std::fs::create_dir_all(shared.join(&ldb)).unwrap();
+        for (f, t) in [("000003.log", "reports"), ("CURRENT", "MANIFEST-000001"), ("MANIFEST-000001", "m"), ("LOCK", "")] { std::fs::write(shared.join(&ldb).join(f), t).unwrap(); }
+        assert_eq!(carry_store(&shared, &own), 3, "everything but LOCK");
+        assert_eq!(std::fs::read_to_string(own.join(&ldb).join("000003.log")).unwrap(), "reports");
+        assert!(!own.join(&ldb).join("LOCK").exists());
+        std::fs::write(shared.join(&ldb).join("000003.log"), "newer").unwrap();
+        assert_eq!(carry_store(&shared, &own), 0, "only once");
+        assert_eq!(std::fs::read_to_string(own.join(&ldb).join("000003.log")).unwrap(), "reports");
+        assert_eq!(carry_store(&base.join("none"), &base.join("own2")), 0, "nothing to carry");
+        assert!(!base.join("own2").exists(), "and nothing made");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

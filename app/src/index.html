@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="themes.css">
 <script src="themes.js"></script>
 <link rel="stylesheet" href="kbcapture.css">
+<link rel="stylesheet" href="hub.css">
 </head>
 <body>
 <div class="win" id="win">
@@ -31,17 +32,23 @@
   <nav class="rail" id="rail" aria-label="Main">
     <span class="pill" id="pill"></span>
     <button class="nav on" data-i18n-title="tip.nav.modes" data-view="hub"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg><span data-i18n="nav.modes"></span></button>
+    <span class="rlbl" data-i18n="nav.favs" data-i18n-title="tip.nav.favs"></span>
     <button class="nav" data-i18n-title="tip.nav.map" data-view="map"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)"/></svg><span data-i18n="nav.map"></span></button>
     <button class="nav" data-i18n-title="tip.nav.combat" data-view="combat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.2"/></svg><span data-i18n="nav.combat"></span></button>
     <button class="nav" data-i18n-title="tip.nav.thargoid" data-view="thargoid"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="nav.thargoid"></span></button>
-    <button class="nav" data-i18n-title="tip.nav.debrief" data-view="debrief"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 15l3-4 3 3 3-5 3 4"/></svg><span data-i18n="nav.debrief"></span></button>
     <button class="nav" data-i18n-title="tip.nav.pvp" data-view="pvp"><svg viewBox="0 0 24 24"><path d="M4 20L14 10M14 4h6v6M20 20L10 10M10 4H4v6"/></svg><span data-i18n="nav.pvp"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.debrief" data-view="debrief"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 15l3-4 3 3 3-5 3 4"/></svg><span data-i18n="nav.debrief"></span></button>
     <button class="nav" data-i18n-title="tip.nav.foot" data-view="foot"><svg viewBox="0 0 24 24"><ellipse cx="8" cy="8" rx="2.6" ry="4.2"/><ellipse cx="16" cy="16" rx="2.6" ry="4.2"/></svg><span data-i18n="nav.foot"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.instance" data-view="instance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/></svg><span data-i18n="nav.instance"></span></button>
     <button class="nav" data-i18n-title="tip.nav.bgs" data-view="bgs"><svg viewBox="0 0 24 24"><path d="M3 20V9M9 20V4M15 20v-8M21 20V7"/><path d="M2 20h20"/></svg><span data-i18n="nav.bgs"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.visits" data-view="visits"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.2l2.8 1.8"/></svg><span data-i18n="nav.visits"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.waypoints" data-view="waypoints"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span data-i18n="nav.waypoints"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.logbook" data-view="logbook"><svg viewBox="0 0 24 24"><path d="M6 3.5h11a2 2 0 0 1 2 2v15H8a2 2 0 0 1-2-2z"/><path d="M6 18.5a2 2 0 0 1 2-2h11"/><path d="M10 8h5M10 11h3"/></svg><span data-i18n="nav.logbook"></span></button>
     <span class="sp"></span>
-    <button class="nav" data-i18n-title="tip.nav.updates" data-view="updates"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v7M8.8 11.2L12 14.4l3.2-3.2"/></svg><span data-i18n="nav.updates"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.sync" data-view="sync"><svg viewBox="0 0 24 24"><path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5"/></svg><span data-i18n="nav.sync"></span></button>
     <button class="nav" data-i18n-title="tip.nav.settings" data-view="prefs"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg><span data-i18n="nav.settings"></span></button>
     <button class="nav" data-i18n-title="tip.nav.about" data-view="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span data-i18n="nav.about"></span></button>
+    <div class="rsz" id="railSize" role="radiogroup" data-i18n-title="tip.rail.size"><span class="rsz-th" aria-hidden="true"></span><button type="button" role="radio" data-rs="s" data-i18n-title="tip.rail.s">S</button><button type="button" role="radio" data-rs="m" data-i18n-title="tip.rail.m">M</button><button type="button" role="radio" data-rs="l" data-i18n-title="tip.rail.l">L</button></div>
   </nav>
 
   <main class="main">
@@ -52,19 +59,18 @@
           <div class="profwrap"><button class="chip profbtn" id="profBtn" data-i18n-title="tip.profbtn" aria-haspopup="true"><span id="profLabel"></span><span class="caret">&#9662;</span></button><div class="profpop card" id="profPop" hidden></div></div></div>
       </div>
       <div class="hub">
-        <div class="grid" id="modes"></div>
-        <p class="note rise" id="driftNote" style="--i:8" hidden data-i18n="drift.note"></p>
-        <div id="hub-sync"></div>
-        <div id="hub-profiles"></div>
-        <div class="card rise" style="--i:8"><h2 data-i18n="journal.title"></h2><ul class="log" id="log" data-i18n-title="tip.journal"></ul><p class="note" data-i18n="journal.note"></p></div>
-        <p class="legal" data-i18n="hub.legal"></p>
+        <div class="hgroups" id="modes"></div>
+        <div class="card lbbox rise" id="lbBox" style="--i:14" tabindex="0" role="button" data-i18n-title="tip.logbook.box"><h2 data-i18n="logbook.h"></h2><p class="note lbsub" data-i18n="logbook.sub"></p><ul class="log" id="log"></ul></div>
+        <p class="note rise" id="driftNote" style="--i:15" hidden data-i18n="drift.note"></p>
+        <div class="grp rise" style="--i:15" data-i18n="hub.g.sync"></div>
+        <div class="two" id="hub-sync"></div>
+        <p class="legal2" data-i18n="hub.legal.short"></p>
       </div>
     </section>
 
     <section class="view" id="v-map" aria-label="map">
       <div class="head rise" style="--i:0"><div><h2 data-i18n="nav.map"></h2><h1 data-i18n="page.map.h1"></h1><p class="sub" data-i18n="page.map.sub"></p></div><button class="btn sm kbgo" data-go="keys" data-i18n-title="tip.kb.go"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span data-i18n="nav.keys"></span></button></div>
-      <nav class="tabs" data-scope="map"><button class="tab on" data-i18n-title="tip.tab.overview" data-tab="overview" data-i18n="tab.overview"></button><button class="tab" data-i18n-title="tip.tab.visits" data-tab="past" data-i18n="tab.past.map"></button></nav>
-      <div class="pane on" id="map-overview"></div><div class="pane" id="map-past"></div>
+      <div class="pane on" id="map-overview"></div>
     </section>
 
     <section class="view" id="v-combat" aria-label="combat">
@@ -91,9 +97,9 @@
     </section>
 
     <section class="view" id="v-foot" aria-label="foot">
-      <div class="head rise" style="--i:0"><div><h2 data-i18n="nav.foot"></h2><h1 data-i18n="page.foot.h1"></h1><p class="sub" data-i18n="page.soon.sub"></p></div><button class="btn sm kbgo" data-go="keys" data-i18n-title="tip.kb.go"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span data-i18n="nav.keys"></span></button></div>
-      <nav class="tabs" data-scope="foot"><button class="tab on" data-i18n-title="tip.tab.overview" data-tab="overview" data-i18n="tab.overview"></button><button class="tab" data-i18n-title="tip.tab.planned" data-tab="past" data-i18n="tab.past.foot"></button></nav>
-      <div class="pane on" id="foot-overview"></div><div class="pane" id="foot-past"></div>
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="nav.foot"></h2><h1 data-i18n="page.foot.h1"></h1><p class="sub" data-i18n="page.foot.sub"></p></div></div>
+      <!-- 0.9.81 (Burak, 9 Dec): a planned page has one card and no Key Bindings button or empty history tab -->
+      <div class="pane on" id="foot-overview"></div>
     </section>
 
 
@@ -103,9 +109,35 @@
       <div class="pane on" id="bgs-defend"></div><div class="pane" id="bgs-changes"></div><div class="pane" id="bgs-overview"></div><div class="pane" id="bgs-trends"></div><div class="pane" id="bgs-squad"></div><div class="pane" id="bgs-tick"></div><div class="pane" id="bgs-report"></div><div class="pane" id="bgs-fmap"></div><div class="pane" id="bgs-edit"></div><div class="pane" id="bgs-setup"></div>
     </section>
 
+    <section class="view" id="v-visits" aria-label="visits">
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="hub.g.intel"></h2><h1 data-i18n="mode.visits.name"></h1><p class="sub" data-i18n="page.visits.sub"></p></div></div>
+      <div class="pane on" id="visits-main"></div>
+    </section>
+
+    <section class="view" id="v-instance" aria-label="instance">
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="hub.g.intel"></h2><h1 data-i18n="mode.instance.name"></h1><p class="sub" data-i18n="page.instance.sub"></p></div></div>
+      <div class="pane on" id="instance-main"></div>
+    </section>
+
+    <section class="view" id="v-waypoints" aria-label="waypoints">
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="hub.g.intel"></h2><h1 data-i18n="mode.waypoints.name"></h1><p class="sub" data-i18n="page.soon.sub"></p></div></div>
+      <div class="narrow"><div class="card rise" style="--i:1"><p class="note" style="margin:0" data-i18n="page.waypoints.plan"></p></div></div>
+    </section>
+
+    <section class="view" id="v-logbook" aria-label="logbook">
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="hub.g.intel"></h2><h1 data-i18n="logbook.h"></h1><p class="sub" data-i18n="page.logbook.sub"></p></div></div>
+      <div class="card rise" style="--i:1"><div class="opt"><div><div data-i18n="logbook.on"></div><small data-i18n="logbook.on.d"></small></div><button class="sw" id="lbOn" type="button" role="switch" aria-checked="true" data-i18n-title="tip.logbook.on"></button></div></div>
+      <div class="card rise" style="--i:2"><div class="lbtools"><input class="txt" id="lbFind" type="text" autocomplete="off" spellcheck="false" data-i18n-title="tip.logbook.find"><span class="note" id="lbCount"></span></div><ul class="log" id="lbList"></ul></div>
+    </section>
+
+    <section class="view" id="v-sync" aria-label="sync">
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="nav.sync"></h2><h1 data-i18n="hub.sync.h"></h1><p class="sub" data-i18n="page.sync.sub"></p></div></div>
+      <div class="narrow" id="sync-main"></div>
+    </section>
+
     <section class="view" id="v-prefs" aria-label="Settings">
       <div class="head rise" style="--i:0"><div><h2 data-i18n="prefs.h2"></h2><h1 data-i18n="prefs.h1"></h1></div></div>
-      <nav class="tabs" data-scope="prefs"><button class="tab on" data-i18n-title="tip.tab.prefs.general" data-tab="general" data-i18n="prefs.tab.general"></button><button class="tab" data-i18n-title="tip.nav.keys" data-tab="keys" data-i18n="nav.keys"></button></nav>
+      <nav class="tabs" data-scope="prefs"><button class="tab on" data-i18n-title="tip.tab.prefs.general" data-tab="general" data-i18n="prefs.tab.general"></button><button class="tab" data-i18n-title="tip.nav.keys" data-tab="keys" data-i18n="nav.keys"></button><button class="tab" data-i18n-title="tip.nav.updates" data-tab="updates" data-i18n="nav.updates"></button></nav>
       <div class="pane on" id="prefs-general"><div class="narrow">
         <h2 class="rise" style="--i:1" data-i18n="prefs.lang"></h2>
         <div class="list rise" style="--i:2" id="langs" role="radiogroup"></div>
@@ -113,14 +145,10 @@
       </div><div class="narrow" id="prefs-x"></div></div>
       <div class="pane" id="prefs-keys">
         <p class="sub" data-i18n="page.keys.sub"></p>
-        <nav class="tabs" data-scope="keys"><button class="tab on" data-i18n-title="tip.tab.main" data-tab="main" data-i18n="menu.tab.main"></button><button class="tab" data-i18n-title="tip.tab.map" data-tab="map" data-i18n="menu.tab.map"></button><button class="tab" data-i18n-title="tip.tab.combat" data-tab="combat" data-i18n="menu.tab.combat"></button><button class="tab" data-i18n-title="tip.tab.thargoid" data-tab="thargoid" data-i18n="menu.tab.thargoid"></button><button class="tab" data-i18n-title="tip.tab.foot" data-tab="foot" data-i18n="menu.tab.foot"></button></nav>
-        <div class="pane on" id="keys-main"></div><div class="pane" id="keys-map"></div><div class="pane" id="keys-combat"></div><div class="pane" id="keys-thargoid"></div><div class="pane" id="keys-foot"></div>
+        <nav class="tabs" data-scope="keys"><button class="tab on" data-i18n-title="tip.tab.main" data-tab="main" data-i18n="menu.tab.main"></button><button class="tab" data-i18n-title="tip.tab.map" data-tab="map" data-i18n="menu.tab.map"></button><button class="tab" data-i18n-title="tip.tab.combat" data-tab="combat" data-i18n="menu.tab.combat"></button></nav>
+        <div class="pane on" id="keys-main"></div><div class="pane" id="keys-map"></div><div class="pane" id="keys-combat"></div>
       </div>
-    </section>
-
-    <section class="view" id="v-updates" aria-label="Updates">
-      <div class="head rise" style="--i:0"><div><h2 data-i18n="nav.updates"></h2><h1 data-i18n="updates.h1"></h1></div></div>
-      <div class="narrow"><div class="card rise" style="--i:1" id="updCard"></div></div>
+      <div class="pane" id="prefs-updates"><div class="narrow"><div class="card" id="updCard"></div></div></div>
     </section>
 
     <section class="view" id="v-about" aria-label="About">
@@ -138,7 +166,7 @@
         <div class="card rise" style="--i:1"><h2 data-i18n="about.thanks.h"></h2><ul class="ab-list" id="thanks"></ul>
           <div class="sqd"><img src="assets/trge-banner.png" alt="Turkish Galactic Empire squadron emblem" width="250" height="75"><p data-i18n="about.trge"></p></div></div>
         <div class="card rise" style="--i:2"><h2 data-i18n="about.apps.h"></h2><ul class="ab-list" id="apps"></ul></div>
-        <div class="card ab-legal rise" style="--i:3"><p class="ab-by" id="abBy"></p><p data-i18n="about.credit"></p></div>
+        <div class="card ab-legal rise" style="--i:3"><p class="ab-by" id="abBy"></p><p data-i18n="hub.legal"></p></div>
       </div>
     </section>
   </main>
@@ -175,6 +203,7 @@
 <script src="feedback.js"></script>
 <script src="prefsx.js"></script>
 <script src="themes-ui.js"></script>
+<script src="logbook.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

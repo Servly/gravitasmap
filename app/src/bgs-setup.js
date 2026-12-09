@@ -7,14 +7,14 @@
   BG.tr = function (k, v) { return window.GVC ? GVC.h.tr(k, v) : k; };
   BG.pollers = BG.pollers || [];
   BG.lang = "en";
-  // one timer for every BGS page: it runs only for pages that are on the screen (never in the background)
+  // one timer for every BGS page: it runs only for pages that are on the screen (GVC.onScreen: the tab is open AND its page is the one shown)
   BG.poll = function (el, fn, ms) {
     BG.pollers = BG.pollers.filter(function (p) { return p.el.isConnected; }); BG.pollers.push({ el: el, fn: fn, ms: ms || 2500, at: 0 });
     if (BG.timer) return;
     BG.timer = setInterval(function () {
       if (document.visibilityState === "hidden") return;
       var now = Date.now(); BG.pollers = BG.pollers.filter(function (p) { return p.el.isConnected; });
-      BG.pollers.forEach(function (p) { if (p.el.offsetParent && now - p.at >= p.ms) { p.at = now; try { p.fn(); } catch (e) {} } });
+      BG.pollers.forEach(function (p) { if (GVC.onScreen(p.el) && now - p.at >= p.ms) { p.at = now; try { p.fn(); } catch (e) {} } });
     }, 500);
   };
   var en = null;                                            // the English texts, for the Discord report (always English)
@@ -35,7 +35,7 @@
       return n ? tr("bgs.names.n", { n: n }) : tr("bgs.names.none");
     }
     // ----- card 1: mode switch -----
-    var c1 = h.card("bgs.set.mode.h", parent); c1.classList.add("bg-mode");
+    var c1 = h.card(null, parent); c1.classList.add("bg-mode");   // (0.9.81: no title repeating the page name, the switch comes first)
     c1.appendChild(h.row(tr("bgs.on"), h.sw(function () { return !!(g && g.settings && g.settings.on); }, function (on) {
       invoke("bgs_settings_set", { key: "on", value: on }).then(function (r) { if (r && r.ok) (g || (g = {})).settings = r.settings; else msg(c1, BG.errText(r && r.error), "err"); });
     }), tr("bgs.on.d"), "tip.bgs.on"));
@@ -94,13 +94,19 @@
     // ----- card 3: reading settings -----
     var c3 = h.card("bgs.read.h", parent); c3.classList.add("bg-read"); var form = mk("div", "bg-form"), inputs = {};
     function num(key, label, tipKey, min, max, step, small) {
-      var l = mk("label"), i = document.createElement("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; h.tip(l, tipKey); inputs[key] = i;
+      var l = mk("label"), i = document.createElement("input"); i.type = "number"; i.className = "txt"; i.min = min; i.max = max; i.step = step; h.tip(l, tipKey); inputs[key] = i;
       l.appendChild(mk("span", null, label)); l.appendChild(i);
       if (small) l.appendChild(mk("small", "bg-fl", small));
       i.onchange = function () {
         var v = parseFloat(i.value); if (isNaN(v)) { show(); return; }
-        var call = key === "low" || key === "high" ? { key: "band", value: [parseFloat(inputs.low.value), parseFloat(inputs.high.value)] } : { key: key, value: v };
-        invoke("bgs_settings_set", call).then(function (r) { if (r && r.ok) { (g || (g = {})).settings = r.settings; msg(c3, tr("bgs.saved"), "ok"); BG.bandChanged && BG.bandChanged(); } else { msg(c3, BG.errText(r && r.error), "err"); } show(); });
+        // 0.9.81: the band is also set on the bar of every BGS tab. The other edge is read fresh from the saved settings, so an older number in this form never writes over it.
+        var ask = key === "low" || key === "high" ? BG.get().then(function (r) {
+          var s = (r && r.settings) || {}, lo = s.low != null ? s.low : parseFloat(inputs.low.value), hi = s.high != null ? s.high : parseFloat(inputs.high.value);
+          return { key: "band", value: key === "low" ? [v, hi] : [lo, v] };
+        }) : Promise.resolve({ key: key, value: v });
+        ask.then(function (call) { return invoke("bgs_settings_set", call); })
+          .then(function (r) { if (r && r.ok) { (g || (g = {})).settings = r.settings; msg(c3, tr("bgs.saved"), "ok"); BG.bandChanged && BG.bandChanged(); } else { msg(c3, BG.errText(r && r.error), "err"); } show(); })
+          .catch(function () { show(); });
       };
       form.appendChild(l);
     }
@@ -114,18 +120,17 @@
     dl.style.cssText = "display:grid;gap:4px;font-size:12.5px;color:var(--dim);margin-top:8px"; dl.appendChild(mk("span", null, tr("bgs.dir"))); dl.appendChild(dir);
     dir.onchange = function () { invoke("bgs_settings_set", { key: "shots_dir", value: dir.value }).then(function (r) { if (r && r.ok) { (g || (g = {})).settings = r.settings; msg(c3, tr("bgs.saved"), "ok"); } else msg(c3, BG.errText(r && r.error), "err"); }); };
     c3.appendChild(dl);
-    // population from Spansh: on by default, one switch
-    var pl = mk("label", "bg-ck"), pc = document.createElement("input"); pc.type = "checkbox"; h.tip(pl, "tip.bgs.pop");
-    pl.style.cssText = "display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"; pl.appendChild(pc); pl.appendChild(mk("span", null, tr("bgs.pop.sw")));
-    pc.onchange = function () { invoke("bgs_settings_set", { key: "population", value: pc.checked }).then(function (r) { if (r && r.ok) { (g || (g = {})).settings = r.settings; msg(c3, tr("bgs.saved"), "ok"); BG.dirty = true; } else msg(c3, BG.errText(r && r.error), "err"); show(); }); };
-    c3.appendChild(pl); c3.appendChild(mk("p", "note", tr("bgs.pop.d")));
+    // population from Spansh: on by default, one switch (0.9.81: a switch row like everywhere else, it was a checkbox)
+    c3.appendChild(h.row(tr("bgs.pop.sw"), h.sw(function () { return !(g && g.settings && g.settings.population === false); }, function (on) {
+      invoke("bgs_settings_set", { key: "population", value: on }).then(function (r) { if (r && r.ok) { (g || (g = {})).settings = r.settings; msg(c3, tr("bgs.saved"), "ok"); BG.dirty = true; } else msg(c3, BG.errText(r && r.error), "err"); if (window.GVC) GVC.poll(); });
+    }), tr("bgs.pop.d"), "tip.bgs.pop"));
     // ----- card: data (export, forget) -----
     var c5 = h.card("bgs.data.h", parent); c5.classList.add("bg-data"); var bx = mk("div", "bg-btns");
     var ex = h.tip(mk("button", "btn", tr("bgs.export")), "tip.bgs.csv"); ex.type = "button";
     ex.onclick = function () {
       invoke("bgs_export_csv").then(function (r) {
         if (!r || !r.ok) { msg(c5, BG.errText(r && r.error), "err"); return; }
-        invoke("save_text_file", { kind: "bgs", text: "\ufeff" + r.csv }).then(function (path) {
+        invoke("save_text_file", { kind: "bgs", text: r.csv }).then(function (path) {
           msg(c5, tr("bgs.export.ok", { f: String(path).split(/[\\/]/).pop() }), "ok");
         }).catch(function () { msg(c5, tr("bgs.export.fail"), "err"); });
       }).catch(function () { msg(c5, tr("bgs.export.fail"), "err"); });
@@ -186,7 +191,6 @@
       Object.keys(inputs).forEach(function (k) { if (document.activeElement !== inputs[k] && s[k] != null) inputs[k].value = s[k]; });
       if (document.activeElement !== idIn && s.inara_id != null) idIn.value = s.inara_id;
       if (document.activeElement !== dir) dir.value = s.shots_dir || "";
-      if (document.activeElement !== pc) pc.checked = s.population !== false;
       cnt.textContent = names(); cnt.className = "bg-msg " + (g.names && g.names.count ? "ok" : "");
     }
     function refresh() { BG.get().then(function (r) { g = r; BG.g = r; show(); if (window.GVC) GVC.poll(); }).catch(function () {}); }

@@ -143,7 +143,11 @@ mod tests {
     #[test]
     fn the_engine_starts_and_answers() {
         let e = Engine::new(true).expect("the engine starts");
-        assert_eq!(e.version, "v0.93.1 a5daee0bc7");
+        // the label names the engine file it ships with: the first 12 hex of the file's SHA-256 (0.9.81; before, it was an old
+        // stamp of the retired plugin's engine). A new copy of the engine without a new label fails here.
+        use sha2::{Digest, Sha256};
+        let h: String = Sha256::digest(ENGINE_JS.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
+        assert_eq!(e.version, format!("42-combat-engine.js sha256 {h}"), "engine/VERSION does not name engine/combat-engine.js");
         e.set_now(1_800_000_000_000);
         e.tick();
         assert!(e.view().is_none(), "no fight yet: no view");

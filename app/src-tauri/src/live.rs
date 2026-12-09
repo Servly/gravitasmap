@@ -11,7 +11,7 @@ use crate::overlay::{self, Game, Win};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::POINT;
@@ -38,6 +38,23 @@ pub static PVP_BUILD: AtomicBool = AtomicBool::new(true);
 pub static HOVER_HIDE: AtomicBool = AtomicBool::new(true);
 /// Preview: made-up fights on the windows (switched from the app's window)
 pub static PREVIEW: AtomicBool = AtomicBool::new(false);
+/// 0.9.81: whose windows the Preview shows (Burak: "each mode its own preview"). PV_ALL = every window, the GRAVITAS menu's Tests card as before;
+/// the others come from each mode's page in the app and show only that mode's windows (host::preview_kind says which window is whose).
+pub static PREVIEW_OF: AtomicU8 = AtomicU8::new(0);
+pub const PV_ALL: u8 = 0;
+pub const PV_COMBAT: u8 = 1;
+pub const PV_TH: u8 = 2;
+pub const PV_DB: u8 = 3;
+pub const PV_PVP: u8 = 4;
+pub const PV_LK: u8 = 5;
+/// A page's name for its preview (combatui.js) to the number above; None = not a preview.
+pub fn preview_code(name: &str) -> Option<u8> {
+    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), _ => None }
+}
+/// ...and back, for combat_info (each page's switch is on only for its own preview).
+pub fn preview_name(of: u8) -> &'static str {
+    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", _ => "all" }
+}
 /// What the menu (or the app's window) asked for, done by this thread: the keys' jobs ("reset", "clear", "report", "hide", "claims", "flip") and
 /// settings changes ("opacity" = 80, or "win.status.on" = false).
 pub static ACTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -171,7 +188,7 @@ fn run() {
     let mut status_seen: Option<(SystemTime, u64)> = None;
     let (mut status_n, mut status_ts, mut status_fed) = (0u32, String::new(), Value::Null);
     // the Thargoid recorder (local file): Status.json's changes and the Journal's key events while Thargoids are about
-    let mut rec = crate::thargoid_rec::Rec::new(crate::store::dir().map(|d| d.join("thargoid-rec")));
+    let mut rec = crate::thargoid_rec::Rec::new(crate::thargoid_rec::dir());
     let mut focus = crate::focus::Focus::default();
     let mut settle_at: Option<Instant> = None;
     let t_start = Instant::now();
@@ -212,7 +229,8 @@ fn run() {
                 DispatchMessageW(&msg);
             }
         }
-        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed)) {
+        // (0.9.81: a Preview keeps the loop going too: a mode's own preview shows its windows with every mode off, no mode is turned on for it)
+        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed) || PREVIEW.load(Ordering::Relaxed)) {
             crate::inputs::set_active(false);
             if !slots.is_empty() {
                 clear(&mut slots);
@@ -274,15 +292,19 @@ fn run() {
         h.th_on = THARGOID_ON.load(Ordering::Relaxed);
         h.foot_on = FOOT_ON.load(Ordering::Relaxed);
         h.db.on = DEBRIEF_ON.load(Ordering::Relaxed);
-        h.db.rules_on = DEBRIEF_RULES.load(Ordering::Relaxed);
+        // (DEBRIEF_RULES now only says whether a PVP fight's graph shows what the log shows: main.rs pvp_get and pvp_pair_get read it)
         h.pvp.on = PVP_ON.load(Ordering::Relaxed);
         h.lk.armed = LOOKOUT_ON.load(Ordering::Relaxed);
         h.pvp.shield_end = PVP_SHIELD.load(Ordering::Relaxed);
         h.pvp.build_in = PVP_BUILD.load(Ordering::Relaxed);
-        // Preview is a look at made-up fights: it turns itself off after 3 minutes, so it can never stay on over a real game by mistake
-        if h.preview && now_secs() - h.preview_t0 > 180.0 { PREVIEW.store(false, Ordering::Relaxed); }
-        if PREVIEW.load(Ordering::Relaxed) != h.preview {
-            h.preview = !h.preview;
+        // Preview is a look at made-up data: it turns itself off after its length (settings preview_s, 10 s by default, 5 to 60; it was a fixed
+        // 3 minutes before 0.9.81, Burak: too long), so it can never stay on over a real game by mistake
+        if h.preview && now_secs() - h.preview_t0 > h.set.preview_s.clamp(5, 60) as f64 { PREVIEW.store(false, Ordering::Relaxed); }
+        let (pv_on, pv_of) = (PREVIEW.load(Ordering::Relaxed), PREVIEW_OF.load(Ordering::Relaxed));
+        if pv_on != h.preview || (pv_on && pv_of != h.preview_of) {
+            // (another mode's preview started while one was on: it starts from its beginning, with its full length)
+            h.preview = pv_on;
+            h.preview_of = pv_of;
             h.preview_t0 = now_secs(); // the COMBAT banner shows first, then the report
             last_draw = Instant::now() - DRAW_EVERY;
         }
@@ -667,16 +689,7 @@ fn run() {
             for mut f in h.pvp.finished.drain(..) {
                 match crate::pvpstore::save(&mut f) { Ok(n) => crate::store::log(&format!("pvp fight saved: {n}")), Err(e) => crate::store::log(&format!("pvp fight not saved: {e}")) }
             }
-            // DEBRIEF: a finished record is kept (debriefs.json), and one asked for in the app's window shows on the HUD for a while
-            if !h.db.finished.is_empty() {
-                if let Ok(mut hist) = crate::history::DHIST.lock() {
-                    if let Some(hist) = hist.as_mut() { for v in h.db.finished.drain(..) { hist.add(&v); } }
-                }
-                h.db.finished.clear();
-            }
-            if let Some(v) = crate::history::DSHOW.lock().ok().and_then(|mut s| s.take()) {
-                if let Some(r) = crate::debrief::Rec::from_value(&v) { h.db.last = Some((r, now_secs() + crate::debrief::REPORT_S)); }
-            }
+            // (DEBRIEF keeps no record and shows no report, Burak 9 Dec 2026: nothing to keep or show here)
             // Preview and a past report show also while this app's window is in front (to see what is set), as the plugin did over EDMC's
             // the windows show over the GAME only: while it is in front, or while the GRAVITAS menu (over the game) is open; never over the desktop
             let force = crate::menu::is_open();

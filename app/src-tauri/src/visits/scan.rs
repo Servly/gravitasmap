@@ -5,7 +5,7 @@
 //! Finished months are written and dropped from memory as the scan goes: the stops of the whole history are never in memory at once.
 use super::arch::{self, cin_of, Entry, Load, MonthData};
 use super::hist::{Hist, Slot, Work};
-use super::parse::{parse_reader, Act, Stop, Tail};
+use super::parse::{parse_reader, Act, Stop, Tail, PARSE_V};
 use super::summary::sum_of;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -55,7 +55,7 @@ struct Scan<'a> {
 }
 
 impl Hist {
-    /// The one scan. Unchanged files are not read (only their size is looked at).
+    /// The one scan. Unchanged files are not read (only their size is looked at). A file read by an older parser is read again (PARSE_V).
     pub fn scan(&self, dir: &Path) {
         let Some(adir) = self.dir.clone() else { return };
         if !self.keep.load(Ordering::SeqCst) { return; }
@@ -69,7 +69,7 @@ impl Hist {
             let mut n: Vec<String> = g.files.keys().cloned().chain(disk.keys().cloned()).collect();
             n.sort();
             n.dedup(); // (a file the game has since deleted keeps its history)
-            let todo = n.iter().filter(|x| match (g.files.get(*x), disk.get(*x)) { (None, Some(_)) => true, (Some(e), Some((s, _))) => e.size != *s, _ => false }).count();
+            let todo = n.iter().filter(|x| match (g.files.get(*x), disk.get(*x)) { (None, Some(_)) => true, (Some(e), Some((s, _))) => e.size != *s || e.pv != PARSE_V, _ => false }).count();
             (n, g.files.is_empty(), todo)
         };
         let bulk = todo > BULK_FILES || (first && todo > 0);
@@ -112,7 +112,7 @@ impl Scan<'_> {
             let cin = cin_of(&carry.tail, &carry.lm);
             let skip = {
                 let g = self.h.lock();
-                g.files.get(name).filter(|e| match disk.get(name) { Some((size, _)) => e.size == *size && e.cin == cin, None => true }).map(|e| Carry { tail: e.tail.clone(), lm: e.lm.clone() })
+                g.files.get(name).filter(|e| match disk.get(name) { Some((size, _)) => e.size == *size && e.cin == cin && e.pv == PARSE_V, None => true }).map(|e| Carry { tail: e.tail.clone(), lm: e.lm.clone() })
             };
             if let Some(c) = skip { carry = c; self.progress(i + 1); continue; }
             let Some((_, path)) = disk.get(name) else { continue };
@@ -146,7 +146,7 @@ impl Scan<'_> {
         // (the head actions need a stop of the file before: with no carried-over state there is none and they are dropped)
         let (pre, pm) = if carry.lm.is_empty() { (Vec::new(), String::new()) } else { (p.pre, carry.lm.clone()) };
         let pm = if pre.is_empty() { String::new() } else { pm };
-        let ent = Entry { size: p.size, cin, tail: p.tail.clone(), ms: by_m.keys().cloned().collect(), lm: lm.clone(), pm };
+        let ent = Entry { size: p.size, cin, tail: p.tail.clone(), ms: by_m.keys().cloned().collect(), lm: lm.clone(), pm, pv: PARSE_V };
         if self.replace(name, ent, by_m, pre).is_err() { self.h.damaged(); return None; }
         self.parsed += 1;
         Some(Carry { tail: p.tail, lm })

@@ -1,15 +1,27 @@
 "use strict";
-// The Combat controls, ONE set of them for the app's window and for the GRAVITAS menu over the game (Ctrl+Shift+G): both build their pages from
+// The Combat controls, ONE set of them for the app's window and for the GRAVITAS menu over the game (Ctrl+Shift+K): both build their pages from
 // this file, so they are the same things in the same state. The Rust side keeps the state (settings.json); this file shows it and sends changes.
 (function () {
   var T = window.__TAURI__ || {};
   var invoke = T.core && T.core.invoke;
   var tr = function (k, v) { return k; };       // set by init
   var getLang = function () { return "en"; };
+  var shortRows = false;   // 0.9.81: set by the app's pages only (app.js GVC.init short: true): every window list there has short rows with a Settings button. The GRAVITAS menu over the game keeps the full rows.
   var toast = function () {};
   var S = {}, info = {}, ov = {}, extra = {}, roots = [], timer = null;
   var renders = [];                              // every control's own "show the state" function
+  var menuKey = null, menuKeyAsked = false;     // 0.9.81: the GRAVITAS menu key ("Ctrl+Shift+K"), for the app's Thargoid windows note (asked once)
+  var plSeq = 0;                                 // ids for the rows of a row list (rowList)
 
+  // 0.9.81: a kept fight's or hunt's date in the APP's language, never the PC's (a Turkish Windows showed "08 Ara" on an English page).
+  // The same six languages as visits-data.js G.locale, 24-hour clock as everywhere else in GRAVITAS.
+  function locOf(code) { code = String(code || "en").toLowerCase(); if (code === "pt-br" || code === "pt") return "pt-BR"; code = code.slice(0, 2); return code === "de" || code === "es" || code === "fr" || code === "ru" ? code : "en"; }
+  var whenFmt = null, whenLoc = "";
+  function when(t) {
+    var l = locOf(getLang());
+    if (l !== whenLoc) { whenLoc = l; try { whenFmt = new Intl.DateTimeFormat(l, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch (e) { whenFmt = null; } }
+    return whenFmt ? whenFmt.format(new Date(t)) : new Date(t).toISOString().slice(0, 16).replace("T", " ");
+  }
   function $$w(el, sel) { return Array.prototype.slice.call(el.querySelectorAll(sel)); }
   function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function card(titleKey, parent) { var c = mk("div", "card"); if (titleKey) c.appendChild(mk("h2", null, tr(titleKey))); parent.appendChild(c); return c; }
@@ -30,6 +42,8 @@
   function op(name, value) { if (invoke) invoke("combat_op", { name: name, value: value }); }
   var WHEN = [["always", "Main panel"], ["main_l", "Main panel left"], ["main_r", "Main panel right"], ["main_t", "Main panel top"], ["ext", "Left panel (1)"], ["comms", "Comms panel (2)"],
               ["role", "Role panel (3)"], ["int", "Right panel (4)"], ["role_l", "Role panel (3) left"], ["role_t", "Role panel (3) top"], ["int_t", "Right panel (4) top"]];
+  // the "Shows with" list in groups, one group for each game panel (the window rows and the app's Overlay page)
+  var PANELS = [["menu.w.g.main", ["always", "main_l", "main_r", "main_t"]], ["menu.w.g.left", ["ext"]], ["menu.w.g.comms", ["comms"]], ["menu.w.g.role", ["role", "role_l", "role_t"]], ["menu.w.g.right", ["int", "int_t"]]];
   var SNAPS = [["left", "menu.w.snap.left"], ["centre", "menu.w.snap.centre"], ["right", "menu.w.snap.right"], ["top", "menu.w.snap.top"], ["bottom", "menu.w.snap.bottom"]];
   function set(key, value) { if (invoke) invoke("combat_setting", { key: key, value: value }); var p = key.split("."), o = S; for (var i = 0; i < p.length - 1; i++) { o = o[p[i]] = o[p[i]] || {}; } o[p[p.length - 1]] = value; }
   function rng(key, lo, hi, unit) {
@@ -47,7 +61,7 @@
   // the Thargoid page's own windows
   var TWINS = [["thargoid", "Thargoid (Xeno Hunt)"], ["xenoreport", "Xeno Hunt report"]];
   // the Debrief page's own windows
-  var DWINS = [["inputs", "Input display"], ["debrief", "Debrief report"]];
+  var DWINS = [["inputs", "Input display"]];   // (the "debrief" report window is gone, Burak 8 and 9 Dec 2026: Debrief keeps no record)
   // the PVP page's own window
   var PWINS = [["pvp", "PVP mode chip"]];
   // the keys' jobs that are worth a button (flip free look is not: the game's own button does that)
@@ -57,47 +71,133 @@
                ["drop_lost", "menu.k.droplost"], ["sc_ends", "menu.k.scends"]];
   var DEFAULT_COLOUR = "#ff7100";
 
-  /** A kept list (fights or hunts): pick one, read it, copy it, show it on the game, delete it (with undo), star it. */
+  // 0.9.81 (Burak: "all of them alike, and fitting the theme"): a kept list as rows, the one look of every history list in the app (Fight history,
+  // Hunt history, PVP fights): the date, then the line; the picked row lit. A listbox: arrows, Page Up and Down, Home and End move the pick as in
+  // a select box. The look is hub.css .plist / .pl-r, from the theme's colours (accent, lines, dim text).
+  function rowList(label, tipKey, onPick) {
+    var L = mk("div", "plist"), uid = "pl" + (++plSeq), n = 0, at = -1;
+    L.setAttribute("role", "listbox"); L.tabIndex = 0; L.setAttribute("aria-label", label); tip(L, tipKey);
+    // shows `at` (lit, aria-selected), and in sight only after a key or a click (`see`): a refill never scrolls the page
+    function mark(see) {
+      $$w(L, ".pl-r").forEach(function (r, i) { var on = i === at; r.classList.toggle("on", on); r.setAttribute("aria-selected", on ? "true" : "false"); if (on) L.setAttribute("aria-activedescendant", r.id); });
+      if (at < 0) L.removeAttribute("aria-activedescendant");
+      var r = see && L.children[at]; if (r && r.scrollIntoView) r.scrollIntoView({ block: "nearest" });
+    }
+    function pick(i) { if (!n) return; i = Math.max(0, Math.min(i, n - 1)); if (i === at) return; at = i; mark(true); onPick(at); }
+    L.onkeydown = function (e) {
+      var k = e.key; if (!n) return;
+      var to = k === "ArrowDown" ? at + 1 : k === "ArrowUp" ? at - 1 : k === "Home" ? 0 : k === "End" ? n - 1 : k === "PageDown" ? at + 7 : k === "PageUp" ? at - 7 : null;
+      if (to == null) return; e.preventDefault(); pick(to);
+    };
+    return {
+      el: L,
+      /** rows = [[date, line], ...]; `to` = the row to pick (kept in range: an empty list that gets its first row picks it) */
+      fill: function (rows, to) {
+        L.innerHTML = ""; n = rows.length;
+        rows.forEach(function (x, i) {
+          var r = mk("div", "pl-r"); r.id = uid + "-" + i; r.setAttribute("role", "option");
+          r.appendChild(mk("span", "pl-d", x[0])); r.appendChild(mk("span", "pl-l", x[1]));
+          r.onclick = function () { pick(i); }; L.appendChild(r);
+        });
+        at = n ? Math.max(0, Math.min(to || 0, n - 1)) : -1; mark(false);
+      },
+      at: function () { return at; }
+    };
+  }
+
+  /** A kept list (fights or hunts): pick one, read it, copy it, show it on the game, delete it (with undo), star it. The list is rowList's rows. */
   function pastList(p, o) {
     var c = card(o.h, p), pre = o.pre;
     c.appendChild(mk("p", "note", tr(o.note)));
-    var sel = mk("select", "sel"); sel.size = 8; sel.style.cssText = "width:100%;margin:8px 0"; c.appendChild(sel);
+    var items = [], sig = null;
+    var L = rowList(tr(o.h), o.tip, function () { text(); }); c.appendChild(L.el);
     var bar = mk("div", "opt"), b1 = mk("button", "btn", tr("past.copy")), b2 = mk("button", "btn", tr("past.show")), b5 = tip(mk("button", "btn", tr("past.fav")), "tip.past.fav"), b3 = mk("button", "btn", tr("past.del")), b4 = mk("button", "btn", tr("past.undo"));
-    tip(sel, o.tip); tip(b1, "tip.past.copy"); tip(b2, "tip.past.show"); tip(b3, "tip.past.del"); tip(b4, "tip.past.undo"); b4.hidden = true;
+    tip(b1, "tip.past.copy"); tip(b2, "tip.past.show"); tip(b3, "tip.past.del"); tip(b4, "tip.past.undo"); b4.hidden = true;
     [b1, b2, b5, b3, b4].forEach(function (b) { bar.appendChild(b); }); c.appendChild(bar);
     var pre_ = mk("pre", "note"); pre_.style.cssText = "white-space:pre-wrap;user-select:text;max-height:260px;overflow:auto"; c.appendChild(pre_);
-    var items = [], sig = null;
-    function chosen() { var i = sel.selectedIndex; return i >= 0 ? items[i] : null; }
+    function chosen() { var i = L.at(); return i >= 0 ? items[i] || null : null; }
     function text() {
       var x = chosen(); [b1, b2, b3, b5].forEach(function (b) { b.disabled = !x; });
       b5.textContent = tr(x && x.fav ? "past.unfav" : "past.fav"); tip(b5, x && x.fav ? "tip.past.unfav" : "tip.past.fav");
       if (!x) { pre_.textContent = tr(o.none); return; }
       invoke(pre + "_report", { t0: x.t0, lang: getLang() }).then(function (r) { pre_.textContent = r ? r.details : ""; });
     }
-    function fill(pick, keep) {
+    function fill(pick_, keep) {
       if (!invoke) return;
       invoke(pre + "_list", { lang: getLang() }).then(function (a) {
-        items = a; sel.innerHTML = ""; sig = JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; }));
-        a.forEach(function (it, i) { var o2 = mk("option", null, (it.fav ? "\u2605 " : "") + (it.t0 ? new Date(it.t0).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "?") + "  " + it.line); o2.value = i; sel.appendChild(o2); });
-        var at = Math.min(pick || 0, a.length - 1);
-        if (keep != null) a.forEach(function (it, i) { if (it.t0 === keep) at = i; });
-        if (a.length) sel.selectedIndex = at;
+        items = a; sig = JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; }));
+        var to = pick_ || 0;
+        if (keep != null) a.forEach(function (it, i) { if (it.t0 === keep) to = i; });
+        L.fill(a.map(function (it) { return [(it.fav ? "\u2605 " : "") + (it.t0 ? when(it.t0) : "?"), it.line]; }), to);
         text();
       }).catch(function () {});
     }
-    sel.onchange = text;
     b1.onclick = function () { var x = chosen(); if (x) invoke(pre + "_report", { t0: x.t0, lang: getLang() }).then(function (r) { if (r && navigator.clipboard) navigator.clipboard.writeText(r.text).then(function () { toast(tr("past.copied")); }); }); };
     b2.onclick = function () { var x = chosen(); if (x) { invoke(pre + "_show", { t0: x.t0 }); toast(tr("past.shown")); } };
     b5.onclick = function () { var x = chosen(); if (x) invoke(pre + "_fav", { t0: x.t0, on: !x.fav }).then(function () { fill(0, x.t0); }); };
-    b3.onclick = function () { var x = chosen(), i = sel.selectedIndex; if (!x) return; invoke(pre + "_delete", { t0: x.t0 }).then(function () { fill(i); b4.hidden = false; setTimeout(function () { b4.hidden = true; }, 8000); }); };
+    b3.onclick = function () { var x = chosen(), i = L.at(); if (!x) return; invoke(pre + "_delete", { t0: x.t0 }).then(function () { fill(i); b4.hidden = false; setTimeout(function () { b4.hidden = true; }, 8000); }); };
     b4.onclick = function () { invoke(pre + "_undo").then(function () { b4.hidden = true; fill(0); }); };
     p._pastFill = fill; fill(0);
-    setInterval(function () {
-      if (!invoke || !c.offsetParent) return; // (only while the page is on the screen)
+    every(3000, c, function () {   // (only while the card is on the screen)
+      if (!invoke) return;
       invoke(pre + "_list", { lang: getLang() }).then(function (a) {
-        if (JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; })) !== sig) { var x = chosen(); fill(sel.selectedIndex, x ? x.t0 : null); }
+        if (JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; })) !== sig) { var x = chosen(); fill(L.at(), x ? x.t0 : null); }
       }).catch(function () {});
-    }, 3000);
+    });
+  }
+
+  // the PVP mode's three switches: the same in the GRAVITAS menu's PVP card (pvpmode) and on the app's PVP page (pvpapp, 0.9.81)
+  function pvpRows(c) {
+    c.appendChild(row(tr("pvp.on"), sw(function () { return !!info.pvp; }, function (n) { if (invoke) invoke("mode_set", { name: "pvp", on: n }); }), tr("pvp.on.d"), "tip.pvp.on"));
+    c.appendChild(row(tr("pvp.shield"), sw(function () { return !!info.pvp_shield; }, function (n) { if (invoke) invoke("mode_set", { name: "pvp_shield", on: n }); }), tr("pvp.shield.d"), "tip.pvp.shield"));
+    c.appendChild(row(tr("pvp.build"), sw(function () { return info.pvp_build !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "pvp_build", on: n }); }), tr("pvp.build.d"), "tip.pvp.build"));
+    // 0.9.81 (Burak, 9 Dec): the Observations switch came here from Debrief, its report is gone and it only changes a PVP fight's graph
+    // (the setting keeps its name, debrief_rules, so a saved choice stays)
+    c.appendChild(row(tr("pvp.obs.on"), sw(function () { return !!info.debrief_rules; }, function (n) { if (invoke) invoke("mode_set", { name: "debrief_rules", on: n }); }), tr("pvp.obs.on.d"), "tip.pvp.obs"));
+  }
+
+  // the Claims undo button and its "last reset" line (the Claims card in the menu, Quick actions in the app):
+  // a second click within 4 s confirms (no browser dialog), the first one only changes the button
+  function claimsUndo() {
+    var st = mk("p", "note"), b = tip(mk("button", "btn", tr("menu.claims.undo")), "tip.claims.undo"), armed = 0, back = null;
+    function disarm() { armed = 0; clearTimeout(back); b.textContent = tr("menu.claims.undo"); b.classList.remove("warn"); }
+    b.onclick = function () {
+      if (armed) { disarm(); op("claims.undo", {}); return; }
+      armed = 1; b.textContent = tr("menu.claims.undo.sure"); b.classList.add("warn");
+      back = setTimeout(disarm, 4000);
+    };
+    renders.push(function () { var at = extra.claims_reset; st.textContent = at ? tr("menu.claims.at", { at: at }) : tr("menu.claims.none"); b.disabled = !at; });
+    return { st: st, b: b };
+  }
+  // the two Claims switches
+  function claimSw(c) {
+    c.appendChild(row(tr("menu.claims.bonds"), sw(function () { return S.claim_bonds !== false; }, function (n) { set("claim_bonds", n); }), tr("menu.claims.bonds.d"), "tip.claims.bonds"));
+    c.appendChild(row(tr("menu.claims.note"), sw(function () { return S.claims_note !== false; }, function (n) { set("claims_note", n); }), tr("menu.claims.note.d"), "tip.claims.note"));
+  }
+  // one of the keys' jobs (ACTS) as a button
+  function actBtn(name) {
+    var x = ACTS.filter(function (z) { return z[0] === name; })[0], b = tip(mk("button", "btn", tr(x[1])), "tip.act." + name);
+    b.onclick = function () { if (invoke) invoke("combat_action", { name: name }); }; return b;
+  }
+  // a behaviour switch from FLAGS, as a row
+  function flagRow(key) {
+    var f = FLAGS.filter(function (z) { return z[0] === key; })[0];
+    return row(tr(f[1]), sw(function () { return S[key]; }, function (n) { set(key, n); }), key === "always" ? tr("menu.k.always.d") : undefined, "tip.k." + key);
+  }
+  // the free look button and the line that says what free look sees now
+  function lookRows(c) {
+    var lb = mk("select", "sel"); [["m3", "Mouse 3 (middle)"], ["m4", "Mouse 4"], ["m5", "Mouse 5"]].forEach(function (o) { var e = mk("option", null, o[1]); e.value = o[0]; lb.appendChild(e); });
+    lb.onchange = function () { set("look_btn", lb.value); };
+    renders.push(function () { if (S.look_btn && document.activeElement !== lb) lb.value = S.look_btn; });
+    c.appendChild(row(tr("menu.k.lookbtn"), lb, tr("menu.k.lookbtn.d"), "tip.k.lookbtn"));
+    c.appendChild(row(tr("menu.k.lookhold"), sw(function () { return S.look_hold; }, function (n) { set("look_hold", n); }), undefined, "tip.k.lookhold"));
+    var li = mk("p", "note"); li.style.cssText = "font-size:11.5px;margin-top:10px"; c.appendChild(li);
+    renders.push(function () { li.textContent = info.look || ""; });
+  }
+  // the Combat mode's state line under its switch
+  function combatState(c) {
+    var st = mk("p", "note"); c.appendChild(st);
+    renders.push(function () { st.textContent = !info.on ? tr("combat.state.off") : info.error ? info.error : tr("combat.state.on", { shown: info.shown || 0, windows: info.windows || 0 }); });
   }
 
   var SEC = {
@@ -108,29 +208,64 @@
       c.appendChild(row(tr("menu.mode.combat"), sw(function () { return info.on; }, function (n) { if (invoke) invoke("combat_set", { on: n }); }), tr("menu.mode.combat.d"), "tip.combat.on"));
       c.appendChild(row(tr("menu.mode.thargoid"), sw(function () { return info.thargoid !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "thargoid", on: n }); }), tr("menu.mode.thargoid.d"), "tip.mode.thargoid.on"));
       c.appendChild(row(tr("menu.mode.foot"), sw(function () { return info.foot !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "foot", on: n }); }), tr("menu.mode.foot.d"), "tip.mode.foot.on"));
-      var st = mk("p", "note"); c.appendChild(st);
-      renders.push(function () { st.textContent = !info.on ? tr("combat.state.off") : info.error ? info.error : tr("combat.state.on", { shown: info.shown || 0, windows: info.windows || 0 }); });
+      combatState(c);
+    },
+    /** 0.9.81, the app's Combat page: only its own mode switch (Thargoid's is on its own page: thmode, On Foot is planned).
+     *  The GRAVITAS menu over the game keeps modes, with all three. */
+    cbmode: function (p) {
+      var c = card(null, p);
+      c.appendChild(row(tr("menu.mode.combat"), sw(function () { return info.on; }, function (n) { if (invoke) invoke("combat_set", { on: n }); }), tr("menu.mode.combat.d"), "tip.combat.on"));
+      c.appendChild(mk("p", "note", tr("cb.mode.note")));
+      combatState(c);
+    },
+    /** 0.9.81, the app's Thargoid page: its mode switch (it was on the Combat page) */
+    thmode: function (p) {
+      var c = card(null, p);
+      c.appendChild(row(tr("menu.mode.thargoid"), sw(function () { return info.thargoid !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "thargoid", on: n }); }), tr("menu.mode.thargoid.d"), "tip.mode.thargoid.on"));
+      c.appendChild(mk("p", "note", tr("th.mode.note")));
     },
     /** the few jobs the keys do, as buttons */
     actions: function (p) {
       var c = card("menu.combat.actions", p), a = mk("div", "acts");
-      ACTS.forEach(function (x) { var b = tip(mk("button", "btn", tr(x[1])), "tip.act." + x[0]); b.onclick = function () { if (invoke) invoke("combat_action", { name: x[0] }); }; a.appendChild(b); });
+      ACTS.forEach(function (x) { a.appendChild(actBtn(x[0])); });
       c.appendChild(a);
     },
+    /** 0.9.81, the app's Combat page: the same buttons in groups, with the Claims undo next to the other Claims buttons */
+    cbacts: function (p) {
+      var c = card("menu.combat.actions", p);
+      function grp(k, names) { c.appendChild(mk("div", "ogrp", tr(k))); var a = mk("div", "acts"); names.forEach(function (n) { a.appendChild(actBtn(n)); }); c.appendChild(a); return a; }
+      grp("cb.act.g.fight", ["reset", "clear"]);
+      grp("cb.act.g.report", ["report", "report_clear"]);
+      var u = claimsUndo(); grp("cb.act.g.claims", ["claims", "claims_show", "claims_restore"]).appendChild(u.b); c.appendChild(u.st);
+      grp("cb.act.g.win", ["hide"]);
+    },
     windows: function (p, which) {
-      var pv = which === "pvp", db = which === "db" || pv, th = which === "th" || db, mp = which === "map", list = mp ? [["sysmap", "System map"]] : pv ? PWINS : which === "db" ? DWINS : th ? TWINS : WINS;
-      var c = card(mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
+      // li (0.9.81): only the two Local Instance rows, for the app's Local Instance page (the same rows as in Combat > Windows)
+      // cb (0.9.81): the app's Combat > Windows: the Combat windows without the System map (Overlay page) and the two Local Instance ones
+      // (Local Instance page), each row only its name, On and a Settings button that opens the rest below it.
+      // 0.9.81 (Burak: "the default style for every similar content"): every window list on the app's pages has these short rows (shortRows),
+      // Thargoid, Debrief, PVP and Local Instance too. The GRAVITAS menu over the game keeps the full rows.
+      var cb = which === "cb", short = cb || shortRows;
+      var li = which === "li", pv = which === "pvp", db = which === "db" || pv, th = which === "th" || db, mp = which === "map";
+      var list = cb ? WINS.filter(function (x) { return ["sysmap", "lookout", "lookwarn"].indexOf(x[0]) < 0; }) : li ? WINS.filter(function (x) { return x[0] === "lookout" || x[0] === "lookwarn"; }) : mp ? [["sysmap", "System map"]] : pv ? PWINS : which === "db" ? DWINS : th ? TWINS : WINS;
+      var c = card(li ? "page.instance.win" : mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
       var need = mk("p", "note"); c.appendChild(need);
-      renders.push(function () { need.textContent = mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
-      if (!th && !mp) {
+      // 0.9.81, the app's Thargoid and PVP pages: the note says where Edit HUD is (a button in the GRAVITAS menu over the game, opened by its key)
+      var keyNote = shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : null;   // (+ "0": the same without the key)
+      if (keyNote && !menuKeyAsked && invoke) { menuKeyAsked = true; invoke("hotkeys_get").then(function (a) { (a || []).forEach(function (k) { if (k[0] === "menu" && k[1]) menuKey = k[1]; }); }).catch(function () {}); }
+      renders.push(function () { need.textContent = keyNote ? (menuKey ? tr(keyNote, { key: menuKey }) : tr(keyNote + "0")) : mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
+      if (!th && !mp && !li) {
         c.appendChild(row(tr("menu.w.auto"), sw(function () { return S.auto; }, function (n) { set("auto", n); }), tr("menu.w.auto.d"), "tip.w.auto"));
         c.appendChild(row(tr("menu.k.bg"), sw(function () { return S.bg; }, function (n) { set("bg", n); }), tr("menu.k.bg.d"), "tip.w.bg"));
         var top = mk("div", "opt"), def = mk("button", "btn", tr("menu.w.defaults")); tip(def, "tip.w.defaults"); def.onclick = function () { op("defaults", {}); };
         top.appendChild(mk("div", null, tr("menu.w.defaults.d"))); top.appendChild(def); c.appendChild(top);
       }
+      // 0.9.81 (Burak, 9 Dec): Always show is ONE setting for both Local Instance windows, so the app's page has one switch above them
+      // (it was in both rows: flipping one flipped the other). The GRAVITAS menu keeps it in each row.
+      if (li) c.appendChild(row(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) { if (invoke) invoke("mode_set", { name: "lookout_always", on: n }); }), tr("win.lkalways.d"), "tip.win.lkalways"));
       // each window is one row (rows.css): its name on the left, its controls grouped on the right in a fixed order:
       // On, Perspective, Shows with, Colour (Apply, Default), Default position (no arrows: windows are dragged in Edit HUD)
-      var GROUPS = [["menu.w.g.main", ["always", "main_l", "main_r", "main_t"]], ["menu.w.g.left", ["ext"]], ["menu.w.g.comms", ["comms"]], ["menu.w.g.role", ["role", "role_l", "role_t"]], ["menu.w.g.right", ["int", "int_t"]]];
+      var GROUPS = PANELS;
       list.forEach(function (x) {
         var key = x[0], r = mk("div", "rw"), tt = mk("div", "rw-t"), cs = mk("div", "rw-c");
         tt.appendChild(mk("div", "wname", x[1]));
@@ -143,11 +278,29 @@
             if (invoke) invoke("mode_set", { name: "lookout", on: anyOn });
           }), "tip.win.on"));
           // (both windows: shown whichever panel of the game is open, the lobby and the operations page too)
-          cs.appendChild(cg(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) {
+          if (!li) cs.appendChild(cg(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) {
             if (invoke) invoke("mode_set", { name: "lookout_always", on: n });
           }), "tip.win.lkalways"));
         } else cs.appendChild(cg(tr("win.on"), sw(function () { return S.win && S.win[key] && S.win[key].on; }, function (n) { set("win." + key + ".on", n); }), "tip.win.on"));
-        cs.appendChild(cg(tr("win.persp"), sw(function () { var w = S.win && S.win[key]; return !w || w.persp !== false; }, function (n) { set("win." + key + ".persp", n); }), "tip.win.persp"));
+        var xs = cs;   // (where the other controls go: in the row, or (cb) in a part below it that the Settings button opens)
+        if (short) {
+          xs = mk("div", "rw-x"); xs.hidden = true;
+          var more = tip(mk("button", "btn sm ghost more", tr("win.more")), th ? "tip.win.more2" : "tip.win.more"); more.setAttribute("aria-expanded", "false");   // (Thargoid, Debrief, PVP: no Shows with)
+          more.onclick = function () { var o = xs.hidden; xs.hidden = !o; more.setAttribute("aria-expanded", o ? "true" : "false"); };
+          cs.appendChild(more);
+        }
+        xs.appendChild(cg(tr("win.persp"), sw(function () { var w = S.win && S.win[key]; return !w || w.persp !== false; }, function (n) { set("win." + key + ".persp", n); }), "tip.win.persp"));
+        // 0.9.81 (the app's short rows only): this window's own dark ground, the same setting as in Edit HUD (editor.js): 0 % = none, not set yet =
+        // the global switch (Combat > Windows) at its level, about 75 %. Default position puts it back to the global one.
+        if (short) {
+          var gd = mk("div", "rng"), gi = document.createElement("input"), gb = mk("b");
+          gi.type = "range"; gi.min = 0; gi.max = 100; gi.step = 5;
+          var gNow = function () { var w = S.win && S.win[key], g = w && w.ground != null ? w.ground : -1; return g >= 0 ? g : (S.bg ? 75 : 0); };
+          gi.oninput = function () { gb.textContent = gi.value + "%"; };
+          gi.onchange = function () { set("win." + key + ".ground", parseInt(gi.value, 10)); };
+          renders.push(function () { if (document.activeElement !== gi) { var g = gNow(); gi.value = g; gb.textContent = g + "%"; } });
+          gd.appendChild(gi); gd.appendChild(gb); xs.appendChild(cg(tr("win.ground"), gd, "tip.win.ground"));
+        }
         var sel = mk("select", "sel");
         if (!th) GROUPS.forEach(function (g) {
           var og = document.createElement("optgroup"); og.label = tr(g[0]);
@@ -156,21 +309,36 @@
         });
         sel.onchange = function () { set("win." + key + ".when", sel.value); };
         renders.push(function () { var w = S.win && S.win[key]; if (w && document.activeElement !== sel) sel.value = w.when; });
-        if (!th) cs.appendChild(cg(tr("win.where"), sel, "tip.win.where"));
+        if (!th) xs.appendChild(cg(tr("win.where"), sel, "tip.win.where"));
         var col = document.createElement("input"), pend = false; col.type = "color"; col.className = "swatch";
         var okb = mk("button", "btn sm", tr("col.apply")), dfb = mk("button", "btn sm ghost", tr("col.default")); okb.hidden = true;
         col.oninput = function () { pend = true; okb.hidden = false; };
         okb.onclick = function () { set("win." + key + ".colour", col.value); pend = false; okb.hidden = true; };
         dfb.onclick = function () { col.value = DEFAULT_COLOUR; set("win." + key + ".colour", DEFAULT_COLOUR); pend = false; okb.hidden = true; };
-        var cw = cg(tr("win.colour"), col, "tip.win.colour"); cw.appendChild(okb); cw.appendChild(dfb); tip(okb, "tip.col.apply"); tip(dfb, "tip.col.default"); cs.appendChild(cw);
+        var cw = cg(tr("win.colour"), col, "tip.win.colour"); cw.appendChild(okb); cw.appendChild(dfb); tip(okb, "tip.col.apply"); tip(dfb, "tip.col.default"); xs.appendChild(cw);
         renders.push(function () { var w = S.win && S.win[key]; if (w && !pend && document.activeElement !== col) col.value = w.colour; });
-        var rs = mk("button", "btn sm ghost", tr("menu.w.defpos")); rs.title = tr("menu.w.defpos.d"); rs.onclick = function () { op("reset", { key: key }); }; cs.appendChild(rs);
+        var rs = mk("button", "btn sm ghost", tr("menu.w.defpos")); rs.title = tr("menu.w.defpos.d"); rs.onclick = function () { op("reset", { key: key }); }; xs.appendChild(rs);
         var zf = mk("button", "btn sm ghost", tr("menu.w.front")), zb = mk("button", "btn sm ghost", tr("menu.w.back"));
         tip(zf, "tip.w.front"); tip(zb, "tip.w.back");
         zf.onclick = function () { op("zorder", { key: key, dir: "front" }); }; zb.onclick = function () { op("zorder", { key: key, dir: "back" }); };
-        cs.appendChild(zf); cs.appendChild(zb);
-        r.appendChild(tt); r.appendChild(cs); c.appendChild(r);
+        xs.appendChild(zf); xs.appendChild(zb);
+        r.appendChild(tt); r.appendChild(cs); if (xs !== cs) r.appendChild(xs); c.appendChild(r);
       });
+      // 0.9.81 (Burak: "each mode its own preview", 10 s by default and its length can be set): the app's window lists end with their mode's
+      // Preview (combat_preview with the mode: only this mode's windows, no mode is turned on) and the length, shared by all modes (preview_s).
+      // Only the windows turned on show (Burak: "only the panels he turned on", host.rs draws a window only when it is on): with none on,
+      // the switch says so and nothing starts. The GRAVITAS menu over the game keeps its one Tests switch (every window).
+      if (shortRows && (cb || th || li)) {
+        var pvn = cb ? "combat" : li ? "li" : pv ? "pvp" : which === "db" ? "db" : "th";
+        var pg = mk("div", "ogrp", tr("win.preview.h")); c.appendChild(pg);
+        var anyOn = function () { return list.some(function (x) { var w = S.win && S.win[x[0]], lk = x[0] === "lookout" || x[0] === "lookwarn"; return !!(w && w.on) && (!lk || !!info.lookout); }); };
+        var pvb = sw(function () { return !!info.preview && info.preview_of === pvn; }, function (n) {
+          if (n && !anyOn()) { pvb.setAttribute("aria-checked", "false"); toast(tr("win.preview.none")); return; }
+          if (invoke) invoke("combat_preview", { on: n, mode: pvn });
+        });
+        c.appendChild(row(tr("win.preview"), pvb, tr("win.preview.d"), "tip.win.preview"));
+        c.appendChild(row(tr("win.preview.len"), rng("preview_s", 5, 60, " s"), tr("win.preview.len.d"), "tip.win.preview.len"));
+      }
     },
     /** profiles: the windows set up for a ship, kept under a name; switched by itself when you board that ship */
     profiles: function (p) {
@@ -233,26 +401,17 @@
     },
     /** the Claims reset line */
     claims: function (p) {
-      var c = card("menu.claims.h", p), st = mk("p", "note"), b = mk("button", "btn", tr("menu.claims.undo"));
-      tip(b, "tip.claims.undo");
-      // a second click within 4 s confirms (no browser dialog): the first one only changes the button
-      var armed = 0, back = null;
-      function disarm() { armed = 0; clearTimeout(back); b.textContent = tr("menu.claims.undo"); b.classList.remove("warn"); }
-      b.onclick = function () {
-        if (armed) { disarm(); op("claims.undo", {}); return; }
-        armed = 1; b.textContent = tr("menu.claims.undo.sure"); b.classList.add("warn");
-        back = setTimeout(disarm, 4000);
-      };
-      c.appendChild(row(tr("menu.claims.bonds"), sw(function () { return S.claim_bonds !== false; }, function (n) { set("claim_bonds", n); }), tr("menu.claims.bonds.d"), "tip.claims.bonds"));
-      c.appendChild(row(tr("menu.claims.note"), sw(function () { return S.claims_note !== false; }, function (n) { set("claims_note", n); }), tr("menu.claims.note.d"), "tip.claims.note"));
+      var c = card("menu.claims.h", p), u = claimsUndo();
+      claimSw(c);
       // Show claims and Restore claims: the same two jobs as the keys (Settings > Key Bindings)
       var bs = tip(mk("button", "btn", tr("menu.act.claims_show")), "tip.act.claims_show"), br = tip(mk("button", "btn", tr("menu.act.claims_restore")), "tip.act.claims_restore");
       bs.onclick = function () { if (invoke) invoke("combat_action", { name: "claims_show" }); };
       br.onclick = function () { if (invoke) invoke("combat_action", { name: "claims_restore" }); };
       var ar = mk("div", "acts"); ar.appendChild(bs); ar.appendChild(br);
-      c.appendChild(st); c.appendChild(ar); c.appendChild(b);
-      renders.push(function () { var at = extra.claims_reset; st.textContent = at ? tr("menu.claims.at", { at: at }) : tr("menu.claims.none"); b.disabled = !at; });
+      c.appendChild(u.st); c.appendChild(ar); c.appendChild(u.b);
     },
+    /** 0.9.81, the app's Combat > Behaviour: the Claims card with its two switches only (its buttons are in Overview > Quick actions) */
+    cbclaims: function (p) { claimSw(card("menu.claims.h", p)); },
     /** how the windows look */
     look: function (p) {
       var c = card("menu.combat.look", p);
@@ -289,26 +448,47 @@
       c.appendChild(row(tr("menu.k.brief"), sw(function () { return S.brief; }, function (n) { set("brief", n); }), tr("menu.k.brief.d"), "tip.k.brief"));
       c.appendChild(row(tr("menu.k.calm"), rng("calm_s", 3, 60, " s"), tr("menu.k.calm.d"), "tip.k.calm"));
       c.appendChild(row(tr("menu.k.report"), rng("report_s", 5, 600, " s"), undefined, "tip.k.report"));
-      FLAGS.forEach(function (f) { c.appendChild(row(tr(f[1]), sw(function () { return S[f[0]]; }, function (n) { set(f[0], n); }), f[0] === "always" ? tr("menu.k.always.d") : undefined, "tip.k." + f[0])); });
-      var lb = mk("select", "sel"); [["m3", "Mouse 3 (middle)"], ["m4", "Mouse 4"], ["m5", "Mouse 5"]].forEach(function (o) { var e = mk("option", null, o[1]); e.value = o[0]; lb.appendChild(e); });
-      lb.onchange = function () { set("look_btn", lb.value); };
-      renders.push(function () { if (S.look_btn && document.activeElement !== lb) lb.value = S.look_btn; });
-      c.appendChild(row(tr("menu.k.lookbtn"), lb, tr("menu.k.lookbtn.d"), "tip.k.lookbtn"));
-      c.appendChild(row(tr("menu.k.lookhold"), sw(function () { return S.look_hold; }, function (n) { set("look_hold", n); }), undefined, "tip.k.lookhold"));
-      var li = mk("p", "note"); li.style.cssText = "font-size:11.5px;margin-top:10px"; c.appendChild(li);
-      renders.push(function () { li.textContent = info.look || ""; });
+      FLAGS.forEach(function (f) { c.appendChild(flagRow(f[0])); });
+      lookRows(c);
+    },
+    /** 0.9.81, the app's Combat > Behaviour: the same settings as behave, in four groups (the GRAVITAS menu keeps behave) */
+    cbbehave: function (p) {
+      var c = card("beh.h", p);
+      function head(k) { c.appendChild(mk("div", "ogrp", tr(k))); }
+      head("beh.g.show");
+      ["always", "front", "hide_maps", "look_hide"].forEach(function (k) { c.appendChild(flagRow(k)); });
+      head("beh.g.fight");
+      c.appendChild(row(tr("menu.k.calm"), rng("calm_s", 3, 60, " s"), tr("menu.k.calm.d"), "tip.k.calm"));
+      ["sc_ends", "drop_lost"].forEach(function (k) { c.appendChild(flagRow(k)); });
+      c.appendChild(row(tr("menu.k.report"), rng("report_s", 5, 600, " s"), undefined, "tip.k.report"));
+      head("beh.g.feed");
+      c.appendChild(row(tr("menu.k.feedrows"), rng("feed_rows", 1, 10, ""), tr("menu.k.feedrows.d"), "tip.k.feedrows"));
+      c.appendChild(row(tr("menu.k.brief"), sw(function () { return S.brief; }, function (n) { set("brief", n); }), tr("menu.k.brief.d"), "tip.k.brief"));
+      c.appendChild(flagRow("bonds"));
+      head("beh.g.look");
+      lookRows(c);
     },
     /** tests: the test panel, made-up fights */
     tests: function (p) {
       var c = card("menu.tests", p);
       c.appendChild(row(tr("combat.preview"), sw(function () { return info.preview; }, function (n) { if (invoke) invoke("combat_preview", { on: n }); }), tr("combat.preview.desc"), "tip.preview"));
     },
-    /** Past combats and Past Thargoid: one list builder (o.pre = the command family, "past" or "th") */
+    /** Fight history and Hunt history: one list builder (o.pre = the command family, "past" or "th"), rows since 0.9.81 */
     past: function (p) { pastList(p, { pre: "past", h: "past.h", note: "past.note", none: "past.none", tip: "tip.past.list" }); },
     thpast: function (p) { pastList(p, { pre: "th", h: "th.past.h", note: "th.past.note", none: "th.past.none", tip: "tip.th.past.list" }); },
     /** the System map over the game (mapwin.rs): on or off, how big, where */
     /** 0.9.56: where the System map shows (which game panel, perspective, colour, default position): the same row as every other window */
     mapwin: function (p) { SEC.windows(p, "map"); },
+    liwin: function (p) { SEC.windows(p, "li"); },
+    /** 0.9.81 (Burak, 9 Dec): what Local Instance reads, as the Debrief and PVP pages say what they read (PRIVACY.md says it in full) */
+    liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); c.appendChild(mk("p", "note", tr("li.info2"))); },
+    /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today (the GRAVITAS menu keeps "soon",
+     *  its Modes tab has the same switch) */
+    footapp: function (p) {
+      var c = card(null, p);
+      c.appendChild(row(tr("menu.mode.foot"), sw(function () { return info.foot !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "foot", on: n }); }), tr("foot.on.d"), "tip.mode.foot.on"));
+    },
+    cbwin: function (p) { SEC.windows(p, "cb"); },   // (0.9.81: the app's Combat > Windows, short rows)
     mapov: function (p) {
       var c = card("map.ov.h", p), M = {};
       c.appendChild(mk("p", "note", tr("map.ov.note")));
@@ -332,21 +512,60 @@
       var b = tip(mk("button", "btn go map", tr("map.open.btn")), "tip.map.site"); b.onclick = function () { if (invoke) invoke("map_open_site", { mode: null }); };
       h.appendChild(l); h.appendChild(b); c.appendChild(h);
     },
-    /** the same map also runs in a browser */
-    mapsite: function (p) {
-      var c = card(null, p), l = mk("div", "hd-l"), h = mk("div", "hdrow");
-      l.appendChild(mk("h2", null, tr("map.site.h"))); l.appendChild(mk("p", "note", tr("map.site.note")));
-      var a = mk("a", "btn", "gravitasmap.com"); a.href = "https://gravitasmap.com"; a.setAttribute("data-ext", ""); tip(a, "tip.map.link");
-      h.appendChild(l); h.appendChild(a); c.appendChild(h);
+    /** 0.9.81: the app's Overlay page (the Overlay button on the Map card): the System map over the game in ONE card. Its switch shows once
+     *  (mapov and the mapwin row both had one: the same setting), then Size, Look and Place. The GRAVITAS menu over the game keeps mapov + mapwin. */
+    mapoverlay: function (p) {
+      var c = card("map.ov.h", p), key = "sysmap", M = {};
+      function w() { return S.win && S.win[key]; }
+      function head(k) { c.appendChild(mk("div", "ogrp", tr(k))); }
+      function put(k, v) { M[k] = v; if (invoke) invoke("map_set", { key: k, value: v }); }
+      c.appendChild(mk("p", "note", tr("map.ov.note")));
+      c.appendChild(row(tr("map.ov.on"), sw(function () { return !!(w() && w().on); }, function (n) { set("win." + key + ".on", n); }), undefined, "tip.map.on"));
+      head("map.ov.g.size");   // (the same sliders as mapov: map_set / map_get)
+      [["w", "map.ov.w", 300, 1100, "tip.map.w"], ["h", "map.ov.hh", 160, 800, "tip.map.hh"]].forEach(function (r) {
+        var d = mk("div", "rng"), i = document.createElement("input"), b = mk("b");
+        i.type = "range"; i.min = r[2]; i.max = r[3];
+        var tm = 0;
+        i.oninput = function () { b.textContent = i.value; if (!tm) tm = setTimeout(function () { tm = 0; put(r[0], parseInt(i.value, 10)); }, 90); };
+        i.onchange = function () { clearTimeout(tm); tm = 0; put(r[0], parseInt(i.value, 10)); };
+        i.setAttribute("aria-label", tr(r[1])); tip(i, r[4]); d.appendChild(i); d.appendChild(b); c.appendChild(row(tr(r[1]), d, undefined, r[4]));
+        renders.push(function () { if (document.activeElement !== i && M[r[0]] != null) { i.value = M[r[0]]; b.textContent = Math.round(M[r[0]]); } });
+      });
+      renders.push(function () { if (invoke && onScreen(c)) invoke("map_get").then(function (m) { if (m && !(c.contains(document.activeElement) && document.activeElement.type === "range")) M = m; }).catch(function () {}); });
+      head("map.ov.g.look");   // (the same controls as the window row: windows())
+      c.appendChild(row(tr("win.persp"), sw(function () { var x = w(); return !x || x.persp !== false; }, function (n) { set("win." + key + ".persp", n); }), undefined, "tip.win.persp"));
+      var col = document.createElement("input"), pend = false; col.type = "color"; col.className = "swatch"; tip(col, "tip.win.colour");
+      var okb = tip(mk("button", "btn sm", tr("col.apply")), "tip.col.apply"), dfb = tip(mk("button", "btn sm ghost", tr("col.default")), "tip.col.default"); okb.hidden = true;
+      col.oninput = function () { pend = true; okb.hidden = false; };
+      okb.onclick = function () { set("win." + key + ".colour", col.value); pend = false; okb.hidden = true; };
+      dfb.onclick = function () { col.value = DEFAULT_COLOUR; set("win." + key + ".colour", DEFAULT_COLOUR); pend = false; okb.hidden = true; };
+      var cb = mk("div", "obtns"); [col, okb, dfb].forEach(function (e) { cb.appendChild(e); }); c.appendChild(row(tr("win.colour"), cb, undefined, "tip.win.colour"));
+      renders.push(function () { var x = w(); if (x && !pend && document.activeElement !== col) col.value = x.colour; });
+      head("map.ov.g.place");
+      var sel = mk("select", "sel"); tip(sel, "tip.win.where");
+      PANELS.forEach(function (g) {
+        var og = document.createElement("optgroup"); og.label = tr(g[0]);
+        g[1].forEach(function (k) { var z = WHEN.filter(function (q) { return q[0] === k; })[0]; var o = mk("option", null, z[1]); o.value = k; og.appendChild(o); });
+        sel.appendChild(og);
+      });
+      sel.onchange = function () { set("win." + key + ".when", sel.value); };
+      renders.push(function () { var x = w(); if (x && document.activeElement !== sel) sel.value = x.when; });
+      c.appendChild(row(tr("win.where"), sel, undefined, "tip.win.where"));
+      var bb = mk("div", "obtns"), rs = mk("button", "btn sm ghost", tr("menu.w.defpos")), zf = tip(mk("button", "btn sm ghost", tr("menu.w.front")), "tip.w.front"), zb = tip(mk("button", "btn sm ghost", tr("menu.w.back")), "tip.w.back");
+      rs.title = tr("menu.w.defpos.d"); rs.onclick = function () { op("reset", { key: key }); };
+      zf.onclick = function () { op("zorder", { key: key, dir: "front" }); }; zb.onclick = function () { op("zorder", { key: key, dir: "back" }); };
+      [rs, zf, zb].forEach(function (e) { bb.appendChild(e); }); c.appendChild(row(tr("map.ov.order"), bb, undefined, "tip.map.order"));
     },
     /** Visits: the retrospective travel map (visits*.js builds it, the Rust side sends an index (visits_index) and one month at a time (visits_month)) */
     visits: function (p) { if (window.GVV) GVV.mount(p, window.GVC.h); },
-    /** the Debrief page: its mode switch and the one for its observations */
+    /** the Debrief page: its mode switch. 0.9.81 (Burak, 9 Dec): no report, no record, so the Observations switch went to PVP (pvpRows).
+     *  The app's page starts with the switch (no card title saying the page again, as Combat, Thargoid and PVP), then what it reads;
+     *  the GRAVITAS menu keeps its title and the note first. */
     dbmode: function (p) {
-      var c = card("db.mode.h", p);
-      c.appendChild(mk("p", "note", tr("db.privacy")));
+      var c = card(shortRows ? null : "db.mode.h", p), note = mk("p", "note", tr("db.privacy"));
+      if (!shortRows) c.appendChild(note);
       c.appendChild(row(tr("db.mode.on"), sw(function () { return !!info.debrief; }, function (n) { if (invoke) invoke("mode_set", { name: "debrief", on: n }); }), tr("db.mode.on.d"), "tip.db.on"));
-      c.appendChild(row(tr("db.rules.on"), sw(function () { return !!info.debrief_rules; }, function (n) { if (invoke) invoke("mode_set", { name: "debrief_rules", on: n }); }), tr("db.rules.on.d"), "tip.db.rules"));
+      if (shortRows) c.appendChild(note);
     },
     dbwin: function (p) { SEC.windows(p, "db"); },
     /** which of the game's ship keys Debrief follows (from the Bindings file), and which it cannot */
@@ -370,7 +589,7 @@
           box.appendChild(mk("p", "note", tr("db.binds.mouse", { x: tr("db.ax." + (axn(m.x) || "x")), y: tr("db.ax." + (axn(m.y) || "x")), decay: m.decay ? tr("db.binds.decay") : "" })));
         }).catch(function () {});
       }
-      load(); setInterval(function () { if (c.offsetParent) load(); }, 6000);
+      load(); every(6000, c, load);
     },
     /** Past debriefs: the list, and the graph of the one picked */
     dbpast: function (p) {
@@ -394,7 +613,7 @@
         if (!invoke) return;
         invoke("db_list", { lang: getLang() }).then(function (a) {
           items = a; sel.innerHTML = ""; sig = JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; }));
-          a.forEach(function (it, i) { var o2 = mk("option", null, (it.fav ? "\u2605 " : "") + (it.t0 ? new Date(it.t0).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "?") + "  " + it.line); o2.value = i; sel.appendChild(o2); });
+          a.forEach(function (it, i) { var o2 = mk("option", null, (it.fav ? "\u2605 " : "") + (it.t0 ? when(it.t0) : "?") + "  " + it.line); o2.value = i; sel.appendChild(o2); });
           var at = Math.min(pick || 0, a.length - 1);
           if (keep != null) a.forEach(function (it, i) { if (it.t0 === keep) at = i; });
           if (a.length) sel.selectedIndex = at;
@@ -407,33 +626,40 @@
       b3.onclick = function () { var x = chosen(), i = sel.selectedIndex; if (!x) return; invoke("db_delete", { t0: x.t0 }).then(function () { fill(i); b4.hidden = false; setTimeout(function () { b4.hidden = true; }, 8000); }); };
       b4.onclick = function () { invoke("db_undo").then(function () { b4.hidden = true; fill(0); }); };
       fill(0);
-      setInterval(function () {
-        if (!invoke || !c.offsetParent) return;
+      every(3000, c, function () {
+        if (!invoke) return;
         invoke("db_list", { lang: getLang() }).then(function (a) {
           if (JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; })) !== sig) { var x = chosen(); fill(sel.selectedIndex, x ? x.t0 : null); }
         }).catch(function () {});
-      }, 3000);
+      });
     },
     /** the PVP page: the mode switch, the two options, where the files are */
     pvpmode: function (p) {
       var c = card("pvp.mode.h", p);
       c.appendChild(mk("p", "note", tr("pvp.privacy")));
-      c.appendChild(row(tr("pvp.on"), sw(function () { return !!info.pvp; }, function (n) { if (invoke) invoke("mode_set", { name: "pvp", on: n }); }), tr("pvp.on.d"), "tip.pvp.on"));
-      c.appendChild(row(tr("pvp.shield"), sw(function () { return !!info.pvp_shield; }, function (n) { if (invoke) invoke("mode_set", { name: "pvp_shield", on: n }); }), tr("pvp.shield.d"), "tip.pvp.shield"));
-      c.appendChild(row(tr("pvp.build"), sw(function () { return info.pvp_build !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "pvp_build", on: n }); }), tr("pvp.build.d"), "tip.pvp.build"));
+      pvpRows(c);
       var b = tip(mk("button", "btn", tr("pvp.folder")), "tip.pvp.folder"); b.onclick = function () { if (invoke) invoke("pvp_folder"); };
       c.appendChild(b); c.appendChild(mk("p", "note", tr("pvp.where")));
+    },
+    /** 0.9.81, the app's PVP page: as the Combat and Thargoid pages, the mode's switch first (no card title saying it again), then what a
+     *  file holds, then the files in one row with their folder button (no raw path). The GRAVITAS menu keeps pvpmode. */
+    pvpapp: function (p) {
+      var c = card(null, p);
+      pvpRows(c);
+      c.appendChild(mk("p", "note", tr("pvp.privacy")));
+      var b = tip(mk("button", "btn", tr("pvp.folder")), "tip.pvp.folder"); b.type = "button"; b.onclick = function () { if (invoke) invoke("pvp_folder"); };
+      c.appendChild(row(tr("pvp.files"), b, tr("pvp.files.d")));
     },
     pvpwin: function (p) { SEC.windows(p, "pvp"); },
     /** the PVP fights kept as files: the list, and the graph of the one picked */
     pvpfights: function (p) {
       var c = card("pvp.list.h", p);
       c.appendChild(mk("p", "note", tr("pvp.list.note")));
-      var sel = mk("select", "sel"); sel.size = 8; sel.style.cssText = "width:100%;margin:8px 0"; c.appendChild(sel); tip(sel, "tip.pvp.list");
+      var items = [], sig = null;
+      var L = rowList(tr("pvp.list.h"), "tip.pvp.list", function () { show(); }); c.appendChild(L.el);   // (0.9.81: rows, as the Fight and Hunt history)
       c.appendChild(mk("p", "note", tr("pvp.next")));
       var view = mk("div"); c.appendChild(view);
-      var items = [], sig = null;
-      function chosen() { var i = sel.selectedIndex; return i >= 0 ? items[i] : null; }
+      function chosen() { var i = L.at(); return i >= 0 ? items[i] || null : null; }
       function show() {
         var x = chosen(); view.innerHTML = "";
         if (!x) { view.appendChild(mk("p", "note", tr("pvp.list.none"))); return; }
@@ -442,22 +668,19 @@
       function fill(keep) {
         if (!invoke) return;
         invoke("pvp_list").then(function (a) {
-          items = a; sel.innerHTML = ""; sig = JSON.stringify(a.map(function (x) { return x.name; }));
-          a.forEach(function (it, i) {
-            var o2 = mk("option", null, (it.t0 ? new Date(it.t0).toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "?") + "  \u00b7  " + tr("pvp.vs", { opp: it.opp }) + "  #" + it.no + "  \u00b7  " + tr("pvp.res." + (it.result || "unknown")) + "  \u00b7  " + Math.floor((it.len || 0) / 60) + ":" + String(Math.round(it.len || 0) % 60).padStart(2, "0"));
-            o2.value = i; sel.appendChild(o2);
-          });
+          items = a; sig = JSON.stringify(a.map(function (x) { return x.name; }));
           var at = 0; if (keep) a.forEach(function (it, i) { if (it.name === keep) at = i; });
-          if (a.length) sel.selectedIndex = at;
+          L.fill(a.map(function (it) {
+            return [it.t0 ? when(it.t0) : "?", tr("pvp.vs", { opp: it.opp }) + "  #" + it.no + "  \u00b7  " + tr("pvp.res." + (it.result || "unknown")) + "  \u00b7  " + Math.floor((it.len || 0) / 60) + ":" + String(Math.round(it.len || 0) % 60).padStart(2, "0")];
+          }), at);
           show();
         }).catch(function () {});
       }
-      sel.onchange = show;
       fill();
-      setInterval(function () {
-        if (!invoke || !c.offsetParent) return;
+      every(3000, c, function () {
+        if (!invoke) return;
         invoke("pvp_list").then(function (a) { if (JSON.stringify(a.map(function (x) { return x.name; })) !== sig) { var x = chosen(); fill(x ? x.name : null); } }).catch(function () {});
-      }, 3000);
+      });
     },
     /** PVP: your fight files and the other commander's, matched by who fought whom and when, put on one clock and read together */
     pvpcompare: function (p) {
@@ -479,10 +702,12 @@
         var ul = mk("div", "note"); d.appendChild(ul); d._ul = ul; return d;
       }
       var bMine = tip(mk("button", "btn", tr("pvp.cmp.mine")), "tip.pvp.cmp.mine"), bMineF = tip(mk("button", "btn", tr("pvp.cmp.files")), "tip.pvp.cmp.files");
-      var bThe = tip(mk("button", "btn", tr("pvp.cmp.files")), "tip.pvp.cmp.files"), bClear = tip(mk("button", "btn", tr("pvp.cmp.clear")), "tip.pvp.cmp.clear");
-      var cMine = col("pvp.cmp.you", mine, [bMine, bMineF]), cThe = col("pvp.cmp.them", theirs, [bThe, bClear]);
+      var bThe = tip(mk("button", "btn", tr("pvp.cmp.files")), "tip.pvp.cmp.files"), bClear = tip(mk("button", "btn", tr("pvp.cmp.clear")), "tip.pvp.cmp.clear2");
+      var bClearMine = tip(mk("button", "btn", tr("pvp.cmp.clear")), "tip.pvp.cmp.clear1");   // (0.9.81: each side its own Clear; the one Clear sat on the other side and cleared both)
+      var cMine = col("pvp.cmp.you", mine, [bMine, bMineF, bClearMine]), cThe = col("pvp.cmp.them", theirs, [bThe, bClear]);
       box.appendChild(cMine); box.appendChild(cThe); c.appendChild(box);
-      var sel = mk("select", "sel"); sel.size = 4; sel.style.cssText = "width:100%;margin:8px 0"; tip(sel, "tip.pvp.cmp.list"); c.appendChild(sel);
+      // (0.9.81: the fights found in both sets as rows, the look of every list in the app: rowList)
+      var L = rowList(tr("pvp.cmp.h"), "tip.pvp.cmp.list", function () { nudge = 0; ni.value = 0; nb.textContent = "0 s"; open(); }); L.el.hidden = true; c.appendChild(L.el);
       var info = mk("p", "note"); c.appendChild(info);
       var nud = mk("div", "rng"), ni = document.createElement("input"), nb = mk("b"); ni.type = "range"; ni.min = -30; ni.max = 30; ni.step = 0.5; ni.value = 0; nb.textContent = "0 s";
       nud.appendChild(ni); nud.appendChild(nb); var nrow = row(tr("pvp.cmp.nudge"), nud, tr("pvp.cmp.nudge.d"), "tip.pvp.cmp.nudge"); c.appendChild(nrow); nrow.hidden = true;
@@ -490,22 +715,21 @@
       function names(list, ul) { ul.textContent = list.length ? list.map(function (x) { return x.name; }).join(", ") : tr("pvp.cmp.none"); }
       function render() {
         names(mine, cMine._ul); names(theirs, cThe._ul);
-        sel.innerHTML = ""; sel.hidden = true; view.innerHTML = ""; info.textContent = ""; nrow.hidden = true; pairs = null; shown = null;
+        L.fill([], 0); L.el.hidden = true; view.innerHTML = ""; info.textContent = ""; nrow.hidden = true; pairs = null; shown = null;
         if (!mine.length || !theirs.length || !invoke) return;
         invoke("pvp_pairs", { mine: mine.map(function (x) { return x.text; }), theirs: theirs.map(function (x) { return x.text; }) }).then(function (r) {
           pairs = r;
           var bad = r.mine.concat(r.theirs).filter(function (x) { return !x; }).length;
-          r.pairs.forEach(function (p, i) {
+          L.fill(r.pairs.map(function (p) {
             var a = r.mine[p.ai], b = r.theirs[p.bi];
-            var o = mk("option", null, tr("pvp.vs", { opp: a.opp }) + "  \u00b7  #" + a.no + " \u2194 #" + b.no + "  \u00b7  " + tr("pvp.res." + (a.result || "unknown")) + "  \u00b7  " + tr("pvp.sync." + p.kind + ".s") + "  \u00b7  " + Math.floor(p.overlap / 60) + ":" + String(Math.round(p.overlap) % 60).padStart(2, "0"));
-            o.value = i; sel.appendChild(o);
-          });
+            return [a.t0 ? when(a.t0) : "?", tr("pvp.vs", { opp: a.opp }) + "  #" + a.no + " \u2194 #" + b.no + "  \u00b7  " + tr("pvp.res." + (a.result || "unknown")) + "  \u00b7  " + tr("pvp.sync." + p.kind + ".s") + "  \u00b7  " + Math.floor(p.overlap / 60) + ":" + String(Math.round(p.overlap) % 60).padStart(2, "0")];
+          }), 0);
           info.textContent = (r.pairs.length ? "" : tr("pvp.cmp.nopair")) + (bad ? " " + tr("pvp.cmp.bad", { n: bad }) : "");
-          if (r.pairs.length) { sel.hidden = false; sel.selectedIndex = 0; open(); }
+          if (r.pairs.length) { L.el.hidden = false; open(); }
         }).catch(function () {});
       }
       function open() {
-        var i = sel.selectedIndex; if (i < 0 || !pairs) return;
+        var i = L.at(); if (i < 0 || !pairs) return;
         var p = pairs.pairs[i]; shown = p;
         invoke("pvp_pair_get", { a: mine[p.ai].text, b: theirs[p.bi].text, nudge: nudge, lang: getLang() }).then(function (v) {
           view.innerHTML = ""; if (!v) return;
@@ -514,7 +738,6 @@
           if (window.GVP) view.appendChild(GVP.draw(v, tr));
         }).catch(function () {});
       }
-      sel.onchange = function () { nudge = 0; ni.value = 0; nb.textContent = "0 s"; open(); };
       var tm = 0;
       ni.oninput = function () { nb.textContent = ni.value + " s"; clearTimeout(tm); tm = setTimeout(function () { nudge = parseFloat(ni.value); open(); }, 160); };
       bMineF.onclick = function () { pick(true, function (a) { mine = mine.concat(a).slice(0, 40); render(); }); };
@@ -525,11 +748,20 @@
           mine = a.filter(function (x) { return x; }); render();
         }).catch(function () {});
       };
-      bClear.onclick = function () { mine = []; theirs = []; nudge = 0; ni.value = 0; render(); };
+      bClearMine.onclick = function () { mine = []; nudge = 0; ni.value = 0; nb.textContent = "0 s"; render(); };
+      bClear.onclick = function () { theirs = []; nudge = 0; ni.value = 0; nb.textContent = "0 s"; render(); };
       render();
     },
     /** the Thargoid page's windows (same blocks as the Combat windows, only its own three) */
     thwin: function (p) { SEC.windows(p, "th"); },
+    /** 0.9.81, the app's Thargoid page: what is recorded, and a button to the recordings' folder (the GRAVITAS menu keeps threc, the path as text) */
+    thinfo: function (p) {
+      var c = card("th.rec.h", p);
+      c.appendChild(mk("p", "note", tr("menu.th.rec")));
+      var bar = mk("div", "opt"), b = tip(mk("button", "btn", tr("th.rec.open")), "tip.th.rec.open"); b.type = "button";
+      b.onclick = function () { if (invoke) invoke("folder_open", { which: "threc" }).then(function (ok) { if (!ok) toast(tr("th.rec.none")); }).catch(function () {}); };
+      bar.appendChild(b); c.appendChild(bar);
+    },
     /** a planned mode */
     /** the Thargoid page: what is recorded for now (the mode itself is being built) */
     threc: function (p) {
@@ -539,6 +771,20 @@
     },
     soon: function (p, key) { var c = card(null, p); c.appendChild(mk("h2", null, tr(key || "menu.soon"))); c.appendChild(mk("p", "note", tr("menu.mode.soon.d"))); }
   };
+
+  /** is `el` on the screen? Its tab is open (a closed tab is display:none) and, in the app window, its page is the one shown. A page that is not
+      shown is only visibility:hidden, so offsetParent alone stays set on it: the .view must be "on" (0.9.81, found in the Settings review) */
+  function onScreen(el) { if (!el || !el.isConnected || !el.offsetParent) return false; var v = el.closest(".view"); return !v || v.classList.contains("on"); }
+  /** a timer for a card: `fn` runs only while the card is on the screen, and the timer stops for good once the card has left the page
+      (a language change builds the cards again, and the old ones used to keep their timers) */
+  function every(ms, el, fn) {
+    var was = false, t = setInterval(function () {
+      if (!el.isConnected) { if (was) clearInterval(t); return; }
+      was = true;
+      if (document.visibilityState !== "hidden" && onScreen(el)) fn();
+    }, ms);
+    return t;
+  }
 
   var lastPoll = 0;
   function poll() {
@@ -555,7 +801,7 @@
   window.GVC = {
     tip: function (el, k) { return tip(el, k); },
     /** t: the page's translate function, lang: () => code, toast */
-    init: function (o) { tr = o.t; getLang = o.lang; if (o.toast) toast = o.toast; },
+    init: function (o) { tr = o.t; getLang = o.lang; if (o.toast) toast = o.toast; if (o.short != null) shortRows = !!o.short; },
     /** fills `el` with the named sections (each is a card); the same call in the window and in the menu */
     mount: function (el, names) {
       names.forEach(function (n) { var s = typeof n === "string" ? n : n[0]; if (SEC[s]) SEC[s](el, typeof n === "string" ? undefined : n[1]); });
@@ -564,11 +810,14 @@
     },
     /** the page was translated again: the controls are built again by the caller */
     reset: function () { renders = []; },
+    onScreen: onScreen,
     /** what keybind.js needs to build its cards the same way */
     h: { lang: function () { return getLang(); }, toast: function (m) { toast(m); }, mk: mk, card: card, row: row, tip: tip, sw: sw, op: op, set: set, tr: function (k, v) { return tr(k, v); }, invoke: function (n, a) { return invoke ? invoke(n, a) : Promise.reject(); }, S: function () { return S; } },
     /** another file adds a section */
     add: function (name, fn) { SEC[name] = fn; },
     poll: poll,
-    info: function () { return info; }
+    info: function () { return info; },
+    /** a date in the app's language (0.9.81: the Updates tab's "last checked" uses it too) */
+    when: function (t) { return when(t); }
   };
 })();

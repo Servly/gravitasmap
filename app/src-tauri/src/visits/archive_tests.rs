@@ -154,6 +154,49 @@ fn only_the_months_that_changed_are_written_again() {
     let _ = fs::remove_dir_all(&j);
 }
 
+/// 0.9.81: an archive made by the older parser. The Journal files still there are read again once (they get the counters),
+/// the month of a file the game has removed stays exactly as it was, and the scan after that reads nothing.
+#[test]
+fn an_older_parser_reads_again_the_files_still_there_and_keeps_the_rest() {
+    let d = tmp("pv");
+    let j = tmp("pv-j");
+    let scan = |t: &str, sys: &str, id: u64| l(t, "Scan", &format!(", \"ScanType\":\"Detailed\", \"BodyName\":\"{sys} {id}\", \"BodyID\":{id}"));
+    let files: Vec<(String, String)> = vec![
+        ("Journal.2026-10-10T100000.01.log".into(), jump("2026-10-10T10:00:00Z", "Old", 1.0) + &scan("2026-10-10T10:01:00Z", "Old", 1)),
+        ("Journal.2026-11-10T100000.01.log".into(), jump("2026-11-10T10:00:00Z", "New", 2.0) + &scan("2026-11-10T10:01:00Z", "New", 1)),
+    ];
+    write_all(&j, &files);
+    let h = hist_in(&d);
+    h.scan(&j);
+    drop(h);
+    // make it look like the older parser wrote it: no pv in the index, no counters in the months
+    let ip = d.join("visits").join("index.json");
+    let mut idx: Value = serde_json::from_str(&fs::read_to_string(&ip).unwrap()).unwrap();
+    for (_, e) in idx["files"].as_object_mut().unwrap() { e.as_object_mut().unwrap().remove("pv"); }
+    fs::write(&ip, serde_json::to_string(&idx).unwrap()).unwrap();
+    for m in ["2026-10", "2026-11"] {
+        let mut v: Value = serde_json::from_str(&fs::read_to_string(mfile(&d, m)).unwrap()).unwrap();
+        for seg in v["segs"].as_array_mut().unwrap() { for st in seg["stops"].as_array_mut().unwrap() { st.as_object_mut().unwrap().remove("acts"); } }
+        fs::write(mfile(&d, m), serde_json::to_string(&v).unwrap()).unwrap();
+    }
+    let old_oct = fs::read(mfile(&d, "2026-10")).unwrap();
+    fs::remove_file(j.join(&files[0].0)).unwrap(); // (a temp copy: the game removed its oldest Journal)
+    let h = hist_in(&d);
+    h.scan(&j);
+    let s = all_stops(&h);
+    assert_eq!(s.len(), 2, "the removed file's stop is kept");
+    assert!(s[0].acts.is_empty(), "the removed file cannot be read again: its month stays");
+    assert_eq!(s[1].acts.iter().find(|a| a.k == "scan").and_then(|a| a.n), Some(1), "the file still there got the counters");
+    assert_eq!(fs::read(mfile(&d, "2026-10")).unwrap(), old_oct, "October is not touched");
+    assert!(fs::read_to_string(&ip).unwrap().contains("\"pv\":"), "the index knows the new parser");
+    let w = h.writes.load(Ordering::SeqCst);
+    age(&h);
+    h.scan(&j);
+    assert_eq!(h.writes.load(Ordering::SeqCst), w, "read once: the next scan writes nothing");
+    let _ = fs::remove_dir_all(&d);
+    let _ = fs::remove_dir_all(&j);
+}
+
 #[test]
 fn a_new_jump_shows_at_once_from_memory_while_the_file_write_waits() {
     let d = tmp("live");

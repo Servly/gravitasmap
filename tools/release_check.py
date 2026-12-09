@@ -119,11 +119,15 @@ def app_checks(app):
     for n, h in hs.items():
         check(h == vj["sha256"], f"{n} sha256 = version.json", f"{h[:16]} vs {vj['sha256'][:16]}", h[:16])
     if pub.is_file(): check(pub.stat().st_size == vj["size"], "version.json size = installer size", f"{vj['size']} vs {pub.stat().st_size}", str(vj["size"]))
+    # 9 Dec 2026: old installers left on the site made Kaspersky rate gravitasmap.com as a whole. Only the latest one may be served.
+    extra = sorted(p.name for p in GA.iterdir() if p.is_file() and p.suffix.lower() in (".exe", ".msi", ".msix", ".zip") and p.name != pub.name)
+    check(not extra, "site/gravitas-app/ serves only the latest installer", f"{len(extra)} other file(s): {extra[:4]}", pub.name)
     # scan.json
     sc = jd(GA / "scan.json")
     check(sc.get("sha256") == vj["sha256"] and sc.get("version") == app, "scan.json is for this exact installer (version + sha256)",
           f"scan.json is for {sc.get('version')} {str(sc.get('sha256'))[:16]}; run vt_scan.py and scan_note.py", sc.get("version", ""))
-    check(bool(sc.get("kaspersky")), "scan.json kaspersky field present", "missing (Burak scans, then scan_note.py)", str(sc.get("kaspersky")))
+    # 9 Dec 2026 (Burak): the site shows NO Kaspersky line, so an empty value is on purpose (WARN, not FAIL)
+    check(bool(sc.get("kaspersky")), "scan.json kaspersky field present", "empty on purpose: the site shows no Kaspersky line", str(sc.get("kaspersky")), level="WARN")
     vt = sc.get("vt") or {}
     check(sc.get("virustotal") is True and all(isinstance(vt.get(k), int) for k in ("flagged", "malicious", "total")),
           "scan.json VirusTotal numbers present", "run python tools/vt_scan.py", f"{vt.get('flagged')} of {vt.get('total')}")
@@ -199,6 +203,19 @@ def export_checks():
     un = ge.unclassified()
     check(not un, "no top-level folder is undecided (KEEP or PRIVATE_TOP)", ", ".join(un), level="WARN")
 
+def atlas_checks():
+    # 8 Dec 2026: the code map (atlas/) must stay true: every source file in one feature file, links two-way, code links declared
+    if not (ROOT / "atlas").is_dir() and not (ROOT / "tools" / "atlas_check.py").is_file():
+        ok("atlas: not in this copy (the atlas is private, not exported)")
+        return
+    import atlas_check
+    R2, info = atlas_check.check(ROOT / "atlas")
+    fails = [m for lv, _, m in R2 if lv == "FAIL"]
+    warns = [m for lv, _, m in R2 if lv == "WARN"]
+    check(not fails, "atlas: tools/atlas_check.py passes (run it for the list)", f"{len(fails)} FAIL: " + "; ".join(fails[:3]),
+          f"{info['features']} features, {info['files']} files")
+    check(not warns, "atlas: no warnings", f"{len(warns)} WARN: " + "; ".join(warns[:3]), level="WARN")
+
 def get(url, binary=False, timeout=30):
     rq = urllib.request.Request(url, headers={"User-Agent": "gravitas-release-check/1"})
     with urllib.request.urlopen(rq, timeout=timeout) as r:
@@ -234,7 +251,7 @@ def main():
     a = ap.parse_args()
     site, app = versions(a)
     print(f"GRAVITAS release check: site v{site}, app v{app}{' (+ online)' if a.online else ''}\n")
-    for f in (lambda: site_checks(site), lambda: app_checks(app), licence_checks, export_checks, lambda: doc_checks(site, app)) + ((lambda: online(app),) if a.online else ()):
+    for f in (lambda: site_checks(site), lambda: app_checks(app), licence_checks, export_checks, atlas_checks, lambda: doc_checks(site, app)) + ((lambda: online(app),) if a.online else ()):
         try: f()
         except Exception as e: bad("check crashed: " + getattr(f, "__name__", "?"), repr(e))
     for lv, n, d in R: print(f"{lv:5} {n}" + (f"  [{d}]" if d else ""))

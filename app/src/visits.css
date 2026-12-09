@@ -39,6 +39,41 @@
 .vs-fc small{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
 .vs-fc.on{color:#fff;background:color-mix(in srgb,var(--c) 22%,rgba(var(--vs-rgb),.85));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 70%,transparent),0 0 16px -4px var(--c)}
 .vs-fc.on .d{opacity:1;box-shadow:0 0 8px var(--c)}
+/* 0.9.81 the filters (Burak 9 Dec): the Filters button, icon chips, the menu with stars (5 at most), the page summary's icon chips */
+.vs-ico{width:15px;height:15px;flex:none;fill:none;stroke:var(--c,currentColor);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.vs-fc .vs-ico{opacity:.8}.vs-fc.on .vs-ico{opacity:1;filter:drop-shadow(0 0 4px var(--c))}
+.vs-fc.zero:not(.on){opacity:.55}
+.vs-fbtn{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 9px 0 10px;border-radius:99px;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;background:rgba(var(--vs-rgb),.80);border:1px solid var(--line);transition:border-color .2s,box-shadow .2s}
+.vs-fbtn:hover,.vs-fbtn[aria-expanded=true]{border-color:var(--line-2);box-shadow:0 0 16px -6px var(--cyan)}
+.vs-fbtn .vs-fi{width:15px;height:15px;fill:none;stroke:var(--cyan);stroke-width:1.8;stroke-linecap:round}
+.vs-fbtn .cv{width:12px;height:12px;fill:none;stroke:var(--dim);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.vs-fbtn[aria-expanded=true] .cv{transform:rotate(180deg)}
+.vs-fbtn small{min-width:17px;height:17px;padding:0 5px;border-radius:99px;display:grid;place-items:center;font-size:10.5px;color:#06121a;background:var(--cyan);font-variant-numeric:tabular-nums}
+.vs-fclr{width:28px;height:28px;border-radius:50%;font-size:16px;line-height:1;color:var(--dim)}.vs-fclr:hover{color:#fff;background:rgba(255,255,255,.08)}
+.vs-fm{position:absolute;left:0;top:100%;margin-top:6px;width:300px;max-width:calc(100vw - 60px);overflow-y:auto;padding:6px 6px 0;z-index:7;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+.vs-fm[hidden]{display:none}
+.vs-fg{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:9px 8px 4px}
+.vs-fr{display:flex;align-items:center;gap:2px;border-radius:10px}
+.vs-fr:hover{background:rgba(255,255,255,.05)}
+.vs-fr.on{background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)}
+.vs-fo{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:10px;text-align:left;font-size:12.5px;color:var(--text)}
+.vs-fo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vs-fo small{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.vs-fr.zero .vs-fo{color:var(--dim)}.vs-fr.zero .vs-ico{opacity:.5}
+.vs-fs{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:9px}
+.vs-fs svg{width:16px;height:16px;fill:none;stroke:var(--faint);stroke-width:1.6;stroke-linejoin:round;transition:fill .15s,stroke .15s}
+.vs-fs:hover svg{stroke:var(--text)}
+.vs-fs.on svg{fill:#ffcc66;stroke:#ffcc66;filter:drop-shadow(0 0 4px rgba(255,204,102,.6))}
+.vs-ff{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:6px;padding:8px 6px 8px 8px;border-top:1px solid var(--line)}
+.vs-fn{font-size:11px;color:var(--dim);line-height:1.35}.vs-fn.warn{color:#ffcc66}
+.vs-ff .vs-btn{flex:none}
+.vs-res .di{width:18px;height:18px;flex:none;display:grid;place-items:center}
+.vs-act .ic .vs-ico{width:15px;height:15px}
+.vs-acts{display:flex;gap:6px;flex-wrap:wrap}
+.vs-ac{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 9px 4px 7px;border-radius:99px;font-size:11.5px;color:var(--dim);border:1px solid var(--line)}
+.vs-ac span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vs-ac b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.vs-ac:hover{color:#fff;border-color:var(--line-2)}
+.vs-ac.on{color:#fff;background:color-mix(in srgb,var(--c) 18%,transparent);border-color:color-mix(in srgb,var(--c) 60%,transparent)}
 
 .vs-tools{position:absolute;right:14px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:5;transition:right .35s var(--ease)}
 .vs-tb{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;color:var(--dim);transition:color .2s,box-shadow .2s}
@@ -133,6 +168,7 @@
 .vs-keep .sw{width:40px;height:24px}.vs-keep .sw::after{width:18px;height:18px}.vs-keep .sw[aria-checked=true]::after{transform:translateX(16px)}
 .vs-forget{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
 .vs-off.card{margin-bottom:0}
+.vs-off .vs-forget{margin-top:4px}   /* 0.9.81: Forget on the card shown while the history is off */
 
 /* narrow windows: the details panel starts closed (the page also closes it) and the dock shrinks */
 @media (max-width:900px){.vs-help{width:min(310px,calc(100% - 80px))}.vs-stage.po .vs-tl{max-width:calc(100% - 372px)}}

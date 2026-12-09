@@ -146,7 +146,8 @@ select.sel[size] option{padding:4px 8px;border-radius:8px}
 .upd.req{border-color:var(--warn)}.upd[hidden]{display:none}
 
 .modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(4,3,10,.72)}.modal[hidden]{display:none}
-.wnbox{width:min(560px,92vw);max-height:80vh;overflow:auto;background:rgba(var(--glass-rgb),.97)}
+.wnbox{width:min(560px,92vw);max-height:80vh;display:flex;flex-direction:column;overflow:hidden;background:rgba(var(--glass-rgb),.97)}
+.wnbox h2,.wnbox .opt{flex:none}#wnBody{flex:1 1 auto;min-height:0;overflow:auto;padding-right:4px}   /* (0.9.81: the notes scroll, the Got it button stays in sight) */
 .wnbox h3{margin:14px 0 4px;color:var(--accent);font-size:12px;letter-spacing:.12em}.wnbox ul{margin:6px 0 10px 18px;padding:0}.wnbox li{margin:6px 0;color:var(--text)}
 
 /* Key Bindings controls */

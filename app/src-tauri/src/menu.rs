@@ -1,4 +1,4 @@
-//! The GRAVITAS menu over the game (Ctrl+Shift+G): a small window with tabs, opened and closed without leaving the game. While it is open it takes
+//! The GRAVITAS menu over the game (Ctrl+Shift+K, the job "menu" in hotkeys.rs): a small window with tabs, opened and closed without leaving the game. While it is open it takes
 //! the keyboard and the mouse (Burak's choice: the game stays in view, is not sent to the background, and gets no keys meanwhile); closed, the focus
 //! goes back to the game. It shows the same settings as the app's window: one settings file, one state.
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
