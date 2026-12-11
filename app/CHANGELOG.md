@@ -2,6 +2,11 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.82
+- New: the Detailed Logbook, a second tab on the Logbook page. Press "Read all my Journal files" once and it becomes a library of every Journal file on this PC, plus any folder you add (a backup, for example). Just start typing: it finds your word in every Journal as you type and shows the month, the Journal file and the line where it was. Open any Journal as a list of lines with every field the game wrote, or compare two game versions.
+- The Detailed Logbook only reads the Journal files, like the rest of the app. It keeps just a small list of the files in memory, writes nothing to disk and sends nothing anywhere. Nothing is read until you press the button, nothing runs while its tab is not shown, and "Close the library" clears it again.
+- Elite Dangerous 4.5.0.0 (Law & Disorder): Targets by value shows values again (the game renamed the Bounty field), police and military ships no longer count as foes, and the Logbook shows the new crime lines with their fines and bounties.
+
 ## 0.9.81
 - New: a new home screen. The modes are in groups (Map, Fight, On Foot, Intel, Sync), and the menu on the left has its own pages for Visits, Local Instance, the Logbook and Sync. On Foot and Waypoints are shown as planned.
 - New: the Logbook. It shows what the game just wrote in its Journal, newest first, with an icon for every kind of event. Click a line to see all its details, or search them. The same event several times in a row shares one row (×37), so more of your session fits. Up to 300 rows are kept in memory only, and they are gone when the app closes. Lines from before GRAVITAS started show their day.

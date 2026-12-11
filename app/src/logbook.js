@@ -19,7 +19,7 @@
     combat: ["Bounty", "FactionKillBond", "CapShipBond", "CombatBond", "PVPKill", "UnderAttack", "ShipTargeted", "Interdiction", "Interdicted",
       "EscapeInterdiction", "ShieldState", "FighterDestroyed", "LaunchFighter", "FighterRebuilt", "CrewLaunchFighter", "DockFighter"],
     danger: ["HeatWarning", "HeatDamage", "HullDamage", "CockpitBreached", "SystemsShutdown", "Died", "SelfDestruct", "Resurrect"],
-    law: ["CommitCrime", "CrimeVictim", "PayFines", "PayBounties", "PayLegacyFines", "ClearImpound"],
+    law: ["CommitCrime", "CrimeBountyPayoff", "CrimeVictim", "PayFines", "PayBounties", "PayLegacyFines", "ClearImpound"],
     trade: ["Cargo", "CollectCargo", "EjectCargo", "CargoDepot", "CargoTransfer", "Market", "MarketID", "MarketBuy", "MarketSell", "BuyTradeData"],
     mining: ["MiningRefined", "ProspectedAsteroid", "AsteroidCracked"],
     money: ["RedeemVoucher", "DatalinkVoucher", "SellExplorationData", "MultiSellExplorationData", "BuyExplorationData", "SellOrganicData",
@@ -32,7 +32,7 @@
     service: ["RefuelAll", "RefuelPartial", "FuelScoop", "Repair", "RepairAll", "BuyAmmo", "BuyDrones", "SellDrones", "RestockVehicle", "Resupply",
       "AfmuRepairs", "RebootRepair", "RepairDrone", "LaunchDrone", "ReservoirReplenished"],
     mission: ["MissionAccepted", "MissionCompleted", "MissionFailed", "MissionAbandoned", "MissionRedirected", "Missions", "Passengers",
-      "SearchAndRescue", "CommunityGoal", "CommunityGoalJoin", "CommunityGoalReward", "CommunityGoalDiscard"],
+      "SearchAndRescue", "CommunityGoal", "CommunityGoalJoin", "CommunityGoalReward", "CommunityGoalDiscard", "ScientificResearch"],
     comms: ["ReceiveText", "SendText"],
     people: ["Friends", "WingInvite", "WingJoin", "WingAdd", "WingLeave", "CrewAssign", "CrewHire", "CrewFire", "CrewMemberJoins", "CrewMemberQuits",
       "CrewMemberRoleChange", "JoinACrew", "QuitACrew", "KickCrewMember", "EndCrewSession", "ChangeCrewRole", "NpcCrewRank", "SquadronStartup",
@@ -43,7 +43,7 @@
       "PowerplayFastTrack"],
     game: ["Fileheader", "Continued", "LoadGame", "NewCommander", "ClearSavedGame", "Commander", "GameModeChange", "Shutdown", "Status", "Music",
       "Screenshot", "Location", "ReservedNewContactDetails"],
-    foot: ["Embark", "Disembark", "Backpack", "BackpackChange", "BookDropship", "CancelDropship", "BookTaxi", "CancelTaxi", "DropshipDeploy",
+    foot: ["Embark", "Disembark", "Backpack", "BackpackChange", "BackpackMaterials", "ShipLockerMaterials", "BuyMicroResource", "BookDropship", "CancelDropship", "BookTaxi", "CancelTaxi", "DropshipDeploy",
       "CollectItems", "DropItems", "ShipLocker", "SuitLoadout", "SwitchSuitLoadout", "CreateSuitLoadout", "DeleteSuitLoadout", "RenameSuitLoadout",
       "LoadoutEquipModule", "LoadoutRemoveModule", "UpgradeSuit", "UpgradeWeapon", "BuySuit", "SellSuit", "BuyWeapon", "SellWeapon",
       "BuyMicroResources", "SellMicroResources", "TradeMicroResources", "TransferMicroResources", "DeliverPowerMicroResources",
@@ -62,7 +62,7 @@
     ["Powerplay", "rank"], ["Mission", "mission"], ["CommunityGoal", "mission"], ["Module", "ship"], ["Shipyard", "ship"], ["Docking", "dock"],
     ["Supercruise", "cruise"], ["FSS", "scan"], ["SAA", "scan"], ["Scan", "scan"], ["Engineer", "engineer"], ["Material", "engineer"],
     ["Market", "trade"], ["Cargo", "trade"], ["Fighter", "combat"], ["Suit", "foot"], ["Weapon", "foot"], ["Repair", "service"],
-    ["Refuel", "service"], ["Sell", "money"], ["Buy", "money"], ["Pay", "law"]];
+    ["Refuel", "service"], ["Sell", "money"], ["Buy", "money"], ["Pay", "law"], ["Crime", "law"]];
 
   // one icon per family (24 x 24, lines only, drawn in the theme's cyan by hub.css)
   var FICON = {
@@ -165,6 +165,7 @@
   function join() { return Array.prototype.filter.call(arguments, function (x) { return x !== "" && x != null; }).join(" · "); }
   function pct(x) { x = Number(x); return isFinite(x) ? (NF.p || (NF.p = new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 0 }))).format(x) : ""; }
   function sum(a) { return Array.isArray(a) ? a.reduce(function (t, m) { return t + (Number(m && m.Count) || 0); }, 0) : 0; }
+  function owed(d) { var t = Number(d.Fine) || 0; (Array.isArray(d.Jurisdictions) ? d.Jurisdictions : []).forEach(function (j) { t += (Number(j && j.Fine) || 0) + (Number(j && j.Bounty) || 0); }); return t; }
   var SAY = {
     FSDJump: function (d) { return join(s(d, "StarSystem"), d.JumpDist ? tt("logbook.u.ly", { n: num(d.JumpDist, 2) }) : ""); },
     CarrierJump: function (d) { return join(s(d, "StarSystem"), s(d, "Body")); },
@@ -185,6 +186,9 @@
     Bounty: function (d) { return join(s(d, "Target"), cr(d.TotalReward != null ? d.TotalReward : d.Reward)); },
     FactionKillBond: function (d) { return join(s(d, "VictimFaction"), cr(d.Reward)); },
     RedeemVoucher: function (d) { return join(s(d, "Type"), cr(d.Amount)); },
+    // 4.5.0.0 (Law & Disorder): the fine or bounty moved into Jurisdictions (one entry per faction or Power); older games wrote Fine on the line itself
+    CommitCrime: function (d) { return join(s(d, "CrimeType"), s(d, "Victim"), owed(d) ? cr(owed(d)) : ""); },
+    CrimeBountyPayoff: function (d) { return owed(d) ? cr(owed(d)) : ""; },
     ShipTargeted: function (d) { return d.TargetLocked === false ? "" : join(s(d, "Ship"), s(d, "PilotName")); },
     Interdicted: function (d) { return join(s(d, "Interdictor"), d.Submitted ? tt("logbook.u.submitted") : ""); },
     Died: function (d) { return s(d, "KillerName") || (Array.isArray(d.Killers) ? d.Killers.map(function (k) { return k.Name || ""; }).join(", ") : ""); },
@@ -409,10 +413,11 @@
   function draw(ch) {
     var home = document.getElementById("log"), page = document.getElementById("lbList");
     if (home) {
+      var shown = []; for (var k = home.firstChild; k; k = k.nextSibling) if (k._row) shown.push(k._row);   // rows already on screen do not slide in again (every new line made all five blink)
       home.innerHTML = "";
       if (!rows.length) empty(home, on ? "journal.empty" : "logbook.paused");
       var sub = home.parentNode && home.parentNode.querySelector(".lbsub"); if (sub && H) sub.textContent = H.t(on ? "logbook.sub" : "logbook.paused");
-      rows.slice(0, HOME).forEach(function (row) { home.appendChild(rowEl(row, false)); });
+      rows.slice(0, HOME).forEach(function (row) { var li = rowEl(row, false); if (shown.indexOf(row) >= 0) li.style.animation = "none"; home.appendChild(li); });
     }
     if (page) {
       var keepDom = ch && page.querySelector("li.lbrow");

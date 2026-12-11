@@ -52,6 +52,7 @@ mod hotkeys;
 mod mapcap;
 mod guard;
 mod drift;
+mod jlib;
 mod logbook;
 mod mapfeed;
 mod pairing;
@@ -272,6 +273,44 @@ fn logbook_get(after: Option<u64>) -> serde_json::Value { logbook::since(after.u
 /// The Logbook page's on/off switch (off: no new line is kept, see logbook.rs).
 #[tauri::command]
 fn logbook_set(on: bool) -> bool { logbook::set_on(on); on }
+
+/// The Detailed Logbook (jlib/): the Journal library. The directory of every Journal file (the first call starts a low-priority look at the folder), a question,
+/// one opened file's cards and rows. Every call only READS the game's files. Nothing is written, nothing is sent anywhere.
+#[tauri::command(async)]
+fn jlib_dir(rev: Option<u64>, force: Option<bool>) -> serde_json::Value { jlib::dir(rev, force) }
+#[tauri::command(async)]
+fn jlib_suggest(text: String, max: Option<u32>) -> serde_json::Value { jlib::suggest(&text, max) }
+#[tauri::command(async)]
+fn jlib_ask(q: serde_json::Value) -> serde_json::Value { jlib::ask_start(&q) }
+#[tauri::command(async)]
+fn jlib_poll(id: u64, from: Option<u64>) -> serde_json::Value { jlib::ask_poll(id, from) }
+#[tauri::command(async)]
+fn jlib_stop(id: u64) -> bool { jlib::ask_stop(id) }
+#[tauri::command(async)]
+fn jlib_volume(name: String, fresh: Option<bool>) -> serde_json::Value { jlib::volume(&name, fresh) }
+#[tauri::command(async)]
+fn jlib_lines(name: String, from: u64, count: u64) -> serde_json::Value { jlib::lines(&name, from, count) }
+#[tauri::command(async)]
+fn jlib_lines_at(name: String, ns: Vec<u64>) -> serde_json::Value { jlib::lines_at(&name, &ns) }
+#[tauri::command(async)]
+fn jlib_line(name: String, n: u64) -> serde_json::Value { jlib::line(&name, n) }
+#[tauri::command(async)]
+fn jlib_vmatch(name: String, q: serde_json::Value) -> serde_json::Value { jlib::vmatch(&name, &q) }
+/// "Read all my Journal files": the library is built from now on (and again at the next start of the app, until it is closed).
+#[tauri::command(async)]
+fn jlib_start() -> serde_json::Value { jlib::start() }
+/// "Close the library": the directory and the opened files leave memory (only GRAVITAS's own copy, the game's files are only read), nothing is read until it is started again.
+#[tauri::command(async)]
+fn jlib_close() -> serde_json::Value { jlib::close() }
+/// The extra folders the player added to read Journals from (the game's own folder is always read first). Only folders that exist are kept.
+#[tauri::command(async)]
+fn jlib_folders_set(list: Vec<String>) -> serde_json::Value { jlib::folders_set(&list) }
+/// The Windows folder chooser over the app window: the chosen folder's path or null. It only asks for a path, nothing is opened.
+#[tauri::command(async)]
+fn jlib_pick_folder(window: tauri::WebviewWindow) -> Option<String> { jlib::pick_folder(window.hwnd().map(|h| h.0 as isize).unwrap_or(0)) }
+/// The Detailed Logbook has been hidden for a while: its opened files and last answer are let go.
+#[tauri::command]
+fn jlib_idle() { jlib::idle() }
 
 /// Opens THIRD-PARTY-LICENSES.txt (installed next to the exe; in a dev run the copy in the repo root), by its full path.
 #[tauri::command]
@@ -937,7 +976,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_folders_set, jlib_pick_folder])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

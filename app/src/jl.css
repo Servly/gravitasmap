@@ -1,0 +1,330 @@
+/* GRAVITAS Detailed Logbook (the Journal library). Every rule sits under .jl, so nothing here reaches the rest of the app. Colours and fonts come from the app's own tokens (theme aware). */
+.jl .jl-in{max-width: 1180px; margin: 0 auto; display: grid; gap: 14px;}
+.jl .nm{user-select: text;}
+.jl .jseg{display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 99px; background: rgba(255, 255, 255, .03);}
+.jl .segb{padding: 6px 14px; border-radius: 99px; font-weight: 600; font-size: 13px; color: var(--dim); transition: color .25s, background .25s; white-space: nowrap;}
+.jl .segb:hover:not([disabled]){color: var(--text);}
+.jl .segb.on{color: #fff; background: linear-gradient(160deg, rgba(var(--acc-rgb), .28), rgba(var(--cy-rgb), .14)); box-shadow: inset 0 0 0 1px var(--line-2);}
+.jl .segb[disabled]{opacity: .45; cursor: not-allowed;}
+.jl .jseg.sm .segb{padding: 4px 11px; font-size: 12px;}
+.jl .btn.sm{min-height: 32px; padding: 5px 12px; font-size: 12px; border-radius: 11px;}
+.jl .btn.ghost{background: transparent; border: 1px solid var(--line);}
+.jl .btn.warn{background: rgba(255, 204, 102, .14); border: 1px solid rgba(255, 204, 102, .5); color: var(--warn);}
+.jl .dl-ask{position: relative; z-index: 30; padding: 14px 16px 12px;}
+.jl .ask{display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 52px; border: 1px solid var(--line-2); border-radius: 16px; background: rgba(255, 255, 255, .04); transition: border-color .25s, box-shadow .3s; flex-wrap: wrap;}
+.jl .ask:focus-within{border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(var(--cy-rgb), .14), 0 0 26px rgba(var(--cy-rgb), .12);}
+.jl .ask-ic{width: 22px; height: 22px; flex: none; fill: none; stroke: var(--cyan); stroke-width: 1.8; stroke-linecap: round;}
+.jl .ask-in{flex: 1; min-width: 180px; background: none; border: 0; outline: 0; color: var(--text); font: 600 16px var(--font-ui); padding: 8px 0; user-select: text;}
+.jl .ask-in::placeholder{color: var(--faint); font-weight: 500;}
+.jl .qchips{display: contents;}
+.jl .qc{display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--line-2); background: rgba(255, 255, 255, .05); animation: jlpop .35s var(--spring) both;}
+.jl .qc svg{width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none;}
+.jl .qc.k{color: var(--accent); border-color: rgba(var(--acc-rgb), .5);}
+.jl .qc.s{color: var(--cyan); border-color: rgba(var(--cy-rgb), .5);}
+.jl .qc.t{color: var(--violet); border-color: rgba(var(--vi-rgb), .5);}
+.jl .qc.v{color: var(--warn); border-color: rgba(255, 204, 102, .5);}
+.jl .qc .x{color: var(--dim); padding: 0 6px; border-radius: 99px; font-size: 14px; line-height: 1.2;}
+.jl .qc .x:hover{color: #fff; background: #c42b4a;}
+@keyframes jlpop{from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; }}
+.jl .sugg{position: absolute; z-index: 20; left: 16px; right: 16px; top: 68px; margin: 0; padding: 6px; list-style: none; border-radius: 16px; background: var(--toast); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0, 0, 0, .55); max-height: 340px; overflow: auto;}
+.jl .sugg li{display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; cursor: pointer; font-size: 13.5px;}
+.jl .sugg li.on, .jl .sugg li:hover{background: rgba(var(--cy-rgb), .13);}
+.jl .sugg li svg{width: 17px; height: 17px; flex: none; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .sugg li .ty{margin-left: auto; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em;}
+.jl .sugg li em{font-style: normal; color: var(--dim);}
+.jl .ask-row{display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--faint);}
+.jl .try{padding: 4px 11px; border-radius: 99px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); font-size: 12.5px; color: var(--dim); transition: color .2s, border-color .2s, transform .3s var(--spring);}
+.jl .try:hover{color: var(--text); border-color: var(--cyan); transform: translateY(-1px);}
+.jl .qstat{display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; margin-top: 12px;}
+.jl .qline{font-size: 13px; color: var(--text); min-width: 0;}
+.jl .qline b{font-variant-numeric: tabular-nums;}
+.jl .qline small{display: block; color: var(--faint); font-size: 11.5px; margin-top: 2px;}
+.jl .qbar{grid-column: 1 / -1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .07); overflow: hidden;}
+.jl .qbar i{display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--cyan), var(--accent)); transition: width .18s linear;}
+.jl .qbar.done i{background: var(--good);}
+.jl .dl-stats{display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;}
+.jl .stat{border-radius: 18px; padding: 12px 16px; background: var(--glass); border: 1px solid var(--line); min-width: 0;}
+.jl .stat b{display: block; font: 700 26px/1.15 var(--font-display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; background: linear-gradient(120deg, var(--text), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent;}
+.jl .stat span{font-size: 12.5px; color: var(--dim);}
+.jl .stat small{display: block; font-size: 11px; color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+@media (max-width: 760px){.jl .dl-stats{grid-template-columns: repeat(2, minmax(0, 1fr));}}
+.jl .tabs{margin: 2px 0 0;}
+.jl .pane{display: none;}
+.jl .pane.on{display: block; animation: jlfadein .35s var(--ease) both;}
+@keyframes jlfadein{from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; }}
+.jl .dl-case{position: relative; z-index: 5; padding: 14px 16px 12px;}
+.jl .case-top{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;}
+.jl .case-ctl{display: flex; align-items: center; gap: 10px; flex-wrap: wrap;}
+.jl .crumbs{display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 14px; font-weight: 600; min-height: 32px;}
+.jl .crumbs button{padding: 4px 9px; border-radius: 99px; color: var(--dim); transition: color .2s, background .2s;}
+.jl .crumbs button:hover{color: #fff; background: rgba(255, 255, 255, .07);}
+.jl .crumbs button.cur{color: #fff; cursor: default; background: none;}
+.jl .crumbs i{font-style: normal; color: var(--faint);}
+.jl .lens{display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; align-items: center;}
+.jl .lens .lb{font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin-right: 4px;}
+.jl .lensb{padding: 4px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--dim); border: 1px solid var(--line); background: rgba(255, 255, 255, .03); transition: color .2s, background .25s, border-color .25s;}
+.jl .lensb:hover{color: var(--text);}
+.jl .lensb.on{color: #fff; border-color: var(--cyan); background: rgba(var(--cy-rgb), .14);}
+.jl .ribwrap{margin: 4px 0 8px;}
+.jl .ribwrap canvas{display: block; width: 100%; height: 46px; cursor: pointer;}
+.jl .scroll{position: relative; max-height: 560px; overflow-y: auto; overflow-x: hidden; border-radius: 14px; background: rgba(0, 0, 0, .18); border: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;}
+.jl .scroll canvas{position: sticky; top: 0; display: block; width: 100%;}
+.jl .jltip{position: absolute; z-index: 30; pointer-events: none; padding: 8px 11px; border-radius: 12px; background: var(--toast); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); font-size: 12.5px; line-height: 1.4; max-width: 300px;}
+.jl .jltip b{display: block; font-size: 13px; margin-bottom: 1px;}
+.jl .jltip span{color: var(--dim); display: block;}
+.jl .jltip em{font-style: normal; color: var(--cyan);}
+.jl .jltip .fine{color: var(--faint); font-size: 11.5px; margin-top: 3px;}
+.jl .legend{display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--dim); align-items: center;}
+.jl .legend i{display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px;}
+.jl .legend .ramp{display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--faint);}
+.jl .legend .ramp u{display: inline-block; width: 70px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(var(--cy-rgb), .15), rgba(var(--cy-rgb), 1));}
+.jl .below{margin-top: 14px; display: grid; gap: 12px;}
+.jl .below h3{margin: 0; font: 700 15px var(--font-display);}
+.jl .below .bh{display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px;}
+.jl .below .bh small{color: var(--dim); font-size: 12.5px;}
+.jl .hls{display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;}
+.jl .hl{text-align: left; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); transition: transform .35s var(--spring), border-color .25s;}
+.jl .hl:hover{transform: translateY(-3px); border-color: var(--cyan);}
+.jl .hl small{display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent);}
+.jl .hl b{display: block; font: 700 18px var(--font-display); margin: 2px 0;}
+.jl .hl span{font-size: 12.5px; color: var(--dim);}
+.jl .vcs{display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;}
+.jl .vc{text-align: left; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); transition: transform .35s var(--spring), border-color .25s, box-shadow .3s; animation: rise .55s var(--spring) both; animation-delay: calc(var(--i, 0) * 28ms); position: relative; overflow: hidden;}
+.jl .vc::before{content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--pc, var(--cyan));}
+.jl .vc:hover{transform: translateY(-3px); border-color: var(--pc, var(--cyan)); box-shadow: 0 10px 30px rgba(0, 0, 0, .35);}
+.jl .vc .t1{display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 14px;}
+.jl .vc .t1 em{font-style: normal; color: var(--dim); font-weight: 500; font-size: 12px;}
+.jl .vc .t2{font-size: 12px; color: var(--dim); margin: 2px 0 8px;}
+.jl .vc .kb{display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px;}
+.jl .vc .kb span{display: inline-flex; align-items: center; gap: 4px; color: var(--text);}
+.jl .vc .kb svg{width: 14px; height: 14px; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .vc .kb b{font-variant-numeric: tabular-nums;}
+.jl .vc .nm{display: block; margin-top: 8px; font-size: 11px; color: var(--faint); font-family: Consolas, "Cascadia Mono", monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl .jmore{justify-self: center;}
+.jl .res{display: grid; gap: 6px;}
+.jl .rr{display: grid; grid-template-columns: 150px minmax(0, 1fr) 100px 70px; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 12px; background: var(--glass); border: 1px solid var(--line); text-align: left; transition: border-color .25s, transform .3s var(--spring);}
+.jl .rr:hover{border-color: var(--cyan); transform: translateX(3px);}
+.jl .rr .d{font-size: 12.5px; font-weight: 600;}
+.jl .rr .d small{display: block; font-weight: 400; color: var(--faint); font-size: 11px;}
+.jl .rr .nm{font-size: 11.5px; color: var(--dim); font-family: Consolas, "Cascadia Mono", monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl .rr canvas{width: 100px; height: 20px; display: block;}
+.jl .rr .c{text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cyan);}
+.jl .jempty{padding: 22px; text-align: center; color: var(--dim); border: 1px dashed var(--line-2); border-radius: 16px;}
+.jl .pt-head{display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;}
+.jl .pt-head .arrow{color: var(--faint); font-size: 18px;}
+.jl .pt-grid{display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px;}
+@media (max-width: 900px){.jl .pt-grid{grid-template-columns: 1fr;}}
+.jl .pt-card{padding: 14px 16px;}
+.jl .pt-card h3{margin: 0 0 4px; font: 700 15px var(--font-display);}
+.jl .pt-card p{margin: 0 0 10px; font-size: 12.5px; color: var(--dim);}
+.jl .pr{display: grid; grid-template-columns: 22px 170px minmax(0, 1fr) 76px; align-items: center; gap: 8px; padding: 5px 0; font-size: 12.5px; border-bottom: 1px solid rgba(255, 255, 255, .04);}
+.jl .pr svg{width: 16px; height: 16px; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .pr .bars{position: relative; height: 14px;}
+.jl .pr .bars i{position: absolute; left: 0; height: 6px; border-radius: 3px;}
+.jl .pr .bars i.a{top: 0; background: var(--faint);}
+.jl .pr .bars i.b{top: 7px; background: var(--accent);}
+.jl .pr .dl2{text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;}
+.jl .pr .dl2.up{color: var(--good);}
+.jl .pr .dl2.dn{color: var(--warn);}
+.jl .pr .dl2.nw{color: var(--accent);}
+.jl .jnote{padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); margin-bottom: 8px; font-size: 12.5px;}
+.jl .jnote b{display: flex; align-items: center; gap: 6px; margin-bottom: 3px;}
+.jl .jnote b svg{width: 15px; height: 15px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .jnote .src{display: inline-block; margin-top: 6px; font-size: 11px; color: var(--faint);}
+.jl .jnote .btn{margin-top: 6px;}
+.jl .jtag{display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line-2); color: var(--dim); margin-left: 6px;}
+.jl .jtag.real{color: var(--good); border-color: rgba(125, 255, 155, .5);}
+.jl .jtag.mock{color: var(--warn); border-color: rgba(255, 204, 102, .5);}
+.jl .cost{display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--dim); margin-top: 4px;}
+.jl .cost span{padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); white-space: nowrap;}
+.jl .cost b{color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600;}
+.jl .room[hidden]{display: none;}
+.jl .room{position: absolute; inset: 0; z-index: 60; display: flex; justify-content: flex-end;}
+.jl .room-back{position: absolute; inset: 0; background: rgba(2, 1, 8, .6); opacity: 0; transition: opacity .3s;}
+.jl .room.on .room-back{opacity: 1;}
+.jl .room-card{position: relative; width: min(1080px, 97vw); height: 100%; display: flex; flex-direction: column; background: linear-gradient(160deg, var(--win1), var(--win2)); border-left: 1px solid var(--line-2); box-shadow: -20px 0 60px rgba(0, 0, 0, .5); transform: translateX(46px); opacity: 0; transition: transform .38s var(--spring), opacity .25s;}
+.jl .room.on .room-card{transform: none; opacity: 1;}
+.jl .room-head{display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap;}
+.jl .room-title{min-width: 0; flex: 1;}
+.jl .room-title b{display: block; font: 700 15px var(--font-display); font-family: Consolas, "Cascadia Mono", monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text;}
+.jl .room-title span{font-size: 12.5px; color: var(--dim);}
+.jl .room-badges{display: flex; gap: 6px; flex-wrap: wrap;}
+.jl .bdg{font-size: 11.5px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line-2); color: var(--dim); white-space: nowrap;}
+.jl .bdg b{color: var(--text); font-weight: 600;}
+.jl .room-bar{display: flex; align-items: center; gap: 10px; padding: 10px 16px 6px; flex-wrap: wrap;}
+.jl .chip2b{padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line-2); font-size: 12.5px; font-weight: 600; color: var(--dim); background: rgba(255, 255, 255, .03); transition: color .2s, background .2s, border-color .2s;}
+.jl .chip2b:hover{color: var(--text);}
+.jl .chip2b.on{color: #fff; border-color: var(--cyan); background: rgba(var(--cy-rgb), .14);}
+.jl .txt{background: rgba(255, 255, 255, .05); color: var(--text); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px 12px; font: inherit; user-select: text; min-width: 170px; outline: 0;}
+.jl .txt:focus{border-color: var(--cyan);}
+.jl .rm-count{margin-left: auto; font-size: 12px; color: var(--dim);}
+.jl .room-fams{display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 16px 6px;}
+.jl .fm{display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; font-size: 11.5px; color: var(--dim); border: 1px solid var(--line); transition: opacity .2s, color .2s;}
+.jl .fm svg{width: 13px; height: 13px; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .fm b{color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums;}
+.jl .fm.off{opacity: .35; text-decoration: line-through;}
+.jl .jmini{padding: 0 16px 8px; cursor: pointer;}
+.jl .jmini canvas{display: block; width: 100%; height: 40px; border-radius: 8px; background: rgba(0, 0, 0, .25);}
+.jl .room-body{display: grid; grid-template-columns: minmax(0, 1fr) 340px; flex: 1; min-height: 0; border-top: 1px solid var(--line);}
+@media (max-width: 860px){.jl .room-body{grid-template-columns: 1fr;} .jl .detail{display: none;}}
+.jl .rows{position: relative; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;}
+.jl .rows-sp{position: relative; width: 100%;}
+.jl .rw{position: absolute; left: 0; right: 0; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; border-bottom: 1px solid rgba(255, 255, 255, .035); cursor: pointer; font-size: 12.5px; white-space: nowrap; overflow: hidden;}
+.jl .rw::before{content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 3px; background: var(--rc, var(--faint)); opacity: .8;}
+.jl .rw:hover{background: rgba(255, 255, 255, .04);}
+.jl .rw.sel{background: rgba(var(--cy-rgb), .13);}
+.jl .rw.hit::after{content: ""; position: absolute; right: 6px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan);}
+.jl .rw .tm{width: 62px; flex: none; color: var(--faint); font-variant-numeric: tabular-nums; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;}
+.jl .rw svg{width: 16px; height: 16px; flex: none; fill: none; stroke: var(--rc, var(--cyan)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .rw .ev{font-weight: 600; flex: none; max-width: 190px; overflow: hidden; text-overflow: ellipsis;}
+.jl .rw .sm{color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0;}
+.jl .rw .xn{flex: none; margin-left: auto; padding: 1px 8px; border-radius: 99px; background: rgba(255, 255, 255, .08); color: var(--text); font-weight: 700; font-size: 11.5px; font-variant-numeric: tabular-nums;}
+.jl .rw.ep{background: linear-gradient(90deg, rgba(var(--acc-rgb), .12), transparent 70%); font-weight: 600;}
+.jl .rw.ep .ev{max-width: none;}
+.jl .rw.ch{padding-left: 38px;}
+.jl .rw .cv{flex: none; width: 14px; color: var(--dim); transition: transform .25s;}
+.jl .rw.open .cv{transform: rotate(90deg);}
+.jl .detail{border-left: 1px solid var(--line); overflow: auto; padding: 14px; font-size: 12.5px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;}
+.jl .detail h3{margin: 0 0 2px; font: 700 15px var(--font-display); display: flex; align-items: center; gap: 8px;}
+.jl .detail h3 svg{width: 20px; height: 20px; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .detail .meta{color: var(--dim); margin-bottom: 10px;}
+.jl .detail .say{padding: 8px 10px; border-radius: 10px; background: rgba(var(--cy-rgb), .09); border: 1px solid rgba(var(--cy-rgb), .3); margin-bottom: 10px; user-select: text;}
+.jl .detail .kv{display: flex; gap: 8px; padding: 2px 0; border-bottom: 1px solid rgba(255, 255, 255, .04); user-select: text;}
+.jl .detail .kv i{font-style: normal; color: var(--dim); flex: none; min-width: 110px;}
+.jl .detail .kv span{word-break: break-word;}
+.jl .detail pre{margin: 0; white-space: pre-wrap; word-break: break-all; font: 11.5px/1.45 Consolas, "Cascadia Mono", monospace; color: var(--text); user-select: text;}
+.jl .detail .lk{display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0;}
+.jl .detail .sec{margin: 12px 0 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent);}
+.jl .detail .why{padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); margin-top: 8px;}
+.jl .detail .why.real{border-color: rgba(125, 255, 155, .4);}
+.jl .detail .why b{display: block; margin-bottom: 2px;}
+.jl .detail .fold{max-height: 130px; overflow: auto; display: grid; gap: 2px;}
+.jl .detail .fold button{text-align: left; padding: 2px 6px; border-radius: 6px; color: var(--dim); font-variant-numeric: tabular-nums;}
+.jl .detail .fold button:hover{background: rgba(255, 255, 255, .07); color: var(--text);}
+.jl .kind-empty{padding: 30px 18px; color: var(--dim); text-align: center;}
+.jl [hidden]{display: none !important;}
+.jl-host{display:contents}
+.jl .bdg.warnb{color:var(--warn);border-color:rgba(255,204,102,.5)}
+.jl .card{margin-bottom:0}
+.jl .jltip{position:absolute}
+.jl .nm{user-select:text}
+@media (prefers-reduced-motion:reduce){.jl *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.jl .jempty{padding:22px;text-align:center;color:var(--dim);border:1px dashed var(--line-2);border-radius:16px}
+
+/* ---- the start card, the folder list, the library line, the result shelves, the version compare (0.9.82 second round) ---- */
+.jl [hidden]{display: none !important;}
+.jl .dl-start{padding: 20px 22px; display: grid; gap: 14px;}
+.jl .dl-start h3{margin: 0; font-size: 19px;}
+.jl .dl-start p{margin: 0; color: var(--dim); line-height: 1.6; max-width: 72ch;}
+.jl .start-row{display: flex; flex-wrap: wrap; align-items: center; gap: 12px;}
+.jl .start-row small{color: var(--faint); font-size: 12px; max-width: 60ch;}
+.jl .flist{display: grid; gap: 8px;}
+.jl .flist .fh{font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--faint);}
+.jl .flist .rows{display: grid; gap: 6px;}
+.jl .flist .fr{display: flex; align-items: center; gap: 10px; padding: 7px 12px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--glass);}
+.jl .flist .fr svg{width: 18px; height: 18px; flex: none; fill: none; stroke: var(--cyan); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .flist .fr .pth{flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px Consolas, "Cascadia Mono", monospace; user-select: text;}
+.jl .flist .fr .st{flex: none; font-size: 11.5px; color: var(--faint); white-space: nowrap;}
+.jl .flist .fr.bad .st{color: var(--warn);}
+.jl .flist .fr .x{color: var(--dim); padding: 0 8px; border-radius: 99px; font-size: 15px; line-height: 1.3;}
+.jl .flist .fr .x:hover{color: #fff; background: #c42b4a;}
+.jl .flist .add{display: flex; flex-wrap: wrap; gap: 8px;}
+.jl .flist .add .txt{flex: 1; min-width: 220px;}
+.jl .flist .msg{font-size: 12px; color: var(--warn);}
+.jl .dl-lib{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; font-size: 12.5px; color: var(--dim);}
+.jl .dl-lib .lib-b{display: inline-flex; flex-wrap: wrap; gap: 6px;}
+.jl .dl-libp{padding: 14px 16px; display: grid; gap: 10px;}
+.jl .dl-libp p{margin: 0; font-size: 12.5px; color: var(--dim);}
+.jl .dl-find{padding: 14px 16px; display: grid; gap: 12px;}
+.jl .dl-find .bh{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;}
+.jl .dl-find .bh h3{margin: 0; font-size: 16px;}
+.jl .fs-sub{display: block; color: var(--faint); font-size: 12px; margin-top: -6px;}
+.jl .fs-row{display: flex; flex-wrap: wrap; align-items: center; gap: 6px;}
+.jl .fs-row .lb{font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--faint); margin-right: 4px;}
+.jl .fchip{display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line-2); background: rgba(255, 255, 255, .04); font-size: 12.5px; font-weight: 600; color: var(--text); transition: border-color .2s, background .2s;}
+.jl .fchip:hover{border-color: var(--cyan); background: rgba(var(--cy-rgb), .1);}
+.jl .fchip svg{width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .fchip b{color: var(--cyan); font-variant-numeric: tabular-nums;}
+.jl .books{display: grid; gap: 8px;}
+.jl .shelf{display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 10px 2px 0; font-size: 12px; color: var(--faint);}
+.jl .shelf b{color: var(--dim); font-size: 12.5px; text-transform: uppercase; letter-spacing: .1em;}
+.jl .shelf:first-child{padding-top: 0;}
+.jl .book{border: 1px solid var(--line); border-radius: 14px; background: var(--glass); overflow: hidden; transition: border-color .2s;}
+.jl .book:hover{border-color: var(--line-2);}
+.jl .book .bk{display: grid; grid-template-columns: 150px minmax(0, 1fr) 100px 70px; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; text-align: left;}
+.jl .book .bk:hover{background: rgba(var(--cy-rgb), .07);}
+.jl .book .bk .d{font-size: 12.5px; font-weight: 600;}
+.jl .book .bk .d small{display: block; font-weight: 400; color: var(--faint); font-size: 11px;}
+.jl .book .bk .nm{font: 11.5px Consolas, "Cascadia Mono", monospace; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl .book .bk canvas{width: 100px; height: 20px; display: block;}
+.jl .book .bk .c{text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cyan);}
+.jl .snip{display: grid; grid-template-columns: 84px 130px minmax(0, 1fr); gap: 10px; width: 100%; padding: 5px 12px 5px 14px; border-top: 1px solid var(--line); text-align: left; font-size: 12px;}
+.jl .snip:hover{background: rgba(var(--cy-rgb), .09);}
+.jl .snip .ln{color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap;}
+.jl .snip .kd{color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl .snip .tx{font: 11.5px Consolas, "Cascadia Mono", monospace; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl .snip mark{background: rgba(var(--cy-rgb), .28); color: var(--text); border-radius: 3px; padding: 0 1px;}
+.jl .bk-more{padding: 4px 14px 7px; font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--line);}
+.jl .dl-cmp{padding: 0;}
+.jl .dl-cmp summary{cursor: pointer; padding: 12px 16px; font-weight: 600; color: var(--dim); list-style: none; user-select: none;}
+.jl .dl-cmp summary::-webkit-details-marker{display: none;}
+.jl .dl-cmp summary::before{content: "▸"; display: inline-block; width: 18px; transition: transform .2s;}
+.jl .dl-cmp[open] summary::before{transform: rotate(90deg);}
+.jl .dl-cmp summary:hover{color: var(--text);}
+.jl .dl-cmp > p{margin: 0; padding: 0 16px 10px; font-size: 12.5px; color: var(--dim);}
+.jl .dl-cmp #jlPatch{padding: 0 16px 16px;}
+@media (max-width: 760px){
+  .jl .book .bk{grid-template-columns: 110px minmax(0, 1fr) 56px;}
+  .jl .book .bk canvas{display: none;}
+  .jl .snip{grid-template-columns: 70px minmax(0, 1fr);}
+  .jl .snip .kd{display: none;}
+}
+
+/* ---- the loading card (the first read of the library) and the side note (later reads, a look the player asked for) ---- */
+.jl .dl-load{display: grid; justify-items: center; align-content: center; gap: 10px; text-align: center; min-height: 340px; padding: 30px 22px;}
+.jl .dl-load h3{margin: 6px 0 0; font-size: 19px;}
+.jl .ld-orbit{width: 96px; height: 96px;}
+.jl .ld-orbit svg{display: block; width: 100%; height: 100%; overflow: visible;}
+.jl .ld-orbit .o1, .jl .ld-orbit .o2{fill: none; stroke: var(--line-2); stroke-width: 1; transition: stroke .4s, opacity .4s;}
+.jl .ld-orbit .dot{fill: var(--cyan);}
+.jl .ld-orbit .dot.b{fill: var(--accent);}
+.jl .ld-orbit .bk{fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .8; transition: opacity .3s;}
+.jl .ld-orbit .ck{fill: none; stroke: var(--good); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; stroke-dasharray: 60; stroke-dashoffset: 60;}
+.jl .ld-orbit .sp1, .jl .ld-orbit .sp2{transform-origin: 50% 50%; transition: opacity .3s;}
+/* Every endless animation here is stepped to 20 steps a second (50 ms per step: 2.8s/56, 1.9s/38, 1.4s/28, .9s/18). Measured 11 Dec 2026 in the real app: a smooth rotate or slide kept the WebView2 GPU process at about 105% of one CPU core for as long as it was on screen (the card, the side note), stepped at 20 a second it costs about 8%. Do not make them smooth again. */
+.jl .ld-orbit .sp1{animation: jlspin 2.8s steps(56) infinite;}
+.jl .ld-orbit .sp2{animation: jlspin 1.9s steps(38) infinite reverse;}
+@keyframes jlspin{to{transform: rotate(360deg);}}
+.jl .dl-load[data-s="done"] .sp1, .jl .dl-load[data-s="done"] .sp2, .jl .dl-load[data-s="done"] .bk{opacity: 0;}
+.jl .dl-load[data-s="done"] .o1, .jl .dl-load[data-s="done"] .o2{stroke: var(--good); opacity: .55;}
+.jl .dl-load[data-s="done"] .ck{opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .5s var(--ease), opacity .2s;}
+.jl .ld-n{font-size: 26px; font-weight: 700; line-height: 34px; min-height: 34px; font-variant-numeric: tabular-nums;}
+.jl .ld-bar{width: min(420px, 86%); height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); overflow: hidden;}
+.jl .ld-bar i{display: block; width: 0; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--cyan), var(--accent)); transition: width .3s linear;}
+.jl .dl-load[data-s="look"] .ld-bar i{width: 34%; animation: jlind 1.4s steps(28) infinite;}
+.jl .dl-load[data-s="done"] .ld-bar i{width: 100%; background: var(--good); transition-duration: .12s;}
+@keyframes jlind{0%{transform: translateX(-110%);} 100%{transform: translateX(300%);}}
+.jl .dl-load small{min-height: 16px; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums;}
+.jl .dl-load p{margin: 6px 0 0; max-width: 56ch; color: var(--dim); font-size: 12.5px; line-height: 1.55;}
+.jl .jl-pop{animation: jlfadein .45s var(--ease) both;}
+.jl .jtoast{position: fixed; z-index: 55; top: 56px; right: 18px; width: min(330px, calc(100vw - 36px)); display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 7px 10px; padding: 11px 14px 12px; border-radius: 14px; background: var(--toast); border: 1px solid var(--line-2); box-shadow: 0 12px 34px rgba(0, 0, 0, .55); font-size: 12.5px; line-height: 1.35; pointer-events: none; animation: jltin .45s var(--spring) both;}
+.jl .jtoast.out{animation: jltout .3s ease both;}
+.jl .jtoast i{position: relative; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--cyan); animation: jlspin .9s steps(18) infinite;}
+.jl .jtoast[data-m="ok"] i{width: 16px; height: 16px; border: 0; background: var(--good); animation: none;}
+.jl .jtoast[data-m="ok"] i::after{content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #06150e; border-width: 0 2px 2px 0; transform: rotate(45deg);}
+.jl .jtoast span{min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;}
+.jl .jtoast .tb{grid-column: 1 / -1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden;}
+.jl .jtoast .tb b{display: block; width: 0; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--cyan), var(--accent)); transition: width .3s linear;}
+.jl .jtoast[data-m="ok"] .tb{display: none;}
+.jl .jtoast[data-m="check"] .tb b{width: 34%; animation: jlind 1.4s steps(28) infinite;}
+@keyframes jltin{from{opacity: 0; transform: translateX(26px) scale(.96);} to{opacity: 1; transform: none;}}
+@keyframes jltout{to{opacity: 0; transform: translateX(18px);}}
+@media (prefers-reduced-motion: reduce){
+  .jl .ld-orbit .sp1, .jl .ld-orbit .sp2, .jl .jtoast i, .jl .dl-load[data-s="look"] .ld-bar i, .jl .jtoast[data-m="check"] .tb b{animation: none !important;}
+}
+/* ---- the year strip: every year of the library one click away (it reuses the lens row's look) ---- */
+.jl .yb{padding: 4px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--dim); border: 1px solid var(--line); background: rgba(255, 255, 255, .03); font-variant-numeric: tabular-nums; transition: color .2s, background .25s, border-color .25s;}
+.jl .yb:hover{color: var(--text); border-color: var(--line-2);}
+.jl .yb.on{color: #fff; border-color: var(--cyan); background: rgba(var(--cy-rgb), .14);}
+.jl .yb[disabled]{opacity: .38; cursor: not-allowed;}
+.jl .yb[disabled]:hover{color: var(--dim); border-color: var(--line);}

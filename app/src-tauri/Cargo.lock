@@ -1478,12 +1478,13 @@ dependencies = [
 
 [[package]]
 name = "gravitas"
-version = "0.9.81"
+version = "0.9.82"
 dependencies = [
  "ab_glyph",
  "ed25519-dalek",
  "indexmap 2.14.2",
  "known-folders",
+ "memchr",
  "regex",
  "rquickjs",
  "serde",

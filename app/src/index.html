@@ -16,6 +16,7 @@
 <script src="themes.js"></script>
 <link rel="stylesheet" href="kbcapture.css">
 <link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="jl.css">
 </head>
 <body>
 <div class="win" id="win">
@@ -126,8 +127,90 @@
 
     <section class="view" id="v-logbook" aria-label="logbook">
       <div class="head rise" style="--i:0"><div><h2 data-i18n="hub.g.intel"></h2><h1 data-i18n="logbook.h"></h1><p class="sub" data-i18n="page.logbook.sub"></p></div></div>
-      <div class="card rise" style="--i:1"><div class="opt"><div><div data-i18n="logbook.on"></div><small data-i18n="logbook.on.d"></small></div><button class="sw" id="lbOn" type="button" role="switch" aria-checked="true" data-i18n-title="tip.logbook.on"></button></div></div>
-      <div class="card rise" style="--i:2"><div class="lbtools"><input class="txt" id="lbFind" type="text" autocomplete="off" spellcheck="false" data-i18n-title="tip.logbook.find"><span class="note" id="lbCount"></span></div><ul class="log" id="lbList"></ul></div>
+      <nav class="tabs rise" style="--i:1" data-scope="logbook"><button class="tab on" data-tab="quick" data-i18n="logbook.tab.quick" data-i18n-title="tip.logbook.tab.quick"></button><button class="tab" data-tab="detail" data-i18n="logbook.tab.detail" data-i18n-title="tip.logbook.tab.detail"></button></nav>
+      <div class="pane on" id="logbook-quick">
+        <div class="card rise" style="--i:1"><div class="opt"><div><div data-i18n="logbook.on"></div><small data-i18n="logbook.on.d"></small></div><button class="sw" id="lbOn" type="button" role="switch" aria-checked="true" data-i18n-title="tip.logbook.on"></button></div></div>
+        <div class="card rise" style="--i:2"><div class="lbtools"><input class="txt" id="lbFind" type="text" autocomplete="off" spellcheck="false" data-i18n-title="tip.logbook.find"><span class="note" id="lbCount"></span></div><ul class="log" id="lbList"></ul></div>
+      </div>
+      <div class="pane jl" id="logbook-detail">
+        <div class="jtoast" id="jlToast" role="status" aria-live="polite" hidden data-m="ok"><i aria-hidden="true"></i><span id="jlToastT"></span><div class="tb" aria-hidden="true"><b id="jlToastB"></b></div></div>
+        <div class="jl-in">
+          <div class="jempty" id="jlEmpty" hidden></div>
+          <section class="card dl-load" id="jlLoad" hidden aria-live="polite">
+            <div class="ld-orbit" aria-hidden="true"><svg viewBox="0 0 96 96"><circle class="o1" cx="48" cy="48" r="42"/><g class="sp1"><circle class="dot" cx="48" cy="6" r="4.5"/></g><circle class="o2" cx="48" cy="48" r="30"/><g class="sp2"><circle class="dot b" cx="48" cy="18" r="3.5"/></g><rect class="bk" x="37" y="33" width="22" height="30" rx="3"/><path class="bk" d="M42 41h12M42 48h12M42 55h7"/><path class="ck" d="M33 50l11 11 20-24"/></svg></div>
+            <h3 id="jlLoadH"></h3>
+            <div class="ld-n" id="jlLoadN"></div>
+            <div class="ld-bar" id="jlLoadBarW"><i id="jlLoadBar"></i></div>
+            <small id="jlLoadSub"></small>
+            <p data-i18n="jl.load.note"></p>
+          </section>
+          <section class="card dl-start" id="jlStart" hidden>
+            <h3 data-i18n="jl.start.h"></h3>
+            <p data-i18n="jl.start.p"></p>
+            <div class="flist" id="jlFolders"></div>
+            <div class="start-row"><button class="btn" id="jlStartBtn" data-i18n="jl.start.btn" data-i18n-title="tip.jl.start.btn"></button><small data-i18n="jl.start.note"></small></div>
+          </section>
+          <div class="jl-in" id="jlBody" hidden>
+            <section class="card dl-ask rise" style="--i:0" data-i18n-aria="jl.ask.h" aria-label="Ask the library">
+              <div class="ask">
+                <svg class="ask-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                <div class="qchips" id="jlQChips"></div>
+                <input id="jlQ" class="ask-in" type="text" autocomplete="off" spellcheck="false" data-i18n-title="tip.jl.ask">
+                <button class="btn ghost sm" id="jlQClear" hidden data-i18n="jl.ask.clear" data-i18n-title="tip.jl.ask.clear"></button>
+              </div>
+              <ul class="sugg" id="jlSugg" hidden role="listbox"></ul>
+              <div class="ask-row" id="jlTryRow"></div>
+              <div class="qstat" id="jlQStat" hidden>
+                <div class="qline" id="jlQLine"></div>
+                <div class="qbar" id="jlQBarWrap"><i id="jlQBar"></i></div>
+                <button class="btn warn sm" id="jlQStop" hidden data-i18n="jl.ask.stop" data-i18n-title="tip.jl.ask.stop"></button>
+              </div>
+            </section>
+            <section class="card dl-find" id="jlFind" hidden aria-live="polite"></section>
+            <section class="dl-stats rise" style="--i:1" aria-live="polite">
+              <div class="stat"><b id="jlStVol">0</b><span data-i18n="jl.st.vols"></span><small id="jlStVolIn"></small></div>
+              <div class="stat"><b id="jlStLines">0</b><span data-i18n="jl.st.lines"></span><small id="jlStLinesIn"></small></div>
+              <div class="stat"><b id="jlStSize">0</b><span data-i18n="jl.st.size"></span><small id="jlStSizeIn"></small></div>
+              <div class="stat"><b id="jlStSpan">0</b><span id="jlStSpanT"></span><small id="jlStSpanIn"></small></div>
+            </section>
+            <div class="dl-lib" id="jlLib">
+              <span class="lib-t" id="jlLibT"></span>
+              <span class="lib-b">
+                <button class="btn ghost sm" id="jlLibFolders" data-i18n="jl.lib.folders" data-i18n-title="tip.jl.lib.folders"></button>
+                <button class="btn ghost sm" id="jlLibAgain" data-i18n="jl.lib.again" data-i18n-title="tip.jl.lib.again"></button>
+                <button class="btn ghost sm" id="jlLibClose" data-i18n="jl.lib.close" data-i18n-title="tip.jl.lib.close"></button>
+              </span>
+            </div>
+            <section class="card dl-libp" id="jlLibPanel" hidden><div class="flist" id="jlFolders2"></div><p class="note" data-i18n="jl.lib.panel.note"></p></section>
+            <div id="jlArch" class="pane on">
+              <section class="card dl-case rise" style="--i:3">
+                <div class="case-top">
+                  <nav class="crumbs" id="jlCrumbs" data-i18n-aria="jl.crumbs.aria" aria-label="Where you are"></nav>
+                  <div class="case-ctl">
+                    <div class="jseg" id="jlViewSw" role="group" data-i18n-aria="jl.layout.aria" aria-label="Layout">
+                      <button class="segb on" data-v="cal" data-i18n="jl.layout.cal" data-i18n-title="tip.jl.layout.cal"></button>
+                      <button class="segb" data-v="vol" data-i18n="jl.layout.vol" data-i18n-title="tip.jl.layout.vol"></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="lens" id="jlYears" role="group" data-i18n-aria="jl.years.aria" aria-label="Years in your library"></div>
+                <div class="lens" id="jlLens" role="group" data-i18n-aria="jl.lens.aria" aria-label="Lenses"></div>
+                <div class="ribwrap" id="jlRibWrap" data-i18n-title="tip.jl.rib"><canvas id="jlRib" height="46"></canvas></div>
+                <div class="scroll" id="jlScroll"><canvas id="jlCv"></canvas><div class="spacer" id="jlSpacer"></div></div>
+                <div class="jltip" id="jlTip" hidden></div>
+                <div class="legend" id="jlLegend"></div>
+              </section>
+              <section class="below" id="jlBelow"></section>
+            </div>
+            <details class="card dl-cmp" id="jlCmp">
+              <summary data-i18n="jl.cmp.h" data-i18n-title="tip.jl.cmp"></summary>
+              <p class="note" data-i18n="jl.cmp.p"></p>
+              <div id="jlPatch"></div>
+            </details>
+            <footer class="cost" id="jlCost"></footer>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="view" id="v-sync" aria-label="sync">
@@ -169,6 +252,36 @@
         <div class="card ab-legal rise" style="--i:3"><p class="ab-by" id="abBy"></p><p data-i18n="hub.legal"></p></div>
       </div>
     </section>
+
+    <div class="jl jl-host">
+     <div class="room" id="jlRoom" hidden aria-hidden="true">
+      <div class="room-back" id="jlRoomBack"></div>
+      <section class="room-card" role="dialog" data-i18n-aria="jl.room.aria" aria-label="Volume">
+        <header class="room-head">
+          <button class="btn ghost sm" id="jlRoomClose" data-i18n="jl.room.back" data-i18n-title="tip.jl.room.back"></button>
+          <div class="room-title"><b id="jlRmName"></b><span id="jlRmSub"></span></div>
+          <div class="room-badges" id="jlRmBadges"></div>
+        </header>
+        <div class="room-bar">
+          <div class="jseg" id="jlRmMode" role="group" data-i18n-aria="jl.room.mode.aria" aria-label="Folding">
+            <button class="segb" data-m="raw" data-i18n="jl.room.mode.raw" data-i18n-title="tip.jl.room.mode.raw"></button>
+            <button class="segb on" data-m="runs" data-i18n="jl.room.mode.runs" data-i18n-title="tip.jl.room.mode.runs"></button>
+            <button class="segb" data-m="eps" data-i18n="jl.room.mode.eps" data-i18n-title="tip.jl.room.mode.eps"></button>
+          </div>
+          <button class="chip2b" id="jlRmNoise"></button>
+          <input id="jlRmFind" class="txt" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="jl.room.find" data-i18n-title="tip.jl.room.find">
+          <button class="chip2b" id="jlRmHits" hidden data-i18n-title="tip.jl.room.hits"></button>
+          <span class="rm-count" id="jlRmCount"></span>
+        </div>
+        <div class="room-fams" id="jlRmFams"></div>
+        <div class="jmini" data-i18n-title="tip.jl.room.mini"><canvas id="jlMini" height="40"></canvas></div>
+        <div class="room-body">
+          <div class="rows" id="jlRows"><div class="rows-sp" id="jlRowsSp"></div></div>
+          <aside class="detail" id="jlDetail"></aside>
+        </div>
+      </section>
+     </div>
+    </div>
   </main>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -204,6 +317,10 @@
 <script src="prefsx.js"></script>
 <script src="themes-ui.js"></script>
 <script src="logbook.js"></script>
+<script src="jl-data.js"></script>
+<script src="jl-cal.js"></script>
+<script src="jl-room.js"></script>
+<script src="jl-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,6 +1,39 @@
 {
   "versions": [
     {
+      "v": "0.9.82",
+      "en": [
+        "New: the Detailed Logbook, a second tab on the Logbook page. Press \"Read all my Journal files\" once and it becomes a library of every Journal file on this PC, plus any folder you add (a backup, for example). Just start typing: it finds your word in every Journal as you type and shows the month, the Journal file and the line where it was. Open any Journal as a list of lines with every field the game wrote, or compare two game versions.",
+        "The Detailed Logbook only reads the Journal files, like the rest of the app. It keeps just a small list of the files in memory, writes nothing to disk and sends nothing anywhere. Nothing is read until you press the button, nothing runs while its tab is not shown, and \"Close the library\" clears it again.",
+        "Elite Dangerous 4.5.0.0 (Law & Disorder): Targets by value shows values again (the game renamed the Bounty field), police and military ships no longer count as foes, and the Logbook shows the new crime lines with their fines and bounties."
+      ],
+      "de": [
+        "Neu: das Detaillierte Logbook, ein zweiter Reiter auf der Logbook-Seite. Drück einmal „Alle meine Journal-Dateien lesen“, und es wird zur Bibliothek aller Journal-Dateien auf diesem PC, dazu jeder Ordner, den du hinzufügst (zum Beispiel ein Backup). Fang einfach an zu tippen: Es findet dein Wort beim Tippen in jedem Journal und zeigt den Monat, die Journal-Datei und die Zeile, in der es stand. Öffne ein Journal als Liste von Zeilen mit allen Feldern, die das Spiel geschrieben hat, oder vergleiche zwei Spielversionen.",
+        "Das Detaillierte Logbook liest die Journal-Dateien nur, wie der Rest der App. Im Speicher hält es nur eine kleine Liste der Dateien, schreibt nichts auf die Platte und sendet nichts irgendwohin. Gelesen wird erst, wenn du den Knopf drückst, solange sein Reiter nicht zu sehen ist, läuft nichts, und „Bibliothek schließen“ leert sie wieder.",
+        "Elite Dangerous 4.5.0.0 (Law & Disorder): Ziele nach Wert zeigt wieder Werte (das Spiel hat das Feld Bounty umbenannt), Polizei- und Militärschiffe zählen nicht mehr als Feinde, und das Logbook zeigt die neuen Verbrechenszeilen mit Strafen und Kopfgeldern."
+      ],
+      "es": [
+        "Nuevo: el Logbook detallado, una segunda pestaña en la página del Logbook. Pulsa una vez «Leer todos mis archivos Journal» y se convierte en una biblioteca de todos los archivos Journal de este PC, más cualquier carpeta que añadas (una copia de seguridad, por ejemplo). Empieza a escribir: encuentra tu palabra en todos los Journal mientras escribes y muestra el mes, el archivo Journal y la línea donde estaba. Abre cualquier Journal como una lista de líneas con todos los campos que escribió el juego, o compara dos versiones del juego.",
+        "El Logbook detallado solo lee los archivos del Journal, como el resto de la app. Guarda en memoria solo una lista pequeña de los archivos, no escribe nada en el disco y no envía nada a ningún sitio. No se lee nada hasta que pulses el botón, no se ejecuta nada mientras su pestaña no se muestra, y «Cerrar la biblioteca» la vacía de nuevo.",
+        "Elite Dangerous 4.5.0.0 (Law & Disorder): Objetivos por valor vuelve a mostrar valores (el juego renombró el campo Bounty), las naves de la policía y del ejército ya no cuentan como enemigas, y el Logbook muestra las nuevas líneas de delitos con sus multas y recompensas."
+      ],
+      "fr": [
+        "Nouveau : le Logbook détaillé, un deuxième onglet de la page Logbook. Appuie une fois sur « Lire tous mes fichiers Journal » et il devient une bibliothèque de tous les fichiers Journal de ce PC, plus chaque dossier que tu ajoutes (une sauvegarde, par exemple). Commence à taper : il trouve ton mot dans chaque Journal pendant que tu tapes et montre le mois, le fichier Journal et la ligne où il se trouvait. Ouvre n'importe quel Journal comme une liste de lignes avec tous les champs écrits par le jeu, ou compare deux versions du jeu.",
+        "Le Logbook détaillé ne fait que lire les fichiers Journal, comme le reste de l'app. Il ne garde en mémoire qu'une petite liste des fichiers, n'écrit rien sur le disque et n'envoie rien nulle part. Rien n'est lu avant que tu appuies sur le bouton, rien ne tourne tant que son onglet n'est pas affiché, et « Fermer la bibliothèque » la vide de nouveau.",
+        "Elite Dangerous 4.5.0.0 (Law & Disorder) : Cibles par valeur affiche de nouveau des valeurs (le jeu a renommé le champ Bounty), les vaisseaux de la police et de l'armée ne comptent plus comme ennemis, et le Logbook montre les nouvelles lignes de crimes avec leurs amendes et primes."
+      ],
+      "pt-br": [
+        "Novo: o Logbook detalhado, uma segunda aba na página do Logbook. Pressione uma vez «Ler todos os meus arquivos Journal» e ele vira uma biblioteca de todos os arquivos Journal deste PC, mais qualquer pasta que você adicionar (um backup, por exemplo). Comece a digitar: ele encontra a sua palavra em todos os Journal enquanto você digita e mostra o mês, o arquivo Journal e a linha onde estava. Abra qualquer Journal como uma lista de linhas com todos os campos que o jogo escreveu, ou compare duas versões do jogo.",
+        "O Logbook detalhado só lê os arquivos Journal, como o resto do app. Ele guarda na memória só uma pequena lista dos arquivos, não grava nada no disco e não envia nada a lugar nenhum. Nada é lido até você pressionar o botão, nada roda enquanto a aba não está à mostra, e «Fechar a biblioteca» a esvazia de novo.",
+        "Elite Dangerous 4.5.0.0 (Law & Disorder): Alvos por valor mostra valores de novo (o jogo renomeou o campo Bounty), naves da polícia e das forças militares não contam mais como inimigas, e o Logbook mostra as novas linhas de crimes com multas e recompensas."
+      ],
+      "ru": [
+        "Новое: подробный Logbook, вторая вкладка на странице Logbook. Нажмите один раз «Прочитать все мои файлы Journal», и он станет библиотекой всех файлов Journal на этом ПК, а также любой добавленной вами папки (например, резервной копии). Просто начните печатать: он находит ваше слово во всех Journal по мере ввода и показывает месяц, файл Journal и строку, где оно было. Откройте любой Journal как список строк со всеми полями, которые записала игра, или сравните две версии игры.",
+        "Подробный Logbook только читает файлы Journal, как и остальное приложение. В памяти он держит лишь небольшой список файлов, ничего не пишет на диск и никуда ничего не отправляет. Ничего не читается, пока вы не нажмёте кнопку, ничего не работает, пока вкладка не показана, а «Закрыть библиотеку» снова очищает её.",
+        "Elite Dangerous 4.5.0.0 (Law & Disorder): Цели по ценности снова показывают ценность (игра переименовала поле Bounty), корабли полиции и военных больше не считаются врагами, а Logbook показывает новые строки о преступлениях со штрафами и наградами."
+      ]
+    },
+    {
       "v": "0.9.81",
       "en": [
         "New: a new home screen. The modes are in groups (Map, Fight, On Foot, Intel, Sync), and the menu on the left has its own pages for Visits, Local Instance, the Logbook and Sync. On Foot and Waypoints are shown as planned.",

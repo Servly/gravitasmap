@@ -30,7 +30,7 @@
     $$("[data-i18n-title]").forEach(function (e) { e.title = t(e.dataset.i18nTitle); });
     $("#ribbon").textContent = t("ribbon") + " \u00b7 v" + version;
     $("#ver").textContent = t("about.version", { v: version });
-    renderHello(); renderModes(); renderLangs(); renderLog(); renderChip(); renderSyncCard(); renderAbout(); buildPages(); var uc = $("#updCard"); if (uc) { uc._built = false; renderUpdates(); }
+    renderHello(); renderModes(); renderLangs(); renderLog(); if (window.JL) JL.relang(); renderChip(); renderSyncCard(); renderAbout(); buildPages(); var uc = $("#updCard"); if (uc) { uc._built = false; renderUpdates(); }
     requestAnimationFrame(moveInd);
   }
   function setLang(code) {
@@ -259,6 +259,7 @@
     moveInd();
     if (v === "hub" || v === "sync") devPoll(true);
     if ((v === "hub" || v === "logbook") && window.GVL) GVL.poke();   // (the Logbook asks Rust only while one of these two shows)
+    if (window.JL) JL.view(v);   // (the Detailed Logbook runs only while its own tab shows)
   }
   // 0.9.81: Map opens the GRAVITAS MAP window at once (no page between). Its page (#v-map) is now the Overlay page, opened by the Overlay
   // button on the Map card: the rail's Map button stays lit there, because the page belongs to the map
@@ -334,6 +335,7 @@
   (function () { var b = $("#lbBox"); if (!b) return; b.addEventListener("click", function () { go("logbook"); });
     b.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("logbook"); } }); })();
   if (window.GVL) GVL.start({ t: t, invoke: invoke, view: function () { return cur; }, lang: function () { return lang; } });   // (lang: its times and numbers, never the PC's)
+  if (window.JL) JL.start({ t: t, invoke: invoke, view: function () { return cur; }, lang: function () { return lang; } });   // (the Detailed Logbook: starts nothing until its tab is opened)
 
   /* ---------- hub header, chip, Journal list, Live ---------- */
   function renderHello() {

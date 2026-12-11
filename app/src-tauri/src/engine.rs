@@ -166,4 +166,29 @@ mod tests {
         let scan = e.scan();
         assert!(scan.get("pri").is_some());
     }
+
+    /// Elite Dangerous 4.5.0.0 (9 Dec 2026) took "Bounty" out of ShipTargeted: a lock's value is GlobalBounty, and police, military and
+    /// Power security ships are "Unknown" where they were "Clean". Lines shaped like the real ones; the old game's line must still work.
+    #[test]
+    fn a_4_5_lock_has_its_value_and_police_stay_no_foe() {
+        let e = Engine::new(true).expect("the engine starts");
+        let ms = |ts: &str| e.eval_text(&format!("String(Date.parse('{ts}'))")).parse::<i64>().unwrap();
+        let lock = |ts: &str, who: &str, loc: &str, legal: &str, value: &str| {
+            format!(r#"{{"timestamp":"{ts}","event":"ShipTargeted","TargetLocked":true,"Ship":"anaconda","ScanStage":3,"PilotName":"{who}","PilotName_Localised":"{loc}","PilotRank":"Deadly","ShieldHealth":100.0,"HullHealth":100.0,"Faction":"Serra One","LegalStatus":"{legal}",{value}}}"#)
+        };
+        e.set_now(ms("2026-12-09T15:32:10Z"));
+        e.feed(&lock("2026-12-09T15:32:06Z", "$npc_name_decorate:#name=Pirate One;", "Pirate One", "Hunter", r#""GlobalFine":0,"GlobalBounty":514700,"LocalUnconfirmedFactionFine":0,"LocalUnconfirmedFactionBounty":0"#), false);
+        e.feed(&lock("2026-12-09T15:32:07Z", "$ShipName_Police_Empire;", "Empire Police", "Unknown", r#""GlobalFine":0,"GlobalBounty":0,"LocalUnconfirmedFactionFine":0,"LocalUnconfirmedFactionBounty":0"#), false);
+        e.feed(&lock("2026-12-09T15:32:08Z", "$ShipName_Police_Empire;", "Empire Police Two", "Hunter", r#""GlobalFine":0,"GlobalBounty":1000,"LocalUnconfirmedFactionFine":0,"LocalUnconfirmedFactionBounty":0"#), false); // a police ship with a bounty is not made clean
+        e.feed(&lock("2026-12-09T15:32:09Z", "$npc_name_decorate:#name=Old Game;", "Old Game", "Wanted", r#""Bounty":23400"#), false); // the game before 4.5.0.0
+        let scan = e.scan();
+        let pri = scan["pri"].as_array().expect("the ships scanned");
+        let of = |p: &str| pri.iter().find(|x| x["p"] == p).unwrap_or_else(|| panic!("{p} is not in {pri:?}"));
+        assert_eq!(of("Pirate One")["b"], 514700, "GlobalBounty is the value of a 4.5.0.0 lock");
+        assert_eq!(of("Pirate One")["l"], 0, "a wanted ship is no clean ship");
+        assert_eq!(of("Empire Police")["l"], 1, "a police ship with no bounty is clean again");
+        assert_eq!(of("Old Game")["b"], 23400, "the old Bounty field still counts");
+        assert_eq!(of("Empire Police Two")["b"], 1000, "a police ship that carries a bounty keeps its value");
+        assert_eq!(of("Empire Police Two")["l"], 0, "and is not made clean");
+    }
 }

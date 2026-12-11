@@ -42,6 +42,11 @@ function cbEp(t) { return { t0: t, t1: t, kills: [], tgts: [], bonds: 0, bondN: 
 const cbFoe = n => { const ep = CB.ep; n = String(n || "").trim(); if (!ep || !n || n.length > 60 || CB.team.some(m => m && n.toLowerCase().includes(m.toLowerCase()))) return; ep.seen.add(n); };
 // v0.91.3: every moment of the fight, for the timeline in the report (kills, waves of fire, heat, phases, interdiction)
 function cbMark(k, t, x) { const ep = CB.ep; if (!ep || ep.ev.length >= 400) return; ep.ev.push([t, k, x || 0]); }
+// v0.93.2: Elite Dangerous 4.5.0.0 (Law & Disorder, 9 Dec 2026) took "Bounty" out of ShipTargeted. A lock now says GlobalBounty (what its kill pays:
+// equal to the Bounty line in 247 of 257 kills) and the LocalUnconfirmed* ones (a crime not yet confirmed: not paid out). Older games still send "Bounty".
+const cbValue = j => +j.GlobalBounty || +j.Bounty || 0;
+// v0.93.2: since 4.5.0.0 police, military and Power security ships are "Unknown" (they were "Clean"). They still are no foe: no value, no wanted word
+const cbLegal = j => { const l = String(j.LegalStatus || ""); return l !== "Clean" && !cbValue(j) && !/wanted|enemy|hunter/i.test(l) && /^\$ShipName_(Police|Military|PowersSecurity)/i.test(String(j.PilotName || "")) ? "Clean" : l; };
 // one Journal line (replayed lines too: they set the scene, but only fresh ones start a fight)
 function cbEvent(j, replay) {
   const ev = j.event, t = Date.parse(j.timestamp) || Date.now(), fresh = !replay || Date.now() - t < CB_FRESH;
@@ -86,7 +91,7 @@ function cbEvent(j, replay) {
     case "ShipTargeted":
       if (!j.TargetLocked) { if (CB.target) CB.target.lost = t; break; }
       { const g = { t, ship: cbShip(j.Ship, j.Ship_Localised), pilot: j.PilotName != null ? cbPilot(j.PilotName, j.PilotName_Localised) : "", rank: String(j.PilotRank || ""), stage: +j.ScanStage || 0,
-          sh: j.ShieldHealth != null ? +j.ShieldHealth : null, hull: j.HullHealth != null ? +j.HullHealth : null, fac: String(j.Faction || ""), legal: String(j.LegalStatus || ""), bounty: +j.Bounty || 0,
+          sh: j.ShieldHealth != null ? +j.ShieldHealth : null, hull: j.HullHealth != null ? +j.HullHealth : null, fac: String(j.Faction || ""), legal: cbLegal(j), bounty: cbValue(j),
           sub: j.Subsystem_Localised || j.Subsystem || "", subH: j.SubsystemHealth != null ? +j.SubsystemHealth : null, cmdr: /\$cmdr_decorate/i.test(String(j.PilotName || "")) };
         if (g.pilot && g.rank) CB.ranks.set(g.pilot, g.rank);
         const same = CB.target && !CB.target.lost && CB.target.pilot === g.pilot && CB.target.ship === g.ship;

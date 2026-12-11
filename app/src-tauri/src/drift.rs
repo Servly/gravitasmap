@@ -74,13 +74,13 @@ const USED: &[&str] = &[
 
 /// events the game writes that the app does not need (the Journal's own list, as seen in real Journals and the documentation)
 const IGNORED: &[&str] = &[
-    "AfmuRepairs", "ApproachBody", "ApproachSettlement", "Backpack", "BackpackChange", "BookDropship", "BookTaxi", "Bounty", "BuyAmmo", "BuyDrones",
-    "BuyExplorationData", "BuyMicroResources", "Cargo", "CargoDepot", "CargoTransfer", "CarrierBankTransfer", "CarrierBuy", "CarrierCrewServices",
+    "AfmuRepairs", "ApproachBody", "ApproachSettlement", "Backpack", "BackpackChange", "BackpackMaterials", "BookDropship", "BookTaxi", "Bounty", "BuyAmmo", "BuyDrones",
+    "BuyExplorationData", "BuyMicroResource", "BuyMicroResources", "Cargo", "CargoDepot", "CargoTransfer", "CarrierBankTransfer", "CarrierBuy", "CarrierCrewServices",
     "CarrierDepositFuel", "CarrierFinance", "CarrierJump", "CarrierJumpCancelled", "CarrierJumpRequest", "CarrierLocation", "CarrierNameChange",
     "CarrierStats", "CarrierTradeOrder", "ChangeCrewRole", "CodexEntry", "CollectCargo", "CollectItems", "ColonisationBeaconDeployed",
     "ColonisationConstructionDepot", "ColonisationContribution", "ColonisationSystemClaim", "ColonisationSystemClaimRelease", "CombatBond",
     "Commander", "CommitCrime", "CompleteConstruction", "CreateSuitLoadout", "CrewAssign", "CrewFire", "CrewHire", "CrewLaunchFighter",
-    "CrewMemberJoins", "CrewMemberQuits", "CrewMemberRoleChange", "CrimeVictim", "DataScanned", "DatalinkScan", "DatalinkVoucher",
+    "CrewMemberJoins", "CrewMemberQuits", "CrewMemberRoleChange", "CrimeBountyPayoff", "CrimeVictim", "DataScanned", "DatalinkScan", "DatalinkVoucher",
     "DeleteSuitLoadout", "DeliverPowerMicroResources", "Died", "DiscoveryScan", "Disembark", "DockSRV", "Docked", "DockingCancelled",
     "DockingDenied", "DockingGranted", "DockingRequested", "DropItems", "DropshipDeploy", "EjectCargo", "Embark", "EndCrewSession",
     "EngineerContribution", "EngineerCraft", "EngineerProgress", "EscapeInterdiction", "FCMaterials", "FSDJump", "FSDTarget", "FSSAllBodiesFound",
@@ -94,8 +94,8 @@ const IGNORED: &[&str] = &[
     "PowerplayCollect", "PowerplayDeliver", "PowerplayJoin", "PowerplayMerits", "PowerplayRank", "Progress", "Promotion", "QuitACrew", "Rank",
     "RebootRepair", "ReceiveText", "RedeemVoucher", "RefuelAll", "RenameSuitLoadout", "Repair", "RepairAll", "RepairDrone", "Reputation",
     "ReservedNewContactDetails", "ReservoirReplenished", "RestockVehicle", "Resupply", "Resurrect", "SAAScanComplete", "SAASignalsFound",
-    "SRVDestroyed", "Scan", "ScanBaryCentre", "ScanOrganic", "Scanned", "Screenshot", "SearchAndRescue", "SelfDestruct", "SellExplorationData",
-    "SellMicroResources", "SellOrganicData", "SellSuit", "SendText", "SetUserShipName", "ShieldState", "ShipLocker", "ShipRedeemed", "ShipTargeted",
+    "SRVDestroyed", "Scan", "ScanBaryCentre", "ScanOrganic", "Scanned", "ScientificResearch", "Screenshot", "SearchAndRescue", "SelfDestruct", "SellExplorationData",
+    "SellMicroResources", "SellOrganicData", "SellSuit", "SendText", "SetUserShipName", "ShieldState", "ShipLocker", "ShipLockerMaterials", "ShipRedeemed", "ShipTargeted",
     "Shipyard", "ShipyardBuy", "ShipyardNew", "ShipyardRedeem", "ShipyardSell", "ShipyardSwap", "ShipyardTransfer", "Shutdown", "SquadronStartup",
     "StartJump", "Statistics", "StoredModules", "StoredShips", "SuitLoadout", "SupercruiseDestinationDrop", "SupercruiseEntry", "SupercruiseExit",
     "SwitchSuitLoadout", "Synthesis", "SystemsShutdown", "TechnologyBroker", "Touchdown", "TradeMicroResources", "USSDrop", "UnderAttack",

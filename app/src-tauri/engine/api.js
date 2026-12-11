@@ -2,7 +2,7 @@
 var SYNC = { here: "", on: true };
 function __feed(s, replay) { var j = JSON.parse(s); if (j.StarSystem) SYNC.here = String(j.StarSystem); if (CB_EV.test(j.event)) cbEvent(j, !!replay);
   // the plugin only: while Hostiles near is up, each new wanted ship you scan keeps it up (the site gives it 20 s in all)
-  if (!replay && CB.on && CB.soft && j.event === "ShipTargeted" && j.TargetLocked && (+j.Bounty > 0 || /wanted|enemy|hunter/i.test(String(j.LegalStatus || "")))) CB.softT = Date.now();
+  if (!replay && CB.on && CB.soft && j.event === "ShipTargeted" && j.TargetLocked && (cbValue(j) > 0 || /wanted|enemy|hunter/i.test(cbLegal(j)))) CB.softT = Date.now();
   // the plugin only (v0.16.0): a lock lost and no other ship locked within LOST_MS: it blew up, flew off or was let go,
   // so it leaves Targets by value (a lock on another ship at once is a switch: both stay)
   if (!replay && j.event === "ShipTargeted") { var now = Date.now();
