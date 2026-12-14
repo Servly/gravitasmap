@@ -54,6 +54,7 @@ mod guard;
 mod drift;
 mod jlib;
 mod logbook;
+mod calm;
 mod mapfeed;
 mod pairing;
 mod visits;
@@ -61,6 +62,7 @@ mod bgs;
 mod mapwin;
 mod controls;
 mod panelkeys;
+mod slingshot;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -302,6 +304,9 @@ fn jlib_start() -> serde_json::Value { jlib::start() }
 /// "Close the library": the directory and the opened files leave memory (only GRAVITAS's own copy, the game's files are only read), nothing is read until it is started again.
 #[tauri::command(async)]
 fn jlib_close() -> serde_json::Value { jlib::close() }
+/// How far back the library reads, in days (0: everything).
+#[tauri::command]
+fn jlib_range(days: u32) -> serde_json::Value { jlib::set_range(days) }
 /// The extra folders the player added to read Journals from (the game's own folder is always read first). Only folders that exist are kept.
 #[tauri::command(async)]
 fn jlib_folders_set(list: Vec<String>) -> serde_json::Value { jlib::folders_set(&list) }
@@ -514,6 +519,35 @@ fn bgs_names_set(list: Vec<String>) -> serde_json::Value { bgs::names_set(&list)
 fn bgs_names_get() -> serde_json::Value { bgs::names_get() }
 #[tauri::command]
 fn bgs_settings_set(key: String, value: serde_json::Value) -> serde_json::Value { bgs::settings_set(&key, &value) }
+// SLINGSHOT (slingshot/): the neutron route helper's page. The slow ones (a route search, asking Spansh) run off the main thread.
+#[tauri::command(async)]
+fn sling_view() -> serde_json::Value { slingshot::view() }
+#[tauri::command(async)]
+fn sling_plan(dest: String, range: f64, mult: f64) -> Result<(), String> { slingshot::plan(&dest, range, mult) }
+#[tauri::command(async)]
+fn sling_import(text: String) -> Result<(), String> { slingshot::import(&text) }
+#[tauri::command(async)]
+fn sling_action(what: String) { slingshot::action(&what) }
+#[tauri::command]
+fn sling_fetch() -> bool { slingshot::fetch_data() }
+#[tauri::command]
+fn sling_fetch_stop() { slingshot::stop_fetch() }
+#[tauri::command]
+fn sling_map() { slingshot::show_on_map() }
+/// "fuel_pct" (the fuel warning's level, percent of the tank), "find_fuel" or "card_name" (1 or 0).
+#[tauri::command]
+fn sling_setting(key: String, value: u64) { slingshot::setting(&key, value) }
+// Names to offer for what is typed into the destination box; a finished run's card and the folder the cards are in.
+#[tauri::command(async)]
+fn sling_names(text: String) -> Vec<String> { slingshot::names(&text) }
+#[tauri::command(async)]
+fn sling_run_picture(index: usize) -> Result<String, String> {
+    let tr = i18n::I18n::new(&live::LANG.lock().map(|l| l.clone()).unwrap_or_else(|_| "en".into()));
+    slingshot::run_picture(&tr, index)
+}
+#[tauri::command(async)]
+fn sling_run_folder() -> bool { slingshot::run_folder() }
+
 #[tauri::command(async)]
 fn bgs_pop_refresh(force: bool) -> serde_json::Value { bgs::pop_refresh(force) }
 #[tauri::command(async)]
@@ -733,6 +767,7 @@ fn mode_set(name: String, on: bool, app: tauri::AppHandle) {
         "debrief" => { live::DEBRIEF_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "debrief_mode", on); }
         "pvp" => { live::PVP_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_mode", on); }
         "lookout" => { live::LOOKOUT_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_mode", on); }
+        "slingshot" => { slingshot::CARD_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "slingshot_card", on); }
         "lookout_always" => { live::LOOKOUT_ALWAYS.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_always", on); }
         "pvp_shield" => { live::PVP_SHIELD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_shield", on); }
         "pvp_build" => { live::PVP_BUILD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_build", on); }
@@ -839,6 +874,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(calm::plugin())
         .on_page_load(|wv, p| { if wv.label() == "main" && matches!(p.event(), tauri::webview::PageLoadEvent::Finished) { splash::close(); } })   // (the start-up logo goes once the main page has loaded)
         .manage(shared)
         .setup(move |app| {
@@ -881,6 +917,14 @@ fn main() {
                 if let Some(d) = p.parent() { history::init(d.join("combats.json")); history::init_hunts(d.join("hunts.json")); /* DEBRIEF records are NOT saved to disk (Burak, 4 Dec 2026): no history::init_debriefs, so DHIST stays None and no debriefs.json is ever written. Since 9 Dec 2026 Debrief keeps no record at all (no report window, host.rs never starts one), so the db_* commands find nothing. */ }
                 store::init(p);
             }
+            // SLINGSHOT: its star list is big, so it lives in the local (not roaming) data folder; before the Journal reader, which feeds it
+            slingshot::CARD_ON.store(load_flag(&handle, "slingshot_card", true), std::sync::atomic::Ordering::Relaxed);
+            let sl_dir = match crate::devenv::var_os("GRAVITAS_DATA_DIR").filter(|d| !d.is_empty()) { Some(d) => Some(std::path::PathBuf::from(d)), None => handle.path().app_local_data_dir().ok() };
+            {
+                let set = read_settings(&handle);
+                slingshot::setting_loaded(set.get("slingshot_fuel_pct").and_then(|v| v.as_u64()), set.get("slingshot_find_fuel").and_then(|v| v.as_bool()), set.get("slingshot_card_name").and_then(|v| v.as_bool()));
+            }
+            if let Some(d) = sl_dir { slingshot::init(d); }
             if !load_flag(&handle, "auto_update", true) {
                 if let Ok(mut s) = updater::STATE.lock() { if let Some(u) = s.as_mut() { u.auto = false; } }
             }
@@ -919,6 +963,7 @@ fn main() {
                         if r != running {
                             running = r;
                             changed = true;
+                            if r { slingshot::game_started(); }
                         }
                     }
                     n = n.wrapping_add(1);
@@ -976,7 +1021,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_folders_set, jlib_pick_folder])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

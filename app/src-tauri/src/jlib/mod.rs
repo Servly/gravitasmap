@@ -18,7 +18,7 @@ use dir::{scan_file, Lib};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -51,6 +51,8 @@ struct Prog {
     read: u64,
     /// how many Journal files the last look found in each folder (by the folder's path as shown)
     counts: HashMap<String, usize>,
+    /// Journal files the last look left out because they are older than the chosen time
+    older: usize,
 }
 
 pub(crate) struct Shared {
@@ -70,6 +72,8 @@ pub(crate) struct Shared {
     enabled: AtomicBool,
     /// remember `enabled` and `extra` in settings.json (the app: yes, tests and the dev server: no)
     persist: bool,
+    /// how far back the library reads, in days (0: everything, the way it was before the choice existed)
+    days: AtomicU32,
 }
 
 /// the dev server and the tests never touch the player's settings file
@@ -80,7 +84,7 @@ impl Shared {
         Arc::new(Shared {
             lib: Mutex::new(Lib::new()), scanning: AtomicBool::new(false), rev: AtomicU64::new(1), prog: Mutex::new(Prog::default()), fixed,
             cache: Mutex::new(vol::Cache::default()), job: Mutex::new(None),
-            extra: Mutex::new(extra), paths: Mutex::new(HashMap::new()), enabled: AtomicBool::new(enabled), persist,
+            extra: Mutex::new(extra), paths: Mutex::new(HashMap::new()), enabled: AtomicBool::new(enabled), persist, days: AtomicU32::new(0),
         })
     }
 
@@ -93,13 +97,24 @@ impl Shared {
         let st = crate::store::read();
         let on = st.get("jlib_auto").and_then(Value::as_bool).unwrap_or(false);
         let extra = st.get("jlib_folders").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(PathBuf::from).collect()).unwrap_or_default();
-        Shared::build(None, on, extra, true)
+        let me = Shared::build(None, on, extra, true);
+        me.days.store(st.get("jlib_days").and_then(Value::as_u64).map_or(0, |d| d.min(3650) as u32), Ordering::SeqCst);
+        me
     }
 
     fn save(&self) {
         if !self.persist { return; }
         let extra: Vec<Value> = lock(&self.extra).iter().map(|p| json!(p.to_string_lossy())).collect();
-        crate::store::set(&[("jlib_auto", json!(self.enabled.load(Ordering::SeqCst))), ("jlib_folders", Value::Array(extra))]);
+        crate::store::set(&[("jlib_auto", json!(self.enabled.load(Ordering::SeqCst))), ("jlib_folders", Value::Array(extra)), ("jlib_days", json!(self.days.load(Ordering::SeqCst)))]);
+    }
+
+    /// How far back to read, in days (0: everything). A narrower choice lets the older Journals leave the library at the next look, a wider one reads them.
+    /// Only GRAVITAS's own list in memory changes, the files are never touched.
+    pub fn set_range(&self, days: u32) -> Value {
+        self.days.store(days.min(3650), Ordering::SeqCst);
+        self.save();
+        lock(&self.prog).looked = None;
+        json!({ "ok": true, "days": self.days.load(Ordering::SeqCst) })
     }
 
     /// Every folder the library reads: the game's own Journal folder, then the player's extra ones that exist. (folder, is the game's own)
@@ -211,6 +226,9 @@ impl Shared {
         struct OnDisk { key: String, size: u64, mt: u64, path: PathBuf }
         let mut disk: HashMap<String, OnDisk> = HashMap::new();
         let mut counts: HashMap<String, usize> = HashMap::new();
+        let days = self.days.load(Ordering::SeqCst);
+        let from = first_day(days, std::time::SystemTime::now());
+        let mut older: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (root, game) in &roots {
             // the game's folder is flat; a folder the player added may keep its Journals in sub-folders (a backup by year), two levels down at most
             let mut n = 0usize;
@@ -218,6 +236,9 @@ impl Shared {
                 if md.len() > crate::journal::MAX_JOURNAL_BYTES { return; }
                 let mt = md.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
                 n += 1;
+                // (older than the chosen time: not read, and dropped from the library if it was in it. The date is the one in the file's name:
+                // a copy or an antivirus moves the modified time of old files)
+                if from.as_deref().is_some_and(|f| before(name, f)) { older.insert(name.to_string()); return; }
                 match disk.get(name) {
                     Some(old) if old.size >= md.len() => {}
                     _ => { disk.insert(name.to_string(), OnDisk { key: crate::journal::name_key(name), size: md.len(), mt, path: path.to_path_buf() }); }
@@ -243,6 +264,7 @@ impl Shared {
             p.total = todo.len();
             p.read = 0;
             p.counts = counts;
+            p.older = older.len();
         }
         if !gone.is_empty() {
             let mut lib = lock(&self.lib);
@@ -253,7 +275,7 @@ impl Shared {
             self.rev.fetch_add(1, Ordering::SeqCst);
         }
         for (name, _, mt, path) in todo {
-            if !self.enabled.load(Ordering::SeqCst) { break; }   // closed while reading
+            if !self.enabled.load(Ordering::SeqCst) || self.days.load(Ordering::SeqCst) != days { break; }   // closed, or another time chosen, while reading
             if let Ok(s) = scan_file(&path) {
                 let bytes = s.bytes;
                 if self.enabled.load(Ordering::SeqCst) { lock(&self.lib).put(&name, bytes, mt, s); }
@@ -270,7 +292,7 @@ impl Shared {
     pub fn dir_json(self: &Arc<Self>, client_rev: Option<u64>, force: bool) -> Value {
         if !self.enabled.load(Ordering::SeqCst) {
             // not started: nothing is read, the window shows its start card with the folders
-            return json!({ "rev": self.rev.load(Ordering::SeqCst), "enabled": false, "scanning": false, "done": 0, "total": 0, "no_folder": false, "ms": 0, "read": 0, "folders": self.folders_json() });
+            return json!({ "rev": self.rev.load(Ordering::SeqCst), "enabled": false, "scanning": false, "done": 0, "total": 0, "no_folder": false, "ms": 0, "read": 0, "folders": self.folders_json(), "days": self.days.load(Ordering::SeqCst), "older": 0 });
         }
         {
             let mut p = lock(&self.prog);
@@ -284,7 +306,7 @@ impl Shared {
         let rev = self.rev.load(Ordering::SeqCst);
         let scanning = self.scanning.load(Ordering::SeqCst);
         let mut p = lock(&self.prog);
-        let mut v = json!({ "rev": rev, "enabled": true, "scanning": scanning, "done": p.done, "total": p.total, "no_folder": p.no_folder, "ms": p.ms, "read": p.read, "folders": folders });
+        let mut v = json!({ "rev": rev, "enabled": true, "scanning": scanning, "done": p.done, "total": p.total, "no_folder": p.no_folder, "ms": p.ms, "read": p.read, "folders": folders, "days": self.days.load(Ordering::SeqCst), "older": p.older });
         let changed = client_rev != Some(rev);
         let throttled = scanning && client_rev.is_some() && p.sent.map_or(false, |s| s.elapsed() < SEND_EVERY);
         if changed && !throttled {
@@ -425,6 +447,30 @@ fn walk(root: &Path, depth: u32, f: &mut dyn FnMut(&Path, &str, &std::fs::Metada
     }
 }
 
+/// The first day of the chosen time as "YYYYMMDD" (the start of a Journal's name key), or None for everything.
+fn first_day(days: u32, now: std::time::SystemTime) -> Option<String> {
+    if days == 0 { return None; }
+    let today = (now.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 86_400) as i64;
+    // days since 1970 to a calendar date (the usual civil-from-days arithmetic)
+    let z = today - days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    Some(format!("{y:04}{m:02}{d:02}"))
+}
+
+/// A Journal started before that day. A name without a readable date is never left out.
+fn before(name: &str, from: &str) -> bool {
+    let key = crate::journal::name_key(name);
+    let stamp = key.split('.').next().unwrap_or("");
+    stamp.len() == 14 && &stamp[..8] < from
+}
+
 /// The same folder reached by two paths (a different spelling, a link)?
 fn same_dir(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
@@ -450,6 +496,7 @@ pub fn vmatch(name: &str, q: &Value) -> Value { shared().vmatch(name, &ask::Quer
 pub fn idle() { if let Some(s) = SHARED.get() { s.idle(); } }
 pub fn start() -> Value { shared().start() }
 pub fn close() -> Value { shared().close() }
+pub fn set_range(days: u32) -> Value { shared().set_range(days) }
 pub fn folders_set(list: &[String]) -> Value { shared().set_folders(list) }
 /// The folder chooser of Windows (a dialog over the app window): the folder's path, or None when the player cancelled.
 pub fn pick_folder(hwnd: isize) -> Option<String> { pick::folder(hwnd) }

@@ -20,8 +20,13 @@
 #v-hub .mode.planned{border-style:dashed}
 #v-hub .lbbox{cursor:pointer;transition:border-color .3s}
 #v-hub .lbbox:hover{border-color:var(--line-2)}
-#v-hub .lbbox h2{margin-bottom:2px}
-#v-hub .lbsub{margin:0 0 10px}
+/* 0.9.83 (players could not see the star in a box as wide as the page): the Logbook box is the size of the "Sync with the game" card
+   below it: half the width here, and app.js gives it that card's height. Its heading and line share one row, so five entries still fit */
+#v-hub .lbbox{width:calc(50% - 6px);box-sizing:border-box;overflow:hidden}
+#v-hub .lbbox h2{display:inline-block;margin:0 10px 8px 0}
+#v-hub .lbbox .lbsub{display:inline;margin:0}
+#v-hub .lbbox .log{gap:4px;min-height:0}
+@media (max-width:620px){#v-hub .lbbox{width:auto}}
 #v-hub .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #v-hub .two .card{display:flex;flex-direction:column}
 #v-hub .two .card h2{margin-bottom:8px}

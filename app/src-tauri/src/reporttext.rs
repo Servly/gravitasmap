@@ -104,7 +104,7 @@ mod tests {
         let cases: Vec<Value> = serde_json::from_str(&t).unwrap();
         let (mut n, mut bad) = (0, Vec::new());
         for (i, c) in cases.iter().enumerate() {
-            let tr = I18n::new(c["lang"].as_str().unwrap());
+            let tr = I18n::golden(c["lang"].as_str().unwrap()); // (the plugin's wording, as recorded)
             for (key, got_fn) in [("text", report_text as fn(&I18n, &Value) -> String), ("details", report_details)] {
                 let want = &c["texts"][key];
                 if want.is_null() || want == "ERR" { continue; }

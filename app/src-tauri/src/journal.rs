@@ -252,6 +252,7 @@ impl Tail {
         crate::drift::check_fields(v);
         if self.book {
             crate::logbook::push(v, live);
+            crate::slingshot::feed(v, live);
         }
         if live {
             self.state.lines += 1;

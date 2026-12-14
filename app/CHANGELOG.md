@@ -2,6 +2,14 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.83
+- New: Slingshot, under Map. It plans neutron highway routes on your own PC, follows your jumps and keeps the next stop on your clipboard, so you just paste it into the galaxy map. It never presses a key in the game. A card over the game shows the next stop, the stars on the way where you can fuel up, a low fuel warning and how fast you are flying (light years and jumps an hour), and your route is drawn over the galaxy on the GRAVITAS MAP. It needs the list of neutron stars once (about 190 MB, from Spansh, thanks to Gareth Harper). The route is live: after every arrival it is looked at again with your fuel, jumps grow longer as the tank empties, and before you run dry a fuel star goes into the route. Names are offered as you type the destination.
+- Every Slingshot route is timed: the clock starts when you leave, runs live on the card over the game and stops when you arrive. Then a share card with your time, route and jumps is saved to Pictures\GRAVITAS\Slingshot.
+- Detailed Logbook: choose how far back it reads, from the last 7 days to everything. Your files are only read, as before.
+- Home: the Logbook box is now the size of the Sync card below it, so its favourite star is easy to see.
+- The app's windows no longer open the browser's right-click menu, and Ctrl+R, F5, Ctrl+P and Ctrl+F do nothing in them. Copy and paste in text boxes work as before.
+- The English texts were proofread by CMDR War Khan, thank you: clearer wording in the app, the in-game windows and the reports, and buttons and headings now start each main word with a capital. Four sentences that were not accurate are fixed in every language: the map note and three BGS Watch tooltips.
+
 ## 0.9.82
 - New: the Detailed Logbook, a second tab on the Logbook page. Press "Read all my Journal files" once and it becomes a library of every Journal file on this PC, plus any folder you add (a backup, for example). Just start typing: it finds your word in every Journal as you type and shows the month, the Journal file and the line where it was. Open any Journal as a list of lines with every field the game wrote, or compare two game versions.
 - The Detailed Logbook only reads the Journal files, like the rest of the app. It keeps just a small list of the files in memory, writes nothing to disk and sends nothing anywhere. Nothing is read until you press the button, nothing runs while its tab is not shown, and "Close the library" clears it again.

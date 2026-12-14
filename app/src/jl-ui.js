@@ -10,7 +10,8 @@
   var $ = function (id) { return document.getElementById("jl" + id.charAt(0).toUpperCase() + id.slice(1)); }, REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
   var IDLE_AFTER = 120000, POLL_Q = 160, PULL_BUSY = 1000, PULL_CALM = 5000;
   var el = {}, H = null, cur = "", tabOn = false, booted = false, inited = false, timer = 0, idleT = 0, pulling = false, pendingLib = null, hadData = false, firstShow = true, STILL = false;   // STILL: a refresh of what is already shown (the newest Journal grew): nothing slides or pops in again, it would look like a blink
-  var DIR = { rev: 0, scanning: false, done: 0, total: 0, noFolder: false, bytes: 0, ms: 0, read: 0, err: "", got: false, enabled: null, folders: [] };
+  var DIR = { rev: 0, scanning: false, done: 0, total: 0, noFolder: false, bytes: 0, ms: 0, read: 0, err: "", got: false, enabled: null, folders: [], days: 0, older: 0 };
+  var RANGES = [7, 30, 90, 182, 365, 0], RESET = false;   // how far back the library reads, in days (0: everything). RESET: another time was chosen, the page is made again as new once the look is over
   var PAL = [], LV = { k: "lib" }, VER = -1, chips = [], QV = { active: false }, SC = null, sugg = [], dirSugg = [], sIdx = -1, sSeq = 0, sT = 0, SEL = null, shown = 24, resSort = "new", resShown = 40, curLens = "all", PA = -1, PB = -1;
   var FILL = false, FILLD = false, FILLED = false, FILLAT = 0, CARDAT = 0, FILLT = 0, FILLS = 0, ASKED = false, LSIG = "", TOT = 0;   // FILL: the first read of the library is going on (a card in the middle of the page, nothing else drawn). FILLD: it is over and the card says so for a moment. FILLED: it has happened once. ASKED: the player asked for a look (Check for new files, a folder added or taken away). LSIG: the last finished look the side note knows. TOT: the side note's hide timer
   var HOLD_MIN = 700, CARD_MIN = 1200, CARD_AFTER = 400, BIGLOOK = 10;   // the card says "all read" for at least 0.7 s and shows for at least 1.2 s in all (a read that takes 0.2 s must not flash a card in and out); a tab that opens by itself shows the card only when the read takes longer than 0.4 s (and asks every 0.12 s at first, to know); a look that reads this many files or more is worth a side note even when nobody asked
@@ -21,7 +22,7 @@
   JL.start = function (h) {
     H = h; D.start(h);
     ["q", "qChips", "qClear", "sugg", "tryRow", "qStat", "qLine", "qBar", "qBarWrap", "qStop", "crumbs", "years", "viewSw", "lens", "legend", "below", "cost", "tip", "scroll", "cv", "spacer", "rib", "arch", "patch", "cmp", "body", "empty", "load", "loadH", "loadN", "loadBar", "loadSub", "toast", "toastT", "toastB",
-      "stVol", "stVolIn", "stLines", "stLinesIn", "stSize", "stSizeIn", "stSpan", "stSpanT", "stSpanIn", "start", "startBtn", "folders", "folders2", "find", "lib", "libT", "libFolders", "libAgain", "libClose", "libPanel"].forEach(function (id) { el[id] = $(id); });
+      "stVol", "stVolIn", "stLines", "stLinesIn", "stSize", "stSizeIn", "stSpan", "stSpanT", "stSpanIn", "start", "startBtn", "folders", "folders2", "find", "lib", "libT", "libFolders", "libAgain", "libClose", "libPanel", "range", "range2", "range3"].forEach(function (id) { el[id] = $(id); });
     if (!el.q) return;
     booted = true; texts();
     Array.prototype.forEach.call(document.querySelectorAll('.tabs[data-scope="logbook"] .tab'), function (b) { b.addEventListener("click", function () { JL.tab(b.dataset.tab); }); });
@@ -80,9 +81,11 @@
       var first = !DIR.got, fresh = !D.n;   // (fresh: nothing of the library was on the page before this answer)
       DIR.scanning = !!r.scanning; DIR.done = r.done || 0; DIR.total = r.total || 0; DIR.noFolder = !!r.no_folder; DIR.ms = r.ms || 0; DIR.read = r.read || 0; DIR.got = true;
       DIR.enabled = r.enabled !== false; if (r.folders) { DIR.folders = r.folders; foldRows(); }
+      DIR.days = r.days || 0; DIR.older = r.older || 0; rangeRows();
       if (DIR.enabled && !FILL && !FILLED && fresh && DIR.scanning) fillBegin(false);   // (a tab that opens by itself on a library that is not read yet)
       if (r.lib) { DIR.rev = r.rev; DIR.bytes = r.bytes || 0; if (shownNow()) applyLib(r); else pendingLib = r; }
       fillTick(); progress(); lookNote(first); if (DIR.enabled) again();   // (not started: nothing changes by itself, so nothing is asked again)
+      if (RESET && !DIR.scanning && !FILL && DIR.enabled && shownNow()) { RESET = false; dataChanged(false); if (hasQuery()) runQuery(); }
     }).catch(function (e) { pulling = false; DIR.err = String(e && e.message || e); fillStop(); progress(); again(); });
   }
   function again() {
@@ -117,9 +120,39 @@
     var card = FILL && performance.now() >= CARDAT, none = !D.n && !FILL && (DIR.got || !!DIR.err);   // (before the first answer nothing is said: it may be the start card, not a missing folder)
     if (FILL && !card && !FILLS) FILLS = setTimeout(function () { FILLS = 0; progress(); }, Math.max(20, CARDAT - performance.now() + 5));
     vis(el.load, card); vis(el.body, !!D.n && !FILL); vis(el.lib, !!D.n && !FILL); vis(el.empty, none);
+    vis(el.range3, none && DIR.days > 0 && !DIR.err && !DIR.noFolder);   // (nothing inside the chosen time: the choice is right there)
     if (card) loadCard();
-    if (none) el.empty.textContent = DIR.err ? T("jl.empty.err") : DIR.noFolder ? T("jl.empty.nofolder") : T("jl.empty.none");
+    if (none) txt(el.empty, DIR.err ? T("jl.empty.err") : DIR.noFolder ? T("jl.empty.nofolder") : DIR.days > 0 ? T("jl.range.none") : T("jl.empty.none"));
   }
+
+  /* ---------- how far back: the last week, month, ... or everything ---------- */
+  function rangeRows() {
+    var label = function (d) { return T("jl.range." + (d || "all")); };
+    [el.range, el.range2, el.range3].forEach(function (box) {
+      if (!box) return;
+      if (!box.firstChild) {
+        box.innerHTML = '<span>' + U.esc(T("jl.range.h")) + '</span><div class="rs" role="radiogroup" aria-label="' + U.esc(T("jl.range.h")) + '">' + RANGES.map(function (d) {
+          return '<button type="button" role="radio" data-days="' + d + '" title="' + U.esc(T(d ? "tip.jl.range" : "tip.jl.range.all")) + '">' + U.esc(label(d)) + '</button>';
+        }).join("") + '</div><small></small>';
+      }
+      var bs = box.querySelectorAll("button");
+      for (var i = 0; i < bs.length; i++) { var on = +bs[i].dataset.days === DIR.days ? "true" : "false"; if (bs[i].getAttribute("aria-checked") !== on) bs[i].setAttribute("aria-checked", on); }
+      txt(box.querySelector("small"), DIR.enabled && DIR.older > 0 ? T(DIR.older === 1 ? "jl.range.older1" : "jl.range.older", { n: U.n(DIR.older) }) : "");
+    });
+    if (el.startBtn) txt(el.startBtn, T(DIR.days ? "jl.start.btn.range" : "jl.start.btn"));
+  }
+  // another time was chosen: the next look reads or lets go of Journals, and the page starts over from the whole picture (a year or a day that was
+  // open may not be in it any more)
+  function setRange(days) {
+    if (days === DIR.days) return;
+    D.invoke("jlib_range", { days: days }).then(function () {
+      DIR.days = days; rangeRows();
+      if (!DIR.enabled) return;
+      stopScan(true); SC = null; QV = { active: false }; SEL = null; RSIG = ""; YSIG = ""; CAL.setQuery && CAL.setQuery(null); qStatus(); LV = { k: "lib" };
+      RESET = true; ASKED = true; if (!D.n) FILLED = false; pull(true);
+    }).catch(function () {});
+  }
+  function rangeWire(box) { if (box) box.addEventListener("click", function (e) { var b = e.target.closest("button[data-days]"); if (b) setRange(+b.dataset.days); }); }
 
   /* ---------- the first read: one card, then the library ---------- */
   // A page that is built piece by piece while 400 files come in jumps about and leaves the player guessing whether it is done. So the first read shows ONE card in
@@ -603,7 +636,7 @@
       clearTimeout(timer); timer = 0; clearTimeout(LT); fillStop(); FILLED = false; ASKED = false; LSIG = ""; YSIG = ""; toastOff(true); chips = []; LW = []; VER = -1; SC = null; QV = { active: false }; SEL = null; RSIG = ""; el.q.value = ""; hideSugg();
       CAL.setQuery && CAL.setQuery(null); CAL.release && CAL.release(); D.reset(); hadData = false; firstShow = true; pendingLib = null;
       DIR.rev = 0; DIR.enabled = false; DIR.scanning = false; DIR.done = DIR.total = 0; DIR.bytes = 0; if (r && r.folders) DIR.folders = r.folders;
-      el.body.hidden = true; el.find.hidden = true; el.libPanel.hidden = true; renderChips(); qStatus(); foldRows(); progress(); updateCost();
+      el.body.hidden = true; el.find.hidden = true; el.libPanel.hidden = true; RESET = false; DIR.older = 0; renderChips(); qStatus(); foldRows(); rangeRows(); progress(); updateCost();
     }).catch(function () {});
   }
   // a word or an event taken from the list of what was found: it joins the question as a chip, the typed text goes
@@ -622,6 +655,7 @@
   function selectDays(days, title) { SEL = { days: days, title: title }; shown = 24; CAL.setSel({ days: days }); renderBelow(); }
   function texts() {
     if (!el.q) return;
+    rangeRows();
     el.q.placeholder = T("jl.ask.ph"); el.q.setAttribute("aria-label", T("jl.ask.ph"));
     Array.prototype.forEach.call(document.querySelectorAll("#v-logbook [data-i18n-aria], #jlRoom [data-i18n-aria]"), function (e) { e.setAttribute("aria-label", T(e.dataset.i18nAria)); });
     Array.prototype.forEach.call(document.querySelectorAll("#jlRoom [data-i18n-ph]"), function (e) { e.placeholder = T(e.dataset.i18nPh); });
@@ -634,6 +668,7 @@
     el.libFolders.addEventListener("click", function () { el.libPanel.hidden = !el.libPanel.hidden; foldRows(); });
     el.libAgain.addEventListener("click", function () { ASKED = true; if (!D.n) FILLED = false; pull(true); });
     el.libClose.addEventListener("click", closeLib);
+    [el.range, el.range2, el.range3].forEach(rangeWire);
     [el.folders, el.folders2].forEach(foldWire);
     el.viewSw.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; el.viewSw.querySelectorAll(".segb").forEach(function (x) { x.classList.toggle("on", x === b); }); SEL = null; CAL.setMode(b.dataset.v); crumbs(); renderBelow(); });
     el.years.addEventListener("click", function (e) {
@@ -706,6 +741,7 @@
   // the language changed: every text made in this file is made again
   JL.relang = function () {
     if (!booted) return; U.setLoc(); texts(); [el.folders, el.folders2].forEach(function (b) { if (b) foldInit(b); }); foldRows();
+    [el.range, el.range2, el.range3].forEach(function (b) { if (b) b.textContent = ""; }); rangeRows();
     if (!inited || !D.n || FILL) { progress(); return; }
     RSIG = ""; YSIG = ""; stats(false); crumbs(); legend(); lensBar(); examples(); renderChips(); renderBelow(); qStatus(); updateCost();
     if (el.cmp.open) renderPatches();

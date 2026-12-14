@@ -1,4 +1,5 @@
-//! Every sentence the HUD shows lives in lang_hud/<code>.json (the plugin's own files, byte for byte): i18n.py in Rust.
+//! Every sentence the HUD shows lives in lang_hud/<code>.json (it began as the plugin's own files): i18n.py in Rust.
+//! golden_lang/ keeps the plugin's wording for the tests that compare with research/app-golden.
 //! t() reads the active language and falls back to English, so a missing translation shows English, not a key.
 use crate::pyval::py_str;
 use serde_json::Value;
@@ -19,9 +20,29 @@ pub struct I18n {
     active: String,
 }
 
+/// The texts as they were when the plugin's answers were recorded (before CMDR War Khan's English review).
+#[cfg(test)]
+const GOLDEN: [(&str, &str); 6] = [
+    ("en", include_str!("golden_lang/en.json")),
+    ("de", include_str!("golden_lang/de.json")),
+    ("es", include_str!("golden_lang/es.json")),
+    ("fr", include_str!("golden_lang/fr.json")),
+    ("pt-br", include_str!("golden_lang/pt-br.json")),
+    ("ru", include_str!("golden_lang/ru.json")),
+];
+
 impl I18n {
     pub fn new(code: &str) -> I18n {
-        let langs = FILES.iter().map(|(c, t)| (*c, serde_json::from_str(t).unwrap_or(Value::Null))).collect();
+        Self::from_files(&FILES, code)
+    }
+
+    #[cfg(test)]
+    pub fn golden(code: &str) -> I18n {
+        Self::from_files(&GOLDEN, code)
+    }
+
+    fn from_files(files: &[(&'static str, &str)], code: &str) -> I18n {
+        let langs = files.iter().map(|(c, t)| (*c, serde_json::from_str(t).unwrap_or(Value::Null))).collect();
         let mut i = I18n { langs, active: DEFAULT.into() };
         i.set_language(code);
         i

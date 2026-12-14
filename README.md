@@ -64,7 +64,7 @@ The website images are the live site. The app images are the real app window, sh
   </tr>
   <tr>
     <td><img src="docs/images/app-combat-windows.jpg" alt="The Combat page, Windows tab: each overlay window has switches for On and Perspective, a panel to show with and a colour"></td>
-    <td><img src="docs/images/app-map.jpg" alt="The app's Map page with the Open the GRAVITAS MAP button and the System map over the game switch"></td>
+    <td><img src="docs/images/app-map.jpg" alt="The app's Map page with the Open GRAVITAS MAP button and the System map over the game switch"></td>
   </tr>
   <tr>
     <td align="center"><sub>Combat windows: where each panel sits in your cockpit</sub></td>
@@ -77,8 +77,8 @@ The website images are the live site. The app images are the real app window, sh
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/app-debrief.jpg" alt="The Debrief page with the Debrief mode switch off and the Observations switch off"></td>
-    <td width="50%"><img src="docs/images/app-pvp.jpg" alt="The PVP page with PVP mode off, the shield option and the build option"></td>
+    <td width="50%"><img src="docs/images/app-debrief.jpg" alt="The Debrief page with the Debrief Mode switch off and the Observations switch off"></td>
+    <td width="50%"><img src="docs/images/app-pvp.jpg" alt="The PVP page with PVP Mode off, the shield option and the build option"></td>
   </tr>
   <tr>
     <td align="center"><sub>Debrief (off until you switch it on)</sub></td>
@@ -123,9 +123,11 @@ More in the [FAQ](docs/faq.md) and [docs/app.md](docs/app.md).
 
 - GRAVITAS reads the **Journal and Status.json** that Elite Dangerous writes on your PC, read-only.
 - **The Journal is not uploaded.** What leaves your computer because of it is the **name of a star system**, so the map can show it (the same request as typing it in the search box).
-- **Logbook and Detailed Logbook:** the Logbook page shows the Journal lines of your session and, in its second tab, lets you search every Journal file on your PC (and any folder you add, such as a backup) as you type, after you press "Read all my Journal files" once. Both only read the files. What they keep is in memory (the latest lines, and a small directory of the files), nothing is written to disk or sent anywhere (only the on/off choice and the paths of extra folders are kept in the settings file), and it is gone when the app closes.
+- **Logbook and Detailed Logbook:** the Logbook page shows the Journal lines of your session and, in its second tab, lets you search every Journal file on your PC (and any folder you add, such as a backup) as you type, after you press its read button once (all of them, or only the last 7 days to 1 year). Both only read the files. What they keep is in memory (the latest lines, and a small directory of the files), nothing is written to disk or sent anywhere (only the on/off choice and the paths of extra folders are kept in the settings file), and it is gone when the app closes.
+- **Slingshot** (neutron routes) plans on your PC, follows your jumps and writes the next stop's name to your clipboard. It never presses a key in the game and never reads the clipboard. It downloads the neutron star list from Spansh once when you ask for it, and sends Spansh the destination's name: as you type it, to offer names, and when you plan. While you fly, it looks at the route again with the fuel in your tank; if the fuel will not last, it asks Spansh for a scoopable star with one point near your route (you can switch that off). Details in [PRIVACY.md](PRIVACY.md).
+- **Every Slingshot route is timed** from your Journal lines, from leaving to arriving. GRAVITAS keeps your last 100 finished ones on your PC and saves a picture of each to `Pictures\GRAVITAS\Slingshot`. The clock sends nothing: you share the picture yourself, if you want to.
 - **Travel history:** the app keeps the list of systems you arrived at, with what you did there (docked, traded, explored, scanned, fought, missions; counts with no names), as a small archive on your PC: one file per month and a summary index in the folder `visits\` of the app's data folder. It holds no commander name, FID or ship name, it is never uploaded, it can always be rebuilt from your Journals, you can switch it off, and Forget deletes all of it. Forget removes only GRAVITAS's own files: your game's Journals are only read, never changed or deleted (details in [PRIVACY.md](PRIVACY.md)).
-- The app's own network calls are the update check (and the installer download when you update), and, only while you have a phone or tablet pairing, the list of paired devices. If the WebView2 runtime is missing, the app opens Microsoft's download page in your browser, only if you click Yes in its message box. The map window is the website, so the website's calls apply there.
+- The app's own network calls are the update check (and the installer download when you update), only while you have a phone or tablet pairing the list of paired devices, and Slingshot's calls to Spansh (the star list when you ask for it, the names offered while you type a destination, the search when you plan, and the fuel star search while you fly, which has its own switch). If the WebView2 runtime is missing, the app opens Microsoft's download page in your browser, only if you click Yes in its message box. The map window is the website, so the website's calls apply there.
 - **BGS Watch** (off by default) reads, only when you press its button, the newest screenshots (BMP or PNG named Screenshot...) in the game's screenshot folder and the `Screenshot` lines of your Journal for their times. Both are read only: the app never writes to or changes any game file or screenshot. It keeps on your PC only the system names, influence percentages, times and screenshot file names, and, if you correct a cell, the small shape of the digits or letters it misread (glyph bitmaps, no pictures) so that it reads better next time (a setting turns this off). The pictures are processed in memory and are never kept or sent. It makes no network call: the names of your faction's systems come from a CSV you export yourself from Inara in your browser and load from your disk (only the "Star system" column is kept), or from names you type. It can also import a CSV that its own Export CSV wrote (a file you choose, only time, system, influence and the confirmed flag are used, a summary is shown before anything is saved).
  The population shown next to each system comes from Spansh: while the switch in the BGS Setup is on (default), the app sends the system names of your newest snapshot to `spansh.co.uk` (nothing else) at most every 6 hours; switched off, BGS Watch makes no network call.
 - Phone pairing, the team board and problem reports send data **only when you switch them on or send them**, and only what [PRIVACY.md](PRIVACY.md) lists.
@@ -177,7 +179,7 @@ docs/             guides and images
 
 ## Contributing, feedback and security
 
-- **Found a bug or something odd?** [Open an issue](https://github.com/Servly/gravitasmap/issues/new/choose). In the app, **About** has *Send feedback* (a form with screenshots and an optional diagnostic report, sent only when you press Send) and *Copy diagnostic report*, which copies a short text of counts with no names and sends nothing.
+- **Found a bug or something odd?** [Open an issue](https://github.com/Servly/gravitasmap/issues/new/choose). In the app, **About** has *Send Feedback* (a form with screenshots and an optional diagnostic report, sent only when you press Send) and *Copy Diagnostic Report*, which copies a short text of counts with no names and sends nothing.
 - **Want to help?** Read [CONTRIBUTING.md](.github/CONTRIBUTING.md). Translation fixes and wrong game terms are especially welcome.
 - **A security or privacy problem?** Please report it privately: see [SECURITY.md](.github/SECURITY.md).
 - Everyone is expected to follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md).

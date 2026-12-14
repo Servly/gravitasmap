@@ -76,7 +76,7 @@ fn card_models_match_the_plugin_on_random_input() {
     let cases: Vec<Value> = serde_json::from_str(&text).unwrap();
     let (mut bad, mut cards) = (Vec::new(), 0usize);
     for (i, c) in cases.iter().enumerate() {
-        let tr = crate::i18n::I18n::new(c["lang"].as_str().unwrap());
+        let tr = crate::i18n::I18n::golden(c["lang"].as_str().unwrap()); // (the plugin's wording, as recorded)
         let now = c["now"].as_f64().unwrap();
         let o = &c["opts"];
         let s = |k: &str| o[k].as_str().unwrap_or("").to_string();
@@ -265,6 +265,7 @@ fn preview_and_shown_match_the_plugin() {
     let (mut bad, mut shown_n) = (Vec::new(), 0);
     for (i, r) in recs.iter().enumerate() {
         let mut h = crate::host::Host::new(true).unwrap();
+        h.tr = crate::i18n::I18n::golden("en"); // (the plugin's wording, as recorded)
         h.claims.start(None, None); // (no game folder: nothing older to read, the plugin's thread was waited for too)
         let (st, se) = (&r["state"], &r["settings"]);
         for (k, w) in h.set.win.iter_mut() { w.on = se["on"][*k].as_bool().unwrap_or(false); }

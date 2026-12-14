@@ -147,6 +147,8 @@ pub struct Host {
     only_chip: bool,
     /// hidden by key while LOCAL INSTANCE is on: only its windows (and the Claims chip, while it shows) are drawn. The key is not tied to Local Instance (0.9.81)
     key_lk: bool,
+    /// the galaxy map is open while a Slingshot route is flown: its card stays
+    sl_keep: bool,
     /// Preview: made-up fights on the windows (from the settings), and when it was turned on (the COMBAT banner shows first)
     pub preview: bool,
     pub preview_t0: f64,
@@ -229,6 +231,7 @@ impl Host {
             claims_chip: None,
             only_chip: false,
             key_lk: false,
+            sl_keep: false,
             preview: false,
             preview_t0: 0.0,
             preview_of: crate::live::PV_ALL,
@@ -441,6 +444,9 @@ impl Host {
         self.key_lk = false;
         // LOOKOUT with "Always show" stays up out of the cockpit (the lobby and the station menus: the Journal says MainMenu there), in the maps and in free look: only it, the rest hides as before
         let lk_keep = self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed);
+        // SLINGSHOT stays up in the galaxy map (GuiFocus 6): that is where the copied name is pasted
+        let sl_keep = crate::slingshot::armed() && !self.game_menu && self.set.win.iter().any(|(k, w)| *k == "slingshot" && w.on) && (self.gui == 6 || self.guess_gui == Some(6));
+        self.sl_keep = sl_keep;
         if !self.in_cockpit() && !foot_card && shown.is_none() && !self.preview && !editing {
             self.need_boot = true;
             self.keys_shown = false; // (the HUD hides: nothing more is asked of the engine; the Keys card comes again with the HUD)
@@ -471,7 +477,7 @@ impl Host {
         // the maps and station services, by panel, music or key (the HUD goes at once), and free look
         let in_map = self.game_menu || (5..12).contains(&self.gui) || self.map_music || self.guess_gui.is_some_and(|g| (5..12).contains(&g));
         if ((self.looking && self.set.look_hide) || (self.set.hide_maps && in_map)) && shown.is_none() && !editing {  // (Preview behaves as the game will: hidden in free look and in the maps)
-            if !chip_on && !lk_keep { return t; }
+            if !chip_on && !lk_keep && !sl_keep { return t; }
             self.only_chip = true;
         }
         let pc = self.pv(crate::live::PV_COMBAT); // (0.9.81: a Combat preview or the every-window one: the made-up fight; another mode's preview leaves Combat as it is)
@@ -582,10 +588,12 @@ impl Host {
             let is_db = crate::dbcard::is_key(key);
             let is_pvp = *key == "pvp";
             let is_lk = *key == "lookout" || *key == "lookwarn";
+            let is_sl = *key == "slingshot";
             let touched = edit.as_deref().is_some() || self.pv(preview_kind(key)); // (a mode's preview touches only its own windows)
             if self.key_lk && !is_lk && !(*key == "modecard" && chip_now) { continue; } // (hidden by key: Local Instance only, and the Claims chip while it shows)
-            if (foot_only || self.only_chip) && *key != "modecard" && !(is_lk && self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) { continue; }
-            if !self.combat_enabled && !is_th && !is_db && !is_pvp && !is_lk && *key != "modecard" && !touched { continue; }
+            if (foot_only || self.only_chip) && *key != "modecard" && !(is_lk && self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) && !(is_sl && self.sl_keep) { continue; }
+            if !self.combat_enabled && !is_th && !is_db && !is_pvp && !is_lk && !is_sl && *key != "modecard" && !touched { continue; }
+            if is_sl && !crate::slingshot::armed() && !touched { continue; }
             if is_pvp && !self.pvp.on && !touched { continue; }
             if is_lk && !self.lk.armed { continue; } // (0.9.81: a Preview too: Local Instance's windows show only while it is on, Burak: "only the panels he turned on")
             if is_db && !self.db.on && !touched { continue; }
@@ -595,7 +603,7 @@ impl Host {
             }
             let tied = combat::panel_of(&w.when).is_some();
             let editing = edit.as_deref().is_some_and(|e| e == "*" || e == *key || (e == "+" && w.on));
-            let group = if shown || editing || (is_lk && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) { json!("all") } else if tied { json!(combat::panel_of(&w.when)) } else { json!("front") };
+            let group = if shown || editing || (is_lk && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) || (is_sl && self.sl_keep) { json!("all") } else if tied { json!(combat::panel_of(&w.when)) } else { json!("front") };
             if *key == "sysmap" {
                 // the System map: a picture of the site's map (mapcap.rs); nothing until the first picture has come
                 if w.on || editing {
@@ -619,6 +627,11 @@ impl Host {
                 // the Xeno Hunt windows: only while Thargoids are about (or the hunt just ended), made-up data while placed or in Preview
                 if w.on || editing {
                     m = if editing || self.pv(crate::live::PV_TH) { crate::thargoid::Th::sample(now).model(&self.tr, key, now) } else { self.th.model(&self.tr, key, now) };
+                }
+            } else if is_sl {
+                // SLINGSHOT: the next stop of the neutron route; made-up data while placed or in Preview
+                if w.on || editing {
+                    m = crate::slingshot::card(&self.tr, editing || self.pv(crate::live::PV_SL));
                 }
             } else if is_lk {
                 // LOOKOUT: the commanders in your instance (the game's netLog and the Journal's names); made-up data while placed or in Preview
@@ -793,7 +806,7 @@ pub fn format_ts(secs: i64) -> String {
 pub fn preview_kind(key: &str) -> u8 {
     use crate::live::{PV_ALL, PV_COMBAT, PV_DB, PV_LK, PV_PVP, PV_TH};
     if crate::thargoid::is_key(key) { PV_TH } else if crate::dbcard::is_key(key) { PV_DB } else if key == "pvp" { PV_PVP }
-    else if key == "lookout" || key == "lookwarn" { PV_LK } else if key == "sysmap" { PV_ALL } else { PV_COMBAT }
+    else if key == "lookout" || key == "lookwarn" { PV_LK } else if key == "slingshot" { crate::live::PV_SL } else if key == "sysmap" { PV_ALL } else { PV_COMBAT }
 }
 
 impl Host {

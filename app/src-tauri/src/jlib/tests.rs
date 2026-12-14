@@ -356,6 +356,39 @@ fn extra_folders_the_start_switch_and_closing_the_library() {
 }
 
 #[test]
+fn the_chosen_time_leaves_older_journals_out_and_brings_them_back() {
+    let dir = temp("range");
+    let now = std::time::SystemTime::now();
+    let named = |days: u32| { let d = first_day(days, now).unwrap(); format!("Journal.{}-{}-{}T100000.01.log", &d[..4], &d[4..6], &d[6..]) };
+    let (old, mid, new) = ("Journal.200102100000.01.log".to_string(), named(40), named(1));   // (the old name form, six weeks ago, yesterday)
+    for n in [&old, &mid, &new] { write(&dir, n, &small("2026-08-09", "Sol", "Galileo", 0)); }
+    let sh = Shared::new(Some(dir.clone()));
+    sh.look();
+    assert_eq!(lock(&sh.lib).files.len(), 3);
+    let names = |sh: &Shared| lock(&sh.lib).files.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+    sh.set_range(30);
+    sh.look();
+    assert_eq!(names(&sh), vec![new.clone()]);
+    assert_eq!(lock(&sh.prog).older, 2);
+    assert_eq!(sh.folders_json()[0]["files"], 3, "the folder row still says what is in the folder");
+    sh.set_range(90);
+    sh.look();
+    assert_eq!(names(&sh), vec![mid.clone(), new.clone()]);
+    sh.set_range(0);
+    sh.look();
+    assert_eq!(lock(&sh.lib).files.len(), 3);
+    assert_eq!(lock(&sh.prog).older, 0);
+    for n in [&old, &mid, &new] { assert!(dir.join(n).is_file(), "the files are only ever read"); }
+    // the calendar arithmetic (a leap day), and a name without a date is never left out
+    let t = UNIX_EPOCH + Duration::from_secs(1_709_251_200);   // 2024-03-01
+    assert_eq!(first_day(1, t).as_deref(), Some("20240229"));
+    assert_eq!(first_day(366, t).as_deref(), Some("20230301"));
+    assert_eq!(first_day(0, t), None);
+    assert!(!before("Journal.beta.log", "20260101") && before("Journal.200102100000.01.log", "20260101"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_new_look_starts_with_empty_progress() {
     // The look before read two files. The next look first walks the folders, and until it knows what it must read the window has to be told
     // "nothing yet", not "2 of 2" (that made a progress bar flash up and vanish again every few seconds, and the page jumped with it).
@@ -556,6 +589,7 @@ fn jlib_dev_server() {
             "jlib_idle" => { idle(); json!(null) }
             "jlib_start" => start(),
             "jlib_close" => close(),
+            "jlib_range" => set_range(u("days").unwrap_or(0) as u32),
             "jlib_folders_set" => folders_set(&a.get("list").and_then(Value::as_array).map(|v| v.iter().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>()).unwrap_or_default()),
             "jlib_pick_folder" => json!(null),
             _ => json!({ "ok": false, "error": "unknown" }),

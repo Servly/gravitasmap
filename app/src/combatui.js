@@ -40,8 +40,8 @@
     return b;
   }
   function op(name, value) { if (invoke) invoke("combat_op", { name: name, value: value }); }
-  var WHEN = [["always", "Main panel"], ["main_l", "Main panel left"], ["main_r", "Main panel right"], ["main_t", "Main panel top"], ["ext", "Left panel (1)"], ["comms", "Comms panel (2)"],
-              ["role", "Role panel (3)"], ["int", "Right panel (4)"], ["role_l", "Role panel (3) left"], ["role_t", "Role panel (3) top"], ["int_t", "Right panel (4) top"]];
+  var WHEN = [["always", "Main Panel"], ["main_l", "Main Panel Left"], ["main_r", "Main Panel Right"], ["main_t", "Main Panel Top"], ["ext", "Left Panel (1)"], ["comms", "Comms Panel (2)"],
+              ["role", "Role Panel (3)"], ["int", "Right Panel (4)"], ["role_l", "Role Panel (3) Left"], ["role_t", "Role Panel (3) Top"], ["int_t", "Right Panel (4) Top"]];
   // the "Shows with" list in groups, one group for each game panel (the window rows and the app's Overlay page)
   var PANELS = [["menu.w.g.main", ["always", "main_l", "main_r", "main_t"]], ["menu.w.g.left", ["ext"]], ["menu.w.g.comms", ["comms"]], ["menu.w.g.role", ["role", "role_l", "role_t"]], ["menu.w.g.right", ["int", "int_t"]]];
   var SNAPS = [["left", "menu.w.snap.left"], ["centre", "menu.w.snap.centre"], ["right", "menu.w.snap.right"], ["top", "menu.w.snap.top"], ["bottom", "menu.w.snap.bottom"]];
@@ -56,14 +56,15 @@
     return d;
   }
 
-  var WINS = [["status", "Status"], ["alert", "Interdiction"], ["targets", "Targets by value"], ["feed", "Kill feed"], ["fight", "Current fight"],
-              ["speed", "Time to kill"], ["bounty", "Bounty counter"], ["sysmap", "System map"], ["report", "Combat report"], ["banner", "COMBAT banner"], ["shortcuts", "Keys (10 s)"], ["modecard", "Mode card"], ["lookout", "Local Instance (who is in your instance)"], ["lookwarn", "Local Instance warning (5 s)"]];
+  var WINS = [["status", "Status"], ["alert", "Interdiction"], ["targets", "Targets by Value"], ["feed", "Kill Feed"], ["fight", "Current Fight"],
+              ["speed", "Time to Kill"], ["bounty", "Bounty Counter"], ["sysmap", "System Map"], ["report", "Combat Report"], ["banner", "COMBAT Banner"], ["shortcuts", "Keys (10 s)"], ["modecard", "Mode Card"], ["lookout", "Local Instance (who is in your instance)"], ["lookwarn", "Local Instance Warning (5 s)"]];
   // the Thargoid page's own windows
-  var TWINS = [["thargoid", "Thargoid (Xeno Hunt)"], ["xenoreport", "Xeno Hunt report"]];
+  var TWINS = [["thargoid", "Thargoid (Xeno Hunt)"], ["xenoreport", "Xeno Hunt Report"]];
   // the Debrief page's own windows
-  var DWINS = [["inputs", "Input display"]];   // (the "debrief" report window is gone, Burak 8 and 9 Dec 2026: Debrief keeps no record)
+  var DWINS = [["inputs", "Input Display"]];   // (the "debrief" report window is gone, Burak 8 and 9 Dec 2026: Debrief keeps no record)
   // the PVP page's own window
-  var PWINS = [["pvp", "PVP mode chip"]];
+  var PWINS = [["pvp", "PVP Mode Chip"]];
+  var SWINS = [["slingshot", "Slingshot Card"]];   // (on the app's Slingshot page only: the GRAVITAS menu keeps its own list)
   // the keys' jobs that are worth a button (flip free look is not: the game's own button does that)
   var ACTS = [["reset", "menu.act.reset"], ["clear", "menu.act.clear"], ["report", "menu.act.report"], ["hide", "menu.act.hide"], ["claims", "menu.act.claims"], ["claims_show", "menu.act.claims_show"], ["claims_restore", "menu.act.claims_restore"], ["report_clear", "menu.act.report_clear"]];
   // behaviour switches (the wing ones, the dark ground and the Bounty counter's brief mode have their own places)
@@ -246,15 +247,15 @@
       // 0.9.81 (Burak: "the default style for every similar content"): every window list on the app's pages has these short rows (shortRows),
       // Thargoid, Debrief, PVP and Local Instance too. The GRAVITAS menu over the game keeps the full rows.
       var cb = which === "cb", short = cb || shortRows;
-      var li = which === "li", pv = which === "pvp", db = which === "db" || pv, th = which === "th" || db, mp = which === "map";
-      var list = cb ? WINS.filter(function (x) { return ["sysmap", "lookout", "lookwarn"].indexOf(x[0]) < 0; }) : li ? WINS.filter(function (x) { return x[0] === "lookout" || x[0] === "lookwarn"; }) : mp ? [["sysmap", "System map"]] : pv ? PWINS : which === "db" ? DWINS : th ? TWINS : WINS;
-      var c = card(li ? "page.instance.win" : mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
+      var li = which === "li", pv = which === "pvp", db = which === "db" || pv, th = which === "th" || db, mp = which === "map", sl = which === "sl";
+      var list = sl ? SWINS : cb ? WINS.filter(function (x) { return ["sysmap", "lookout", "lookwarn"].indexOf(x[0]) < 0; }) : li ? WINS.filter(function (x) { return x[0] === "lookout" || x[0] === "lookwarn"; }) : mp ? [["sysmap", "System Map"]] : pv ? PWINS : which === "db" ? DWINS : th ? TWINS : WINS;
+      var c = card(sl ? "sl.ui.win" : li ? "page.instance.win" : mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
       var need = mk("p", "note"); c.appendChild(need);
       // 0.9.81, the app's Thargoid and PVP pages: the note says where Edit HUD is (a button in the GRAVITAS menu over the game, opened by its key)
-      var keyNote = shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : null;   // (+ "0": the same without the key)
+      var keyNote = shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : shortRows && sl ? "sl.wnote.app" : null;   // (+ "0": the same without the key)
       if (keyNote && !menuKeyAsked && invoke) { menuKeyAsked = true; invoke("hotkeys_get").then(function (a) { (a || []).forEach(function (k) { if (k[0] === "menu" && k[1]) menuKey = k[1]; }); }).catch(function () {}); }
       renders.push(function () { need.textContent = keyNote ? (menuKey ? tr(keyNote, { key: menuKey }) : tr(keyNote + "0")) : mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
-      if (!th && !mp && !li) {
+      if (!th && !mp && !li && !sl) {
         c.appendChild(row(tr("menu.w.auto"), sw(function () { return S.auto; }, function (n) { set("auto", n); }), tr("menu.w.auto.d"), "tip.w.auto"));
         c.appendChild(row(tr("menu.k.bg"), sw(function () { return S.bg; }, function (n) { set("bg", n); }), tr("menu.k.bg.d"), "tip.w.bg"));
         var top = mk("div", "opt"), def = mk("button", "btn", tr("menu.w.defaults")); tip(def, "tip.w.defaults"); def.onclick = function () { op("defaults", {}); };
@@ -281,7 +282,7 @@
           if (!li) cs.appendChild(cg(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) {
             if (invoke) invoke("mode_set", { name: "lookout_always", on: n });
           }), "tip.win.lkalways"));
-        } else cs.appendChild(cg(tr("win.on"), sw(function () { return S.win && S.win[key] && S.win[key].on; }, function (n) { set("win." + key + ".on", n); }), "tip.win.on"));
+        } else if (!sl) cs.appendChild(cg(tr("win.on"), sw(function () { return S.win && S.win[key] && S.win[key].on; }, function (n) { set("win." + key + ".on", n); }), "tip.win.on"));   // (Slingshot: the page's switch at the top is this one)
         var xs = cs;   // (where the other controls go: in the row, or (cb) in a part below it that the Settings button opens)
         if (short) {
           xs = mk("div", "rw-x"); xs.hidden = true;
@@ -328,8 +329,8 @@
       // Preview (combat_preview with the mode: only this mode's windows, no mode is turned on) and the length, shared by all modes (preview_s).
       // Only the windows turned on show (Burak: "only the panels he turned on", host.rs draws a window only when it is on): with none on,
       // the switch says so and nothing starts. The GRAVITAS menu over the game keeps its one Tests switch (every window).
-      if (shortRows && (cb || th || li)) {
-        var pvn = cb ? "combat" : li ? "li" : pv ? "pvp" : which === "db" ? "db" : "th";
+      if (shortRows && (cb || th || li || sl)) {
+        var pvn = sl ? "sl" : cb ? "combat" : li ? "li" : pv ? "pvp" : which === "db" ? "db" : "th";
         var pg = mk("div", "ogrp", tr("win.preview.h")); c.appendChild(pg);
         var anyOn = function () { return list.some(function (x) { var w = S.win && S.win[x[0]], lk = x[0] === "lookout" || x[0] === "lookwarn"; return !!(w && w.on) && (!lk || !!info.lookout); }); };
         var pvb = sw(function () { return !!info.preview && info.preview_of === pvn; }, function (n) {
@@ -480,6 +481,7 @@
     /** 0.9.56: where the System map shows (which game panel, perspective, colour, default position): the same row as every other window */
     mapwin: function (p) { SEC.windows(p, "map"); },
     liwin: function (p) { SEC.windows(p, "li"); },
+    slwin: function (p) { SEC.windows(p, "sl"); },
     /** 0.9.81 (Burak, 9 Dec): what Local Instance reads, as the Debrief and PVP pages say what they read (PRIVACY.md says it in full) */
     liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); c.appendChild(mk("p", "note", tr("li.info2"))); },
     /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today (the GRAVITAS menu keeps "soon",

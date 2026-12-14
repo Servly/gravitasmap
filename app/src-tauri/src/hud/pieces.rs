@@ -35,6 +35,8 @@ pub struct Piece {
     pub shape: Shape,
     pub glow: bool,
     pub ground: bool,
+    /// part of a ticking text (the Speedrun clock): only its part of the picture is painted when it alone changes
+    pub live: bool,
 }
 
 pub fn mix(a: &str, b: &str, t: f64) -> String {
@@ -98,7 +100,7 @@ impl<'a> Canvas<'a> {
     pub fn new(tr: &'a I18n, bg: bool) -> Self { Canvas { items: Vec::new(), tr, bg } }
 
     pub(super) fn push(&mut self, shape: Shape, glow: bool) -> usize {
-        self.items.push(Piece { shape, glow, ground: false });
+        self.items.push(Piece { shape, glow, ground: false, live: false });
         self.items.len() - 1
     }
 
@@ -142,6 +144,11 @@ impl<'a> Canvas<'a> {
     }
 
     /// The box of the pieces that are not the dark ground (where the window goes is decided by what it shows).
+    /// The box round the ticking pieces, if the card has any.
+    pub fn live_box(&self) -> Option<Box4> {
+        (0..self.items.len()).filter(|i| self.items[*i].live).filter_map(|i| self.bbox_of(i)).reduce(|a, q| (a.0.min(q.0), a.1.min(q.1), a.2.max(q.2), a.3.max(q.3)))
+    }
+
     pub fn bbox_no_ground(&self) -> Option<Box4> {
         let mut b: Option<Box4> = None;
         for i in 0..self.items.len() {
@@ -243,7 +250,7 @@ impl<'a> Canvas<'a> {
         let p = 9.0 * s;
         let (x1, y1, x2, y2) = (b.0 - p, b.1 - p, b.2 + p, b.3 + p);
         let w = round(1.4 * s).max(1) as f64;
-        let mut mk = |shape: Shape| Piece { shape, glow: false, ground: true };
+        let mut mk = |shape: Shape| Piece { shape, glow: false, ground: true, live: false };
         let g = mk(Shape::Poly { pts: vec![x1, y1, x2, y1, x2, y2, x1, y2], fill: GROUND.into(), outline: String::new(), width: 1.0, stipple: true });
         let top = mk(Shape::Line { pts: vec![x1 + 2.0, y1 + 2.0, x2 - 2.0, y1 + 2.0], fill: line.into(), width: w });
         let bot = mk(Shape::Line { pts: vec![x1 + 2.0, y2 - 2.0, x2 - 2.0, y2 - 2.0], fill: faint.into(), width: w });
@@ -276,7 +283,13 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
     let badge = m.get("badge").and_then(|b| b.as_array()).filter(|b| b.len() == 2 && truthy(Some(&b[0]))).map(|b| (b[0].as_str().unwrap_or(""), b[1].as_str().unwrap_or("")));
     let mut cy = cv.g_head(x, y, w, s, &get_s(m, "title"), &c, badge);
     if truthy(m.get("head")) {
-        cv.g_text(x, cy, &upper(&get_s(m, "head")), 17.0 * s, &c.hi, &c.glow, true, "nw", w, false);
+        if truthy(m.get("fit")) {
+            // (one line always: a long system name shrinks a little, then is cut short)
+            let (t, z) = cv.clip(&upper(&get_s(m, "head")), 17.0 * s, true, w);
+            cv.g_text(x, cy, &t, z, &c.hi, &c.glow, true, "nw", 0.0, false);
+        } else {
+            cv.g_text(x, cy, &upper(&get_s(m, "head")), 17.0 * s, &c.hi, &c.glow, true, "nw", w, false);
+        }
         cy += 23.0 * s;
     }
     if truthy(m.get("head2")) {
@@ -284,6 +297,47 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         cy += 19.0 * s;
     }
     if truthy(m.get("head")) || truthy(m.get("head2")) { cy += 4.0 * s; }
+    // SLINGSHOT: what to do now, and the plotted jumps as a strip of stars
+    let line = get_s(m, "line");
+    if !line.is_empty() {
+        let fill: &str = match m.get("lineTone").and_then(Value::as_str) { Some("amber") => "#ffb84d", Some("green") => "#3ddc84", _ => &c.txt };
+        let (t, z) = cv.clip(&upper(&line), 11.5 * s, true, w);
+        cv.g_text(x, cy, &t, z, fill, &c.glow, true, "nw", 0.0, false);
+        cy += 21.0 * s;
+    }
+    if let Some(strip) = m.get("strip").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+        let (side, gap) = (20.0 * s, 4.0 * s);
+        let fits = (((w + gap) / (side + gap)).floor() as usize).max(2);
+        let shown = if strip.len() > fits { fits - 1 } else { strip.len() };
+        for (i, hop) in strip.iter().take(shown).enumerate() {
+            let (class, kind) = (sv(&hop[0]), sv(&hop[1]));
+            let (edge, fill, ink): (&str, &str, &str) = match kind.as_str() {
+                "fuel" => ("#3ddc84", "#0b2a1a", "#d6ffe8"),
+                "ns" => ("#5aa9ff", "#0c1c33", "#cfe4ff"),
+                _ => ("#6f6780", "", &c.dim),
+            };
+            let bx = x + i as f64 * (side + gap);
+            cv.rect(bx, cy, bx + side, cy + side, fill, edge, false);
+            let letter = if class.starts_with("Ae") { "Ae".to_string() } else if class.starts_with("Supermassive") { "H".to_string() } else { class.chars().next().map(String::from).unwrap_or_else(|| "?".into()) };
+            cv.g_text(bx + side / 2.0, cy + side / 2.0, &letter, 10.5 * s, ink, &c.glow, true, "center", 0.0, false);
+            // (the next jump)
+            if i == 0 { cv.g_line(bx, cy + side + 3.0 * s, bx + side, cy + side + 3.0 * s, &c.hi, 2.0 * s); }
+        }
+        if strip.len() > shown {
+            cv.g_text(x + shown as f64 * (side + gap), cy + 4.0 * s, &format!("+{}", strip.len() - shown), 10.5 * s, &c.dim, &c.glow, true, "nw", 0.0, false);
+        }
+        cy += side + 9.0 * s;
+        if let Some(legend) = m.get("legend").and_then(Value::as_array) {
+            let mut lx = x;
+            for (label, (edge, fill)) in legend.iter().zip([("#3ddc84", "#0b2a1a"), ("#6f6780", ""), ("#5aa9ff", "#0c1c33")]) {
+                let t = upper(&sv(label));
+                cv.rect(lx, cy + 2.0 * s, lx + 8.0 * s, cy + 10.0 * s, fill, edge, false);
+                cv.g_text(lx + 12.0 * s, cy, &t, 9.0 * s, &c.dim, &c.glow, false, "nw", 0.0, false);
+                lx += 12.0 * s + px(&t, 9.0 * s, false, false) + 12.0 * s;
+            }
+            cy += 19.0 * s;
+        }
+    }
     // the System map: a picture of the site's own map, as wide as the card
     if let Some(mp) = m.get("map") {
         let (id, pw, ph) = (mp.get("id").and_then(Value::as_u64).unwrap_or(0), mp.get("w").and_then(Value::as_f64).unwrap_or(1.0).max(1.0), mp.get("h").and_then(Value::as_f64).unwrap_or(1.0));
@@ -317,7 +371,9 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
             let (cx, ty) = (x + (i % n) as f64 * tw, cy + (i / n) as f64 * 50.0 * s);
             if i % n != 0 { cv.g_line(cx - 6.0 * s, ty + 4.0 * s, cx - 6.0 * s, ty + 40.0 * s, &c.faint, 1.0); }
             let sz = cv.fit(&val, 19.0 * s, true, tw - 14.0 * s, false);
+            let from = cv.items.len();
             cv.g_text(cx, ty, &val, sz, &c.hi, &c.glow, true, "nw", 0.0, false);
+            if truthy(t.get(2)) { cv.items[from..].iter_mut().for_each(|p| p.live = true); }
             cv.g_text(cx, ty + 26.0 * s, &lab, 9.5 * s, &c.dim, &c.glow, true, "nw", 0.0, false);
         }
         cy += tiles.len().div_ceil(n) as f64 * 50.0 * s + 4.0 * s;
@@ -395,6 +451,13 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
                 }
             }
         }
+    }
+    // SLINGSHOT: the fuel warning, in red under the speed
+    let warn = get_s(m, "warn");
+    if !warn.is_empty() {
+        let t = cv.g_text(x, cy, &upper(&warn), 12.0 * s, "#ff4d5e", &c.glow, true, "nw", w, false);
+        let b = cv.text_box(t);
+        cy += (b.3 - b.1) + 7.0 * s;
     }
     // a short text at the right end of the last line (LOOKOUT: the key that shows the ping), in the style of a row's right side
     let foot = get_s(m, "footr");

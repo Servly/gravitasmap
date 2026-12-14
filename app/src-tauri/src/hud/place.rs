@@ -1,6 +1,6 @@
 //! Where a window goes and its picture: hud.py's paint() for a flat window, one on a plane of the game's panels, in a free area, in the
 //! middle at the top, or flat at the top. Returns the picture (in game window pixels) and where the next window on that plane starts.
-use super::paint::{picture_with, Picture};
+use super::paint::{picture_part, picture_with, Picture};
 use super::pieces::{self, draw_canvas};
 use super::planes::{self, P2};
 use crate::i18n::I18n;
@@ -129,6 +129,18 @@ fn on_plane(name: &str, w: f64, h: f64, b: (f64, f64, f64, f64), cx: f64, cy: f6
 
 #[allow(clippy::too_many_arguments)]
 pub fn paint(tr: &I18n, m: &Value, xp: f64, yp: f64, col: &str, shape: (f64, i64, i64, i64), place: Option<&[Value]>, v0: Option<f64>, s: f64, w: f64, h: f64, bg: bool, persp: bool, ground_a: u8) -> Option<Placed> {
+    placed(tr, m, xp, yp, col, shape, place, v0, s, w, h, bg, persp, ground_a, false)
+}
+
+/// The ticking part of a window already painted by `paint` with the same arguments (only its ticking text differs): `pic.x`, `pic.y` are the
+/// part's place inside that window's picture. None: the card has no ticking text.
+#[allow(clippy::too_many_arguments)]
+pub fn patch(tr: &I18n, m: &Value, xp: f64, yp: f64, col: &str, shape: (f64, i64, i64, i64), place: Option<&[Value]>, v0: Option<f64>, s: f64, w: f64, h: f64, bg: bool, persp: bool, ground_a: u8) -> Option<Placed> {
+    placed(tr, m, xp, yp, col, shape, place, v0, s, w, h, bg, persp, ground_a, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn placed(tr: &I18n, m: &Value, xp: f64, yp: f64, col: &str, shape: (f64, i64, i64, i64), place: Option<&[Value]>, v0: Option<f64>, s: f64, w: f64, h: f64, bg: bool, persp: bool, ground_a: u8, ticking: bool) -> Option<Placed> {
     let (mut x, mut y) = if place.is_some() { (0.0, 0.0) } else { (crate::pyval::round(w * xp / 100.0) as f64, crate::pyval::round(h * yp / 100.0) as f64) };
     if let Some(p) = place {
         if p[0] == "top" { y = crate::pyval::round(h * p[1].as_f64()?) as f64; }
@@ -231,6 +243,10 @@ pub fn paint(tr: &I18n, m: &Value, xp: f64, yp: f64, col: &str, shape: (f64, i64
                 }
             }
         }
+    }
+    if ticking {
+        let pic = picture_part(&cv.items, b, &dst, s, tr.font_fallback(), ground_a, cv.live_box()?)?;
+        return Some(Placed { pic, vend });
     }
     let mut pic = picture_with(&cv.items, b, &dst, s, tr.font_fallback(), ground_a)?;
     let mg = 6;

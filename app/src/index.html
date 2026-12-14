@@ -16,6 +16,7 @@
 <script src="themes.js"></script>
 <link rel="stylesheet" href="kbcapture.css">
 <link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="slingshot.css">
 <link rel="stylesheet" href="jl.css">
 </head>
 <body>
@@ -35,6 +36,7 @@
     <button class="nav on" data-i18n-title="tip.nav.modes" data-view="hub"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg><span data-i18n="nav.modes"></span></button>
     <span class="rlbl" data-i18n="nav.favs" data-i18n-title="tip.nav.favs"></span>
     <button class="nav" data-i18n-title="tip.nav.map" data-view="map"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)"/></svg><span data-i18n="nav.map"></span></button>
+    <button class="nav" data-i18n-title="tip.nav.slingshot" data-view="slingshot"><svg viewBox="0 0 24 24"><circle cx="9.5" cy="13.5" r="3.2"/><path d="M3 20.5C5 11 11.5 5.5 20.5 4.8"/><path d="M16.5 2.5l4.3 2.3-2.6 4"/></svg><span data-i18n="nav.slingshot"></span></button>
     <button class="nav" data-i18n-title="tip.nav.combat" data-view="combat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.2"/></svg><span data-i18n="nav.combat"></span></button>
     <button class="nav" data-i18n-title="tip.nav.thargoid" data-view="thargoid"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="nav.thargoid"></span></button>
     <button class="nav" data-i18n-title="tip.nav.pvp" data-view="pvp"><svg viewBox="0 0 24 24"><path d="M4 20L14 10M14 4h6v6M20 20L10 10M10 4H4v6"/></svg><span data-i18n="nav.pvp"></span></button>
@@ -72,6 +74,11 @@
     <section class="view" id="v-map" aria-label="map">
       <div class="head rise" style="--i:0"><div><h2 data-i18n="nav.map"></h2><h1 data-i18n="page.map.h1"></h1><p class="sub" data-i18n="page.map.sub"></p></div><button class="btn sm kbgo" data-go="keys" data-i18n-title="tip.kb.go"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span data-i18n="nav.keys"></span></button></div>
       <div class="pane on" id="map-overview"></div>
+    </section>
+
+    <section class="view" id="v-slingshot" aria-label="slingshot">
+      <div class="head rise" style="--i:0"><div><h2 data-i18n="hub.g.map"></h2><h1 data-i18n="mode.slingshot.name"></h1><p class="sub" data-i18n="page.slingshot.sub"></p></div></div>
+      <div class="pane on" id="slingshot-main"></div>
     </section>
 
     <section class="view" id="v-combat" aria-label="combat">
@@ -136,6 +143,7 @@
         <div class="jtoast" id="jlToast" role="status" aria-live="polite" hidden data-m="ok"><i aria-hidden="true"></i><span id="jlToastT"></span><div class="tb" aria-hidden="true"><b id="jlToastB"></b></div></div>
         <div class="jl-in">
           <div class="jempty" id="jlEmpty" hidden></div>
+          <div class="jl-range mid" id="jlRange3" hidden></div>
           <section class="card dl-load" id="jlLoad" hidden aria-live="polite">
             <div class="ld-orbit" aria-hidden="true"><svg viewBox="0 0 96 96"><circle class="o1" cx="48" cy="48" r="42"/><g class="sp1"><circle class="dot" cx="48" cy="6" r="4.5"/></g><circle class="o2" cx="48" cy="48" r="30"/><g class="sp2"><circle class="dot b" cx="48" cy="18" r="3.5"/></g><rect class="bk" x="37" y="33" width="22" height="30" rx="3"/><path class="bk" d="M42 41h12M42 48h12M42 55h7"/><path class="ck" d="M33 50l11 11 20-24"/></svg></div>
             <h3 id="jlLoadH"></h3>
@@ -148,7 +156,8 @@
             <h3 data-i18n="jl.start.h"></h3>
             <p data-i18n="jl.start.p"></p>
             <div class="flist" id="jlFolders"></div>
-            <div class="start-row"><button class="btn" id="jlStartBtn" data-i18n="jl.start.btn" data-i18n-title="tip.jl.start.btn"></button><small data-i18n="jl.start.note"></small></div>
+            <div class="jl-range" id="jlRange"></div>
+            <div class="start-row"><button class="btn" id="jlStartBtn" data-i18n-title="tip.jl.start.btn"></button><small data-i18n="jl.start.note"></small></div>
           </section>
           <div class="jl-in" id="jlBody" hidden>
             <section class="card dl-ask rise" style="--i:0" data-i18n-aria="jl.ask.h" aria-label="Ask the library">
@@ -175,6 +184,7 @@
             </section>
             <div class="dl-lib" id="jlLib">
               <span class="lib-t" id="jlLibT"></span>
+              <div class="jl-range" id="jlRange2"></div>
               <span class="lib-b">
                 <button class="btn ghost sm" id="jlLibFolders" data-i18n="jl.lib.folders" data-i18n-title="tip.jl.lib.folders"></button>
                 <button class="btn ghost sm" id="jlLibAgain" data-i18n="jl.lib.again" data-i18n-title="tip.jl.lib.again"></button>
@@ -299,6 +309,7 @@
 <script src="visits-panel.js"></script>
 <script src="visits-ui.js"></script>
 <script src="combatui.js"></script>
+<script src="slingshot-ui.js"></script>
 <script src="bgs-calc.js"></script>
 <script src="bgs-svg.js"></script>
 <script src="bgs-views.js"></script>

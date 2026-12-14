@@ -47,13 +47,14 @@ pub const PV_TH: u8 = 2;
 pub const PV_DB: u8 = 3;
 pub const PV_PVP: u8 = 4;
 pub const PV_LK: u8 = 5;
+pub const PV_SL: u8 = 6;
 /// A page's name for its preview (combatui.js) to the number above; None = not a preview.
 pub fn preview_code(name: &str) -> Option<u8> {
-    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), _ => None }
+    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), "sl" => Some(PV_SL), _ => None }
 }
 /// ...and back, for combat_info (each page's switch is on only for its own preview).
 pub fn preview_name(of: u8) -> &'static str {
-    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", _ => "all" }
+    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", PV_SL => "sl", _ => "all" }
 }
 /// What the menu (or the app's window) asked for, done by this thread: the keys' jobs ("reset", "clear", "report", "hide", "claims", "flip") and
 /// settings changes ("opacity" = 80, or "win.status.on" = false).
@@ -138,6 +139,8 @@ struct Slot {
     /// the window's own picture (premultiplied RGBA) and the same as BGRA for the overlay window
     own: Picture,
     own_bgra: Vec<u8>,
+    /// what its ticking text says (the Speedrun clock), if it has one
+    tick: Option<String>,
     /// a boot picture is up instead of its own
     fx: bool,
     /// 1 when the mouse is away, fading to 0 as it comes near
@@ -230,7 +233,7 @@ fn run() {
             }
         }
         // (0.9.81: a Preview keeps the loop going too: a mode's own preview shows its windows with every mode off, no mode is turned on for it)
-        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed) || PREVIEW.load(Ordering::Relaxed)) {
+        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed) || PREVIEW.load(Ordering::Relaxed) || crate::slingshot::armed()) {
             crate::inputs::set_active(false);
             if !slots.is_empty() {
                 clear(&mut slots);
@@ -332,6 +335,8 @@ fn run() {
                             carry_out(&acts, &mut last_draw, &mut settle_at);
                             rec.status(Some(&v), now_secs());
                             h.th.status(h.flags, now_secs());
+                            // SLINGSHOT: the tank's level while in the main ship (in the SRV or on foot these numbers are not the ship's)
+                            if h.flags & (1 << 24) != 0 { if let Some(f) = v.pointer("/Fuel/FuelMain").and_then(Value::as_f64) { crate::slingshot::fuel_now(f); } }
                             h.db.status(&v, crate::debrief::parse_ts(&v, now_secs()));
                             h.pvp.status(&v, crate::debrief::parse_ts(&v, now_secs()));
                             if v != status_fed {
@@ -855,7 +860,10 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
         let s = if sz > 0 { pieces::scale(h, sz as f64 / 100.0) } else { s0 };
         // the dark ground of this window: its own level, or the global switch at the plugin's level
         let (bg_w, ga) = match gl { 0 => (false, 190u8), g if g > 0 => (true, (g as f64 * 2.55).round() as u8), _ => (bg, 190u8) };
-        let key = format!("{m}|{xp}|{yp}|{col}|{sh:?}|{place_v:?}|{v0:?}|{s:.4}|{w}|{h}|{bg_w}|{pe}|{ga}");
+        // a ticking text is left out of the key: when it alone changes, only its part of the picture is painted again
+        let tick = ticking(m);
+        let quiet = tick.is_some().then(|| without_ticking(m));
+        let key = format!("{}|{xp}|{yp}|{col}|{sh:?}|{place_v:?}|{v0:?}|{s:.4}|{w}|{h}|{bg_w}|{pe}|{ga}", quiet.as_ref().unwrap_or(m));
         let fresh = slots.get(k).map(|sl| sl.key != key).unwrap_or(true);
         if fresh {
             let Some(p) = place::paint(tr, m, xp, yp, col, sh, place_v.as_deref(), v0, s, w, h, bg_w, pe, ga) else { continue };
@@ -874,6 +882,7 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
                     vend: None,
                     own: Picture { w: 0, h: 0, x: 0, y: 0, rgba: Vec::new() },
                     own_bgra: Vec::new(),
+                    tick: None,
                     fx: false,
                     hover: 1.0,
                     op: -1.0,
@@ -890,6 +899,19 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
             slot.rel = (p.pic.x, p.pic.y);
             slot.key = key;
             slot.vend = p.vend;
+            slot.tick = tick;
+        } else if let Some(sl) = slots.get_mut(k).filter(|sl| sl.tick != tick) {
+            if let Some(p) = place::patch(tr, m, xp, yp, col, sh, place_v.as_deref(), v0, s, w, h, bg_w, pe, ga) {
+                if put_part(&mut sl.own, &mut sl.own_bgra, &p.pic) {
+                    if let Some(b) = boot.as_mut() { b.forget(k); }
+                    sl.win.bgra = sl.own_bgra.clone();
+                    sl.fx = false;
+                    sl.win.has_picture = false;
+                } else {
+                    sl.key.clear(); // (it does not fit: the whole window at the next step)
+                }
+            }
+            sl.tick = tick;
         }
         if let Some(sl) = slots.get_mut(k) {
             sl.group = group;
@@ -911,6 +933,40 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
             }
         }
     }
+}
+
+/// A card's ticking text (the Speedrun clock: a tile marked true): what it says now.
+fn ticking(m: &Value) -> Option<String> {
+    let said: Vec<&str> = m.get("tiles")?.as_array()?.iter().filter(|t| t[2] == true).filter_map(|t| t[1].as_str()).collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// The card without it: what decides whether the whole window is painted again.
+fn without_ticking(m: &Value) -> Value {
+    let mut m = m.clone();
+    for t in m["tiles"].as_array_mut().into_iter().flatten() {
+        if t[2] == true {
+            t[1] = Value::from("");
+        }
+    }
+    m
+}
+
+/// Writes a painted part into a window's picture (RGBA) and its BGRA copy. False: it does not fit there.
+pub(crate) fn put_part(own: &mut Picture, bgra: &mut [u8], part: &Picture) -> bool {
+    let (x, y, w, h) = (part.x.max(0) as usize, part.y.max(0) as usize, part.w as usize, part.h as usize);
+    if x + w > own.w as usize || y + h > own.h as usize || bgra.len() != own.rgba.len() {
+        return false;
+    }
+    for row in 0..h {
+        let at = ((y + row) * own.w as usize + x) * 4;
+        let line = &part.rgba[row * w * 4..(row + 1) * w * 4];
+        own.rgba[at..at + w * 4].copy_from_slice(line);
+        for (i, px) in line.chunks(4).enumerate() {
+            bgra[at + i * 4..at + i * 4 + 4].copy_from_slice(&[px[2], px[1], px[0], px[3]]);
+        }
+    }
+    true
 }
 
 /// Every window where it is now (hud.py arrange): its place, the head's turn under way (slide and fade), a hologram boot, the HUD showing softly,

@@ -1,5 +1,5 @@
 //! Developer switches read from the environment (GRAVITAS_MAP_URL, GRAVITAS_DATA_DIR, GRAVITAS_JOURNAL_DIR, GRAVITAS_GAME_TITLE, GRAVITAS_IGNORE_CURSOR,
-//! GRAVITAS_MULTI, GRAVITAS_TRACE, GRAVITAS_BACKUP_DIR, GRAVITAS_MAP_DEBUG). In a Store build (cargo feature `store`) none of them exist: nothing in the
+//! GRAVITAS_MULTI, GRAVITAS_TRACE, GRAVITAS_BACKUP_DIR, GRAVITAS_MAP_DEBUG, GRAVITAS_STAR_LIST). In a Store build (cargo feature `store`) none of them exist: nothing in the
 //! environment can move the app's folders, point the map window somewhere else or switch a test mode on. Without the feature this is std::env, unchanged.
 use std::ffi::OsString;
 

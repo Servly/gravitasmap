@@ -5,7 +5,7 @@
   var T = window.__TAURI__ || {}, invoke = T.core && T.core.invoke;
   var lang = "en", dict = {}, en = {};
   try { var v = localStorage.getItem("gv_lang"); if (v) lang = JSON.parse(v); } catch (e) {}
-  var NAMES = { status: "Status", alert: "Interdiction", targets: "Targets by value", feed: "Kill feed", fight: "Current fight", speed: "Time to kill", bounty: "Bounty counter", report: "Combat report", banner: "COMBAT banner", shortcuts: "Keys (10 s)" };
+  var NAMES = { status: "Status", alert: "Interdiction", targets: "Targets by Value", feed: "Kill Feed", fight: "Current Fight", speed: "Time to Kill", bounty: "Bounty Counter", report: "Combat Report", banner: "COMBAT Banner", shortcuts: "Keys (10 s)" };
   var BAND = 0.08, MARGIN = 0.015, DEFAULT = "#ff7100";
   var stage = document.getElementById("stage"), guides = document.getElementById("guides"), hint = document.getElementById("hint");
   var rects = null, S = {}, free = {}, pending = {}, drag = null, pause = 0, built = "", popFor = null;

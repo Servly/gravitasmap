@@ -268,9 +268,34 @@ pub fn start(app: AppHandle) {
             let mut rt_m: Option<SystemTime> = None;
             let mut loaded_seen: Option<Instant> = None;
             let mut resend_at: Option<Instant> = None;
+            // SLINGSHOT's route view (slingshot/mapview.js): put into the page with its data, and again after a reload
+            let mut sl_rev = 0u64;
+            let mut sl_code = false;
+            let mut sl_open_until: Option<Instant> = None;
+            let mut tr: Option<(String, crate::i18n::I18n)> = None;
             loop {
                 std::thread::sleep(Duration::from_millis(1000));
-                let Some(w) = app.get_webview_window("mapsite") else { feed = None; path = None; resend_at = None; continue }; // (no map window: nothing is read, nothing is kept)
+                let Some(w) = app.get_webview_window("mapsite") else { feed = None; path = None; resend_at = None; sl_rev = 0; sl_code = false; continue }; // (no map window: nothing is read, nothing is kept)
+                {
+                    let lang = crate::live::LANG.lock().map(|l| l.clone()).unwrap_or_default();
+                    if tr.as_ref().map(|t| t.0 != lang).unwrap_or(true) { tr = Some((lang.clone(), crate::i18n::I18n::new(&lang))); sl_rev = 0; }
+                }
+                if let Some((_, t)) = tr.as_ref() {
+                    if let Some((rev, open, view)) = crate::slingshot::map_view(sl_rev, t) {
+                        sl_rev = rev;
+                        if open { sl_open_until = Some(Instant::now() + Duration::from_secs(10)); }
+                        // (no route and nothing sent yet: the page is left alone)
+                        if view != "null" || sl_code {
+                            if !sl_code {
+                                let _ = w.eval(crate::slingshot::MAP_JS);
+                                if let Some(d) = crate::slingshot::map_dots() { let _ = w.eval(&format!("window.__gvRoute&&__gvRoute.dots({})", js_str(&d))); }
+                                sl_code = true;
+                            }
+                            let open_now = sl_open_until.is_some_and(|t| Instant::now() < t);
+                            let _ = w.eval(&format!("window.__gvRoute&&__gvRoute.set({view},{open_now})"));
+                        }
+                    }
+                }
                 let Some(dir) = journal::saved_games() else { continue };
                 if path.is_none() || listed.elapsed() >= RELIST {
                     listed = Instant::now();
@@ -306,6 +331,7 @@ pub fn start(app: AppHandle) {
                 if loaded != loaded_seen { loaded_seen = loaded; if loaded.is_some() { resend_at = Some(Instant::now() + Duration::from_millis(1500)); } }
                 if resend_at.map(|t| Instant::now() >= t).unwrap_or(false) {
                     resend_at = None;
+                    sl_rev = 0; sl_code = false;
                     send_journal(&w, &f.name, &f.acc, true);
                     send_file(&w, "Status.json", &sp);
                     send_file(&w, "NavRoute.json", &rp);

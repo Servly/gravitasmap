@@ -85,6 +85,16 @@ fn explorer() -> PathBuf {
     sys.join("explorer.exe")
 }
 
+/// Shows a file of ours in Explorer, selected.
+pub fn show_file(p: &std::path::Path) {
+    let _ = std::process::Command::new(explorer()).arg(format!("/select,{}", p.display())).spawn();
+}
+
+/// Opens a folder of ours in Explorer.
+pub fn show_folder(p: &std::path::Path) -> bool {
+    std::process::Command::new(explorer()).arg(p).spawn().is_ok()
+}
+
 /// Writes GRAVITAS-settings-<date>.json into the Documents folder and shows it in Explorer. Returns the file's full path.
 pub fn export_file() -> Result<String, String> {
     let dir = documents().ok_or("no Documents folder")?;

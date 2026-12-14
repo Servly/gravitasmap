@@ -197,6 +197,26 @@ pub fn picture(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s: f64,
 
 /// The same, with the dark ground's own see-through level (alpha 0..255, 190 is the plugin's).
 pub fn picture_with(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s: f64, fallback: bool, ground_a: u8) -> Option<Picture> {
+    render(pieces, b, dst, s, fallback, ground_a, None)
+}
+
+/// Only the part of that picture round the box `part` (canvas coordinates), for a card whose ticking text alone has changed: the very pixels
+/// `picture_with` would give there, at a small part of the cost. `x`, `y` of the answer are the part's place inside the whole picture.
+/// (No `Shape::Image`: a card with a picture in it has no ticking text.)
+pub fn picture_part(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s: f64, fallback: bool, ground_a: u8, part: (f64, f64, f64, f64)) -> Option<Picture> {
+    render(pieces, b, dst, s, fallback, ground_a, Some(part))
+}
+
+/// The picture over its glow (both premultiplied), into `glow`.
+fn over_glow(small: &[u8], glow: &mut [u8]) {
+    for i in (0..small.len()).step_by(4) {
+        let a = small[i + 3] as u32;
+        for c in 0..4 { glow[i + c] = (small[i + c] as u32 + glow[i + c] as u32 * (255 - a) / 255).min(255) as u8; }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s: f64, fallback: bool, ground_a: u8, part: Option<(f64, f64, f64, f64)>) -> Option<Picture> {
     let (x0, y0) = (b.0 - 2.0, b.1 - 2.0);
     let (w, h) = ((b.2 - x0 + 3.0) as u32, (b.3 - y0 + 3.0) as u32);
     let mut pm = Pixmap::new(w * SS as u32, h * SS as u32)?;
@@ -266,8 +286,25 @@ pub fn picture_with(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s:
         for yy in by - 1..=by + 1 { for xx in bx - 1..=bx + 1 { if xx >= 0 && yy >= 0 && xx < bw && yy < bh && busy[(yy * bw + xx) as usize] { return true; } } }
         false
     };
-    for y in 0..oh {
-        for x in 0..ow {
+    let sigma = (2.6 * s).max(1.2);
+    let reach = (sigma * 3.0).ceil() as usize; // (as far as `blur` reads)
+    // what is asked for: all of it, or the part's box carried into the picture and grown by the glow (a change shows that far)
+    let (ax0, ay0, ax1, ay1) = match part {
+        None => (0, 0, ow, oh),
+        Some(q) => {
+            let fwd = super::planes::homography(&[(0.0, 0.0), (sw, 0.0), (sw, sh), (0.0, sh)], &d4)?;
+            let at = [(q.0, q.1), (q.2, q.1), (q.2, q.3), (q.0, q.3)].map(|c| super::planes::apply(&fwd, (c.0 - x0) * SS, (c.1 - y0) * SS));
+            let (mut lx, mut ly, mut hx, mut hy) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for (u, v) in at { lx = lx.min(u / SS); ly = ly.min(v / SS); hx = hx.max(u / SS); hy = hy.max(v / SS); }
+            let m = reach as f64 + 3.0;
+            ((lx - m).floor().max(0.0) as usize, (ly - m).floor().max(0.0) as usize, ((hx + m).ceil().max(0.0) as usize).min(ow), ((hy + m).ceil().max(0.0) as usize).min(oh))
+        }
+    };
+    if ax1 <= ax0 || ay1 <= ay0 { return None; }
+    // what has to be worked out for that: the glow there reads this much further
+    let (rx0, ry0, rx1, ry1) = if part.is_some() { (ax0.saturating_sub(reach), ay0.saturating_sub(reach), (ax1 + reach).min(ow), (ay1 + reach).min(oh)) } else { (0, 0, ow, oh) };
+    for y in ry0..ry1 {
+        for x in rx0..rx1 {
             { let (u, v) = super::planes::apply(&inv, (x * ss) as f64 + ss as f64 / 2.0, (y * ss) as f64 + ss as f64 / 2.0); if !near_busy(u, v) { continue; } }
             let mut acc = [0f32; 4];
             for dy in 0..ss {
@@ -285,8 +322,27 @@ pub fn picture_with(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s:
             for c in 0..4 { small[o + c] = (acc[c] / (ss * ss) as f32).round().min(255.0) as u8; }
         }
     }
+    if part.is_some() {
+        let (cw, ch) = (rx1 - rx0, ry1 - ry0);
+        let mut crop = vec![0u8; cw * ch * 4];
+        for y in 0..ch {
+            let at = ((ry0 + y) * ow + rx0) * 4;
+            crop[y * cw * 4..(y + 1) * cw * 4].copy_from_slice(&small[at..at + cw * 4]);
+        }
+        let mut glow = crop.clone();
+        blur(&mut glow, cw, ch, sigma);
+        for v in glow.iter_mut() { *v = (*v as f32 * 0.8) as u8; }
+        over_glow(&crop, &mut glow);
+        let (aw, ah) = (ax1 - ax0, ay1 - ay0);
+        let mut out = vec![0u8; aw * ah * 4];
+        for y in 0..ah {
+            let at = ((ay0 - ry0 + y) * cw + (ax0 - rx0)) * 4;
+            out[y * aw * 4..(y + 1) * aw * 4].copy_from_slice(&glow[at..at + aw * 4]);
+        }
+        return Some(Picture { w: aw as u32, h: ah as u32, x: ax0 as i32, y: ay0 as i32, rgba: out });
+    }
     let mut glow = small.clone();
-    blur(&mut glow, ow, oh, (2.6 * s).max(1.2));
+    blur(&mut glow, ow, oh, sigma);
     for v in glow.iter_mut() { *v = (*v as f32 * 0.8) as u8; }
     // a picture made elsewhere (the System map) lies between the glow and the pieces over it
     for p in pieces.iter().filter(|p| !p.glow) {
@@ -294,10 +350,6 @@ pub fn picture_with(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s:
             image_pass(&mut glow, ow, oh, &inv, (x0, y0), (*x, *y, *w, *h), *id);
         }
     }
-    // the picture over its glow (premultiplied)
-    for i in (0..small.len()).step_by(4) {
-        let a = small[i + 3] as u32;
-        for c in 0..4 { glow[i + c] = (small[i + c] as u32 + glow[i + c] as u32 * (255 - a) / 255).min(255) as u8; }
-    }
+    over_glow(&small, &mut glow);
     Some(Picture { w: ow as u32, h: oh as u32, x: ox as i32, y: oy as i32, rgba: glow })
 }

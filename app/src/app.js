@@ -92,7 +92,7 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ["hub", "map", "combat", "thargoid", "debrief", "pvp", "foot", "bgs", "visits", "instance", "waypoints", "logbook", "sync", "keys", "prefs", "about"];
+  var VIEWS = ["hub", "map", "slingshot", "combat", "thargoid", "debrief", "pvp", "foot", "bgs", "visits", "instance", "waypoints", "logbook", "sync", "keys", "prefs", "about"];
   function moveInd() {
     var b = $(".nav.on"), r = $("#rail"), p = $("#pill"); if (!b) return;
     var br = b.getBoundingClientRect(), rr = r.getBoundingClientRect();
@@ -102,7 +102,7 @@
   // Favourites (0.9.81): under Modes the left menu shows only the favourites, in the player's own order (drag a button, or Alt+arrow keys).
   // A star on a card adds one (at the end) or takes it away. Only what has a page and works gets a star: not the map's tools, not the
   // planned On Foot and Waypoints (their buttons show only while their page is open). Kept in localStorage gv_favs (an empty list is kept too).
-  var FAV = ["map", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "logbook"];   // (our order, for the ones that are not favourites)
+  var FAV = ["map", "slingshot", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "logbook"];   // (our order, for the ones that are not favourites)
   var FAV_START = ["map", "combat", "thargoid", "instance", "bgs", "visits"];
   var RAIL_REST = ["foot", "waypoints"];
   function favs() {
@@ -260,6 +260,7 @@
     if (v === "hub" || v === "sync") devPoll(true);
     if ((v === "hub" || v === "logbook") && window.GVL) GVL.poke();   // (the Logbook asks Rust only while one of these two shows)
     if (window.JL) JL.view(v);   // (the Detailed Logbook runs only while its own tab shows)
+    if (v === "slingshot" && window.GVSling) GVSling.show();   // (asks once on opening; after that Rust says when something changes)
   }
   // 0.9.81: Map opens the GRAVITAS MAP window at once (no page between). Its page (#v-map) is now the Overlay page, opened by the Overlay
   // button on the Map card: the rail's Map button stays lit there, because the page belongs to the map
@@ -272,6 +273,7 @@
   var ICON = {
     combat: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.2"/>',
     map: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)"/>',
+    slingshot: '<circle cx="9.5" cy="13.5" r="3.2"/><path d="M3 20.5C5 11 11.5 5.5 20.5 4.8"/><path d="M16.5 2.5l4.3 2.3-2.6 4"/>',
     collisions: '<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>',
     sono: '<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>',
     lenses: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4"/>',
@@ -287,13 +289,13 @@
   // the home screen in blocks (0.9.81). What each card is today: "ready" (works now: the map and its tools open in the GRAVITAS MAP window,
   // no tag shown), "preview" (works, Preview tag), "planned" (Planned tag, dim), "plain" (no tag)
   var GROUPS = [
-    ["map", [["map", "ready"], ["collisions", "ready"], ["sono", "ready"], ["lenses", "ready"]]],
+    ["map", [["map", "ready"], ["slingshot", "plain"], ["collisions", "ready"], ["sono", "ready"], ["lenses", "ready"]]],
     ["fight", [["combat", "plain"], ["thargoid", "plain"], ["pvp", "preview"], ["debrief", "plain"]]],
     ["foot", [["foot", "planned"]]],
     ["intel", [["instance", "plain"], ["bgs", "plain"], ["visits", "plain"], ["waypoints", "planned"]]]
   ];
   var TOOL = { collisions: "coll", sono: "sono", lenses: "lenses" };   // the tools of the GRAVITAS MAP window
-  var PAGE = { combat: "combat", thargoid: "thargoid", debrief: "debrief", pvp: "pvp", foot: "foot", bgs: "bgs", visits: "visits", instance: "instance", waypoints: "waypoints" };
+  var PAGE = { slingshot: "slingshot", combat: "combat", thargoid: "thargoid", debrief: "debrief", pvp: "pvp", foot: "foot", bgs: "bgs", visits: "visits", instance: "instance", waypoints: "waypoints" };
   function renderModes() {
     var g = $("#modes"); g.innerHTML = ""; var i = 0;
     GROUPS.forEach(function (grp) {
@@ -457,6 +459,11 @@
       box.innerHTML = '<div class="card rise" style="--i:16"><h2 id="hsH"></h2><div class="stline"><span class="dot" id="hsDot"></span><p class="syncst" id="hsSt"></p></div><div class="grow"></div><div class="acts"><button class="btn go map" id="hsBtn"></button></div></div>' +
         '<div class="card rise" style="--i:17"><h2 id="hdH"></h2><p class="note" id="hdNote"></p><p class="syncst" id="hdSt"></p><div class="grow"></div><div class="acts" id="hdBar"></div></div>';
       $("#hsBtn").onclick = function () { if (invoke) invoke("map_open_site", { mode: null }); };
+      // the Logbook box takes this card's height (it changes with the language and the window's width: watched, not polled)
+      var lbb = $("#lbBox"), first = box.firstElementChild;
+      if (lbb && first && window.ResizeObserver) new ResizeObserver(function () {
+        var h = first.offsetHeight; if (h) lbb.style.height = window.matchMedia("(max-width:620px)").matches ? "" : h + "px";
+      }).observe(first);
     }
     $("#hsH").textContent = t("hub.sync.h"); $("#hsSt").textContent = t(on ? "hub.sync.st.on" : "hub.sync.st.off");
     $("#hsDot").className = "dot" + (on ? " on" : ""); $("#hsBtn").textContent = t("hub.sync.btn"); $("#hsBtn").title = t("tip.hub.sync");
@@ -560,6 +567,7 @@
     fillPane("combat-past", ["past"]);
     fillPane("prefs-x", ["themes", "prefsx"]);
     fillPane("map-overview", ["mapoverlay"]);             fillPane("visits-main", ["visits"]);   // (Visits has its own page since 0.9.81)
+    fillPane("slingshot-main", ["slingshot", "slwin"]);
     fillPane("instance-main", ["liwin", "liinfo"]);   // the two Local Instance windows: the same rows as in Combat > Windows
     fillPane("thargoid-overview", ["thmode", "thwin", "thinfo"]); fillPane("thargoid-past", ["thpast"]);   // (0.9.81: the recordings with a folder button; the GRAVITAS menu keeps threc)
     fillPane("debrief-overview", ["dbmode", "dbwin", "dbbinds"]);   // (the Past debriefs list is not reachable from the UI for now: SEC.dbpast and the db_* commands stay)

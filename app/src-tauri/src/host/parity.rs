@@ -126,6 +126,7 @@ fn engine_run(name: &str) -> Result<usize, String> {
         None => return Ok(0),
     };
     let mut host = Host::new(true)?;
+    host.tr = crate::i18n::I18n::golden("en"); // (the plugin's wording, as recorded)
     // the plugin's variants of the settings (make_golden.py VARIANTS): "wing" has combat bonds on
     host.set.always = false; // (the plugin's own default; the app's default is on: every window that is on stays up, as the Bounty counter does)
     host.set.wing_bonus_on = false; // (likewise: the app counts the wing bonus on by default)
@@ -187,8 +188,9 @@ fn engine_run(name: &str) -> Result<usize, String> {
             let r = &records[next];
             let null = Value::Null;
             let mine = |v: &Option<Value>| v.clone().unwrap_or(Value::Null);
-            // (the card that says which mode came on is the app's own: the plugin has none)
-            let items = t.items.clone().map(|v| Value::Array(v.into_iter().filter(|i| i[0].as_str() != Some("modecard")).collect())).unwrap_or(Value::Null);
+            // (the card that says which mode came on and the System map picture are the app's own: the plugin has none. The picture is one for the whole
+            // process, so a map test running beside this one would add it here)
+            let items = t.items.clone().map(|v| Value::Array(v.into_iter().filter(|i| !matches!(i[0].as_str(), Some("modecard") | Some("sysmap"))).collect())).unwrap_or(Value::Null);
             let checks: [(&str, Value, &Value); 8] = [
                 ("items", items, &r["items"]),
                 ("counter", t.counter.clone(), &r["counter"]),
@@ -224,6 +226,7 @@ fn engine_run_tail(name: &str) -> Result<usize, String> {
         None => return Ok(0),
     };
     let mut host = Host::new(true)?;
+    host.tr = crate::i18n::I18n::golden("en"); // (the plugin's wording, as recorded)
     // the plugin's variants of the settings (make_golden.py VARIANTS): "wing" has combat bonds on
     host.set.always = false; // (the plugin's own default; the app's default is on: every window that is on stays up, as the Bounty counter does)
     host.set.wing_bonus_on = false; // (likewise: the app counts the wing bonus on by default)
@@ -295,8 +298,9 @@ fn engine_run_tail(name: &str) -> Result<usize, String> {
             let r = &records[next];
             let null = Value::Null;
             let mine = |v: &Option<Value>| v.clone().unwrap_or(Value::Null);
-            // (the card that says which mode came on is the app's own: the plugin has none)
-            let items = t.items.clone().map(|v| Value::Array(v.into_iter().filter(|i| i[0].as_str() != Some("modecard")).collect())).unwrap_or(Value::Null);
+            // (the card that says which mode came on and the System map picture are the app's own: the plugin has none. The picture is one for the whole
+            // process, so a map test running beside this one would add it here)
+            let items = t.items.clone().map(|v| Value::Array(v.into_iter().filter(|i| !matches!(i[0].as_str(), Some("modecard") | Some("sysmap"))).collect())).unwrap_or(Value::Null);
             let checks: [(&str, Value, &Value); 8] = [
                 ("items", items, &r["items"]),
                 ("counter", t.counter.clone(), &r["counter"]),

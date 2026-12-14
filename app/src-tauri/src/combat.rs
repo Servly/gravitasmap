@@ -36,6 +36,8 @@ pub const WINDOWS: &[(&str, f64, f64)] = &[
     ("lookout", 1.5, 80.0),
     // the chip at the top that says you are not alone (5 s)
     ("lookwarn", 38.0, 21.5),
+    // SLINGSHOT: the next stop of the neutron route, on the right
+    ("slingshot", 78.0, 14.0),
 ];
 pub const WINDOWS_OFF: &[&str] = &["status", "alert", "target", "feed", "banner", "sysmap", "lookout", "lookwarn"];
 pub const DEFAULT_WHEN: &[(&str, &str)] = &[("fight", "ext"), ("speed", "int"), ("shortcuts", "main_t")];
@@ -823,7 +825,7 @@ pub fn home(key: &str, w: &WinCfg, i: usize) -> Vec<Value> {
     }
     let p = match key {
         "targets" | "thargoid" => "comms",
-        "target" | "feed" | "bounty" => "info",
+        "target" | "feed" | "bounty" | "slingshot" => "info",
         "fight" => "left",
         "speed" => "right",
         _ => "comms",

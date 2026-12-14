@@ -697,7 +697,7 @@ mod tests {
         assert_eq!(back.shutdowns, h.shutdowns);
         assert!(Th::line_of(&v).contains("Cyclops"), "named by its bond: {}", Th::line_of(&v));
         let (details, text) = Th::texts_of(&tr, &v, &[]).unwrap();
-        assert!(details.contains("Cyclops") && details.contains("Overheating 1:10"), "{details}");
+        assert!(details.contains("Cyclops") && details.contains("Overheated for 1:10 total"), "{details}");
         assert!(text.starts_with("GRAVITAS ") && text.contains("gravitasmap.com"));
         // a Combat fight that ran inside this hunt is the hunt's, one after it is not
         assert!(th.overlaps(105.0, 400.0));
@@ -747,7 +747,7 @@ mod tests {
         for _ in 0..200 { next += 1.0; look(&mut host, next, &mut seen); } // (the quiet after the hunt: the engine's fight ends by itself)
         assert!(seen.modes.contains(&crate::host::Mode::Thargoid), "the hunt turns the Thargoid mode on: {:?}", seen.modes);
         assert!(!seen.modes.contains(&crate::host::Mode::Combat), "the fight of a hunt is never a Combat mode: {:?}", seen.modes);
-        assert_eq!(seen.cards, vec!["Thargoid Mode On".to_string()], "one card, the Thargoid one");
+        assert_eq!(seen.cards, vec!["Thargoid Mode Enabled".to_string()], "one card, the Thargoid one");
         assert!(seen.xeno_report, "the Xeno Hunt report shows after the kill");
         assert!(!seen.combat_report, "no Combat report for a Xeno Hunt");
         assert_eq!(host.finished.len(), 0, "the fight is not kept in Past combats");
@@ -813,12 +813,12 @@ mod tests {
         let r1 = Th::report_card(&tr, th.cur.as_ref().unwrap(), None, &[]).to_string();
         assert!(r1.contains("40-60 %") && !r1.contains("max 60"), "{r1}");
         let c = th.card(&tr, 30.0).unwrap().to_string();
-        assert!(c.contains("EST. 40-60 %") && c.contains("50"), "{c}");
+        assert!(c.contains("EST. 40-60%") && c.contains("50"), "{c}");
         // heat damage is only counted, the amount is not logged
         th.feed(&json!({"event": "HeatDamage"}), 30.0);
         let h = th.cur.as_ref().unwrap();
         let r2 = Th::report_card(&tr, h, None, &[]).to_string();
-        assert!(r2.contains("40-60 %") && r2.contains("not logged"), "{r2}");
+        assert!(r2.contains("40-60 %") && r2.contains("not recorded"), "{r2}");
         assert!(Hunt::from_value(&Hunt::to_value(h)).unwrap().heat_dmg.len() == 1);
         // 40 UnderAttack lines in 3 waves are 3 attack waves (the real hunt of 11:36 wrote 40 lines in 7 waves)
         let mut at = vec![];
@@ -837,12 +837,12 @@ mod tests {
         let h = mk(10_700.0, 330.0, "a");
         let r = Th::report_card(&tr, &h, None, &past).to_string();
         assert!(r.contains("-0:30"), "against the average of the other 3 (360 s): {r}");
-        assert!(r.contains("5:30") && r.contains("Krait Mk II") && r.contains("6 HRP") && r.contains("caustic sink") && r.contains("neutralizer"), "{r}");
+        assert!(r.contains("5:30") && r.contains("Krait Mk II") && r.contains("6 HRP") && r.contains("Caustic Sink") && r.contains("Shutdown Field Neutraliser"), "{r}");
         assert!(r.contains("6:40"), "400 s since the last hunt ended: {r}");
         assert!(r.contains("24.0M") && r.contains("/h"), "a session of 3 hunts (the 4th is 58 min before): {r}");
         // no past hunts: dashes, no session
         let r0 = Th::report_card(&tr, &h, None, &[]).to_string();
-        assert!(!r0.contains("hunts, ") && !r0.contains("average of") && r0.contains("\"-\""), "{r0}");
+        assert!(!r0.contains("hunts, ") && !r0.contains("average based on") && r0.contains("\"-\""), "{r0}");
         // the build from a Loadout: cosmetics do not change it, engineering does
         let ld = |paint: &str, bp: &str| json!({"event": "Loadout", "Ship": "krait_mkii", "Modules": [
             {"Slot": "PaintJob", "Item": paint}, {"Slot": "Armour", "Item": "krait_mkii_armour_grade3", "Engineering": {"BlueprintName": bp}},

@@ -1,5 +1,56 @@
 {
   "versions": [
+{
+      "v": "0.9.83",
+      "en": [
+        "New: Slingshot, under Map. It plans neutron highway routes on your own PC, follows your jumps and keeps the next stop on your clipboard, so you just paste it into the galaxy map. It never presses a key in the game. A card over the game shows the next stop, the stars on the way where you can fuel up, a low fuel warning and how fast you are flying (light years and jumps an hour), and your route is drawn over the galaxy on the GRAVITAS MAP. It needs the list of neutron stars once (about 190 MB, from Spansh, thanks to Gareth Harper). The route is live: after every arrival it is looked at again with your fuel, jumps grow longer as the tank empties, and before you run dry a fuel star goes into the route. Names are offered as you type the destination.",
+        "Every Slingshot route is timed: the clock starts when you leave, runs live on the card over the game and stops when you arrive. Then a share card with your time, route and jumps is saved to Pictures\\GRAVITAS\\Slingshot.",
+        "Detailed Logbook: choose how far back it reads, from the last 7 days to everything. Your files are only read, as before.",
+        "Home: the Logbook box is now the size of the Sync card below it, so its favourite star is easy to see.",
+        "The app's windows no longer open the browser's right-click menu, and Ctrl+R, F5, Ctrl+P and Ctrl+F do nothing in them. Copy and paste in text boxes work as before.",
+        "The English texts were proofread by CMDR War Khan, thank you: clearer wording in the app, the in-game windows and the reports, and buttons and headings now start each main word with a capital. Four sentences that were not accurate are fixed in every language: the map note and three BGS Watch tooltips."
+      ],
+      "de": [
+        "Neu: Slingshot, unter Karte. Es plant Neutronen-Routen auf deinem eigenen PC, folgt deinen Sprüngen und hält den nächsten Stopp in der Zwischenablage, du fügst ihn nur in die Galaxiekarte ein. Es drückt nie eine Taste im Spiel. Eine Karte über dem Spiel zeigt den nächsten Stopp, die Sterne auf dem Weg, an denen du tanken kannst, und dein Reisetempo (Lichtjahre und Sprünge pro Stunde) und warnt bei wenig Treibstoff, und deine Route wird auf der GRAVITAS MAP über der Galaxie gezeichnet. Einmal braucht es die Liste der Neutronensterne (etwa 190 MB, von Spansh, danke an Gareth Harper). Die Route ist live: Nach jeder Ankunft wird sie mit deinem Treibstoff neu geprüft, die Sprünge werden länger, je leerer der Tank ist, und bevor er leer ist, kommt ein Tankstern in die Route. Beim Tippen des Ziels werden Namen vorgeschlagen.",
+        "Jede Slingshot-Route wird gestoppt: Die Uhr startet beim Aufbruch, läuft live auf der Karte über dem Spiel und hält bei der Ankunft. Dann wird eine Karte zum Teilen mit Zeit, Route und Sprüngen in Bilder\\GRAVITAS\\Slingshot gespeichert.",
+        "Detailliertes Logbook: Du wählst, wie weit es zurückliest, von den letzten 7 Tagen bis alles. Deine Dateien werden wie bisher nur gelesen.",
+        "Startseite: Die Logbook-Box ist jetzt so groß wie die Sync-Karte darunter, so sieht man ihren Favoritenstern leicht.",
+        "Die Fenster der App öffnen kein Rechtsklick-Menü des Browsers mehr, und Strg+R, F5, Strg+P und Strg+F tun darin nichts. Kopieren und Einfügen in Textfeldern gehen wie bisher.",
+        "CMDR War Khan hat die englischen Texte Korrektur gelesen, vielen Dank: klarere Formulierungen in der App, in den Fenstern im Spiel und in den Berichten. Vier ungenaue Sätze sind in allen Sprachen berichtigt: der Hinweis zur Karte und drei Tooltips von BGS Watch."
+      ],
+      "es": [
+        "Nuevo: Slingshot, en Mapa. Planifica rutas de estrellas de neutrones en tu propio PC, sigue tus saltos y deja la siguiente parada en el portapapeles, así solo la pegas en el mapa galáctico. Nunca pulsa una tecla en el juego. Una tarjeta sobre el juego muestra la siguiente parada, las estrellas del camino donde puedes repostar, un aviso de poco combustible y tu ritmo de vuelo (años luz y saltos por hora), y tu ruta se dibuja sobre la galaxia en el GRAVITAS MAP. Necesita una vez la lista de estrellas de neutrones (unos 190 MB, de Spansh, gracias a Gareth Harper). La ruta es en vivo: tras cada llegada se revisa con tu combustible, los saltos se alargan a medida que se vacía el tanque y, antes de quedarte sin nada, se añade una estrella de recarga. Mientras escribes el destino se proponen nombres.",
+        "Cada ruta de Slingshot se cronometra: el reloj arranca cuando partes, corre en vivo en la tarjeta sobre el juego y se detiene al llegar. Después se guarda en Imágenes\\GRAVITAS\\Slingshot una tarjeta para compartir con tu tiempo, ruta y saltos.",
+        "Logbook detallado: elige cuánto tiempo atrás lee, desde los últimos 7 días hasta todo. Tus archivos solo se leen, como antes.",
+        "Inicio: el cuadro del Logbook tiene ahora el tamaño de la tarjeta de Sync de abajo, así su estrella de favorito se ve fácilmente.",
+        "Las ventanas de la app ya no abren el menú contextual del navegador, y Ctrl+R, F5, Ctrl+P y Ctrl+F no hacen nada en ellas. Copiar y pegar en los campos de texto funciona como antes.",
+        "CMDR War Khan revisó los textos en inglés, ¡gracias!: una redacción más clara en la app, en las ventanas sobre el juego y en los informes. Se han corregido en todos los idiomas cuatro frases que no eran exactas: la nota del mapa y tres descripciones emergentes de BGS Watch."
+      ],
+      "fr": [
+        "Nouveau : Slingshot, sous Carte. Il prépare des routes d'étoiles à neutrons sur votre propre PC, suit vos sauts et garde le prochain arrêt dans le presse-papiers : il suffit de le coller dans la carte galactique. Il n'appuie jamais sur une touche dans le jeu. Une carte par-dessus le jeu montre le prochain arrêt, les étoiles en chemin où refaire le plein, une alerte de carburant bas et votre rythme (années-lumière et sauts par heure), et votre route est tracée sur la galaxie dans la GRAVITAS MAP. Il lui faut une fois la liste des étoiles à neutrons (environ 190 Mo, depuis Spansh, merci à Gareth Harper). La route est en direct : à chaque arrivée, elle est revue avec votre carburant, les sauts s'allongent à mesure que le réservoir se vide, et avant la panne sèche une étoile de ravitaillement est ajoutée. Des noms sont proposés pendant que vous tapez la destination.",
+        "Chaque route Slingshot est chronométrée : le chrono part quand vous partez, tourne en direct sur la carte par-dessus le jeu et s'arrête à l'arrivée. Une carte à partager avec votre temps, la route et les sauts est alors enregistrée dans Images\\GRAVITAS\\Slingshot.",
+        "Logbook détaillé : choisissez jusqu'où il lit, des 7 derniers jours à tout. Vos fichiers sont seulement lus, comme avant.",
+        "Accueil : l'encadré du Logbook a maintenant la taille de la carte Sync en dessous, son étoile de favori se voit donc bien.",
+        "Les fenêtres de l'application n'ouvrent plus le menu contextuel du navigateur, et Ctrl+R, F5, Ctrl+P et Ctrl+F n'y font rien. Copier et coller dans les champs de texte fonctionne comme avant.",
+        "CMDR War Khan a relu les textes anglais, merci : des formulations plus claires dans l'application, les fenêtres en jeu et les rapports. Quatre phrases inexactes sont corrigées dans toutes les langues : la note de la carte et trois infobulles de BGS Watch."
+      ],
+      "pt-br": [
+        "Novo: Slingshot, em Mapa. Planeja rotas de estrelas de nêutrons no seu próprio PC, segue os seus saltos e deixa a próxima parada na área de transferência, é só colar no mapa da galáxia. Nunca aperta uma tecla no jogo. Um cartão sobre o jogo mostra a próxima parada, as estrelas no caminho onde dá para abastecer, um aviso de pouco combustível e o seu ritmo de voo (anos-luz e saltos por hora), e a sua rota é desenhada sobre a galáxia no GRAVITAS MAP. Precisa uma vez da lista de estrelas de nêutrons (cerca de 190 MB, do Spansh, obrigado a Gareth Harper). A rota é ao vivo: a cada chegada ela é revista com o seu combustível, os saltos ficam mais longos conforme o tanque esvazia e, antes de secar, entra uma estrela de abastecimento. Nomes são sugeridos enquanto você digita o destino.",
+        "Toda rota do Slingshot é cronometrada: o relógio começa quando você parte, corre ao vivo no cartão sobre o jogo e para na chegada. Então um cartão para compartilhar com seu tempo, rota e saltos é salvo em Imagens\\GRAVITAS\\Slingshot.",
+        "Logbook detalhado: escolha até quando ele lê, dos últimos 7 dias até tudo. Os seus arquivos são apenas lidos, como antes.",
+        "Início: a caixa do Logbook agora tem o tamanho do cartão de Sync abaixo, assim a estrela de favorito fica fácil de ver.",
+        "As janelas do app não abrem mais o menu de contexto do navegador, e Ctrl+R, F5, Ctrl+P e Ctrl+F não fazem nada nelas. Copiar e colar nas caixas de texto funciona como antes.",
+        "O CMDR War Khan revisou os textos em inglês, obrigado: redação mais clara no app, nas janelas sobre o jogo e nos relatórios. Quatro frases imprecisas foram corrigidas em todos os idiomas: a nota do mapa e três dicas do BGS Watch."
+      ],
+      "ru": [
+        "Новое: Slingshot в разделе «Карта». Он строит маршруты по нейтронным звёздам на вашем компьютере, следит за прыжками и держит следующую остановку в буфере обмена, остаётся вставить её в карту галактики. Он никогда не нажимает клавиши в игре. Карточка поверх игры показывает следующую остановку, звёзды по пути, где можно заправиться, и вашу скорость (световые годы и прыжки в час) и предупреждает о малом запасе топлива, а маршрут рисуется поверх галактики на GRAVITAS MAP. Один раз нужен список нейтронных звёзд (около 190 МБ, от Spansh, спасибо Gareth Harper). Маршрут живой: после каждого прибытия он пересматривается с учётом топлива, прыжки удлиняются по мере опустошения бака, а до того как топливо кончится, в маршрут добавляется заправочная звезда. При вводе пункта назначения предлагаются названия.",
+        "Каждый маршрут Slingshot идёт на время: часы стартуют, когда вы отправляетесь, идут вживую на карточке поверх игры и останавливаются по прибытии. Затем в Изображения\\GRAVITAS\\Slingshot сохраняется карточка с вашим временем, маршрутом и прыжками.",
+        "Подробный Logbook: выбирайте, за какое время читать, от последних 7 дней до всего. Ваши файлы по-прежнему только читаются.",
+        "Главная: блок Logbook теперь того же размера, что и карточка Sync под ним, поэтому его звёздочку избранного хорошо видно.",
+        "Окна приложения больше не открывают контекстное меню браузера, а Ctrl+R, F5, Ctrl+P и Ctrl+F в них ничего не делают. Копирование и вставка в полях ввода работают как раньше.",
+        "CMDR War Khan вычитал английские тексты, спасибо: более понятные формулировки в приложении, в окнах поверх игры и в отчётах. Во всех языках исправлены четыре неточные фразы: примечание о карте и три подсказки BGS Watch."
+      ]
+    },
     {
       "v": "0.9.82",
       "en": [

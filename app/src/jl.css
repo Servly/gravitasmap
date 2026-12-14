@@ -234,6 +234,15 @@
 .jl .dl-lib{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; font-size: 12.5px; color: var(--dim);}
 .jl .dl-lib .lib-b{display: inline-flex; flex-wrap: wrap; gap: 6px;}
 .jl .dl-libp{padding: 14px 16px; display: grid; gap: 10px;}
+/* how far back the library reads (0.9.83): one row of choices, on the start card, in the library's line and on the "nothing in this time" message */
+.jl .jl-range{display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim);}
+.jl .jl-range[hidden]{display: none;}
+.jl .jl-range.mid{justify-content: center;}
+.jl .jl-range .rs{display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line-2); border-radius: 12px;}
+.jl .jl-range .rs button{padding: 6px 11px; border: 0; border-radius: 10px; background: transparent; color: var(--dim); font: 600 12px var(--font-ui); cursor: pointer;}
+.jl .jl-range .rs button:hover{color: var(--text);}
+.jl .jl-range .rs button[aria-checked="true"]{background: linear-gradient(90deg,var(--accent),var(--vi2)); color: #fff;}
+.jl .jl-range small{color: var(--faint); font-size: 12px;}
 .jl .dl-libp p{margin: 0; font-size: 12.5px; color: var(--dim);}
 .jl .dl-find{padding: 14px 16px; display: grid; gap: 12px;}
 .jl .dl-find .bh{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;}
