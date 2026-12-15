@@ -558,7 +558,7 @@
       }
     };
       document.addEventListener("click", function (e) { if (!p.hidden && !p.contains(e.target) && e.target !== b) p.hidden = true; }); })();
-    fillPane("combat-overview", ["cbmode", "cbacts"]);   // (0.9.81: the app's own Combat sections; the GRAVITAS menu keeps modes, actions, windows, behave, claims)
+    fillPane("combat-overview", ["cbmode", "cbacts"]);   // (0.9.81: the app's own Combat sections; the GRAVITAS menu's Combat tab has the same cards)
     fillPane("combat-windows", ["cbwin", "profiles"]);
     fillPane("combat-look", ["look", "targets"]);
     fillPane("combat-behaviour", ["wing", "cbbehave", "cbclaims"]);
@@ -576,7 +576,7 @@
     ["defend", "changes", "overview", "trends", "squad", "tick", "report"].forEach(function (k) { fillPane("bgs-" + k, [["bgsview", k]]); });
     fillPane("bgs-fmap", [["bgsview", "pin"], "bgsfmap"]);   // 0.9.81: the same bar as the other BGS tabs, the map's own controls dock in as its second row
     fillPane("bgs-edit", ["bgsedit"]);
-    fillPane("foot-overview", ["footapp"]);   // (0.9.81: the mode's switch and what it does today, one card; the GRAVITAS menu keeps "soon")
+    fillPane("foot-overview", ["footapp"]);   // (0.9.81: the mode's switch and what it does today, one card; the GRAVITAS menu shows the same one)
   }
   /* ---------- updates: only "a newer version exists" ever comes from the server (updater.rs) ---------- */
   var upd = {};

@@ -19,6 +19,9 @@
 .cg{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;flex:none}
 .cg small{font-size:12px;color:var(--dim)}
 .cg select.sel{width:190px;max-width:190px}
+.cg .dur{display:inline-flex;align-items:center;gap:6px}
+.cg .dur input.txt{width:74px;text-align:center}
+.cg .dur b{font-weight:500;font-size:12px;color:var(--dim)}
 .rw-c .cg:nth-child(1){min-width:76px}
 .rw-c .cg:nth-child(2){min-width:128px}
 .btn.ghost{background:transparent;border-color:var(--line)}

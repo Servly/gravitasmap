@@ -15,7 +15,21 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 /// "Edit HUD" in the menu: the on-screen editor (bars on the windows) shows only while this is on and the menu is open.
 static EDIT_HUD: AtomicBool = AtomicBool::new(false);
 pub fn edit_hud() -> bool { EDIT_HUD.load(Ordering::SeqCst) }
-pub fn store_edit_hud(on: bool) { EDIT_HUD.store(on, Ordering::SeqCst); }
+pub fn store_edit_hud(on: bool) {
+    if on && !EDIT_HUD.load(Ordering::SeqCst) { EDIT_READY.store(false, Ordering::SeqCst); }
+    EDIT_HUD.store(on, Ordering::SeqCst);
+}
+/// The editor page has said which windows its tab leaves out: only then are the made-up windows drawn (before it, every one of them would
+/// show for a moment and most would vanish again).
+static EDIT_READY: AtomicBool = AtomicBool::new(false);
+pub fn edit_ready() -> bool { EDIT_READY.load(Ordering::SeqCst) }
+pub fn set_edit_ready() { EDIT_READY.store(true, Ordering::SeqCst); }
+/// When Edit HUD was last switched off: its drawer closes first, the guard leaves the layer up that long.
+static CLOSING_AT: AtomicU64 = AtomicU64::new(0);
+const CLOSE_MS: u64 = 260;
+/// The room Edit HUD made above the menu for its drawer: the menu's place and size before, where it was put, and its height there.
+type Room = ((i32, i32), (u32, u32), (i32, i32), u32);
+static ROOM: std::sync::Mutex<Option<Room>> = std::sync::Mutex::new(None);
 
 /// The window handles of the menu and the editor layer, kept when they are made (on the main thread / the editor's own thread). The Combat thread
 /// looks at them about every 15 ms: asking Tauri for a handle from another thread is a round trip to the main thread's event loop that WAITS for
@@ -40,6 +54,11 @@ pub fn editor_ping() { EDITOR_PING.store(now_ms(), Ordering::Relaxed); }
 
 const W: f64 = 860.0;
 const H: f64 = 580.0;
+/// The height of the title bar alone: the menu folded with its "–" button.
+const BAR: f64 = 46.0;
+/// The menu is folded now. Its page keeps that while the window is hidden, so the next open must keep the window folded too: a folded page
+/// in a window of full height is an empty box.
+static FOLDED: AtomicBool = AtomicBool::new(false);
 
 /// Brings a window to the front even when another program is in front and nobody pressed a key to us: the thread is joined to the
 /// foreground window's own for a moment (the usual way round Windows' focus rule).
@@ -181,6 +200,7 @@ fn close_with(back_to_game: bool) {
                 set_visible(&w, false);
             }
             editor_hide(&a);
+            clear_room(); // (the next open puts the menu in its own place again)
             OPEN.store(false, Ordering::SeqCst);
             EDIT_HUD.store(false, Ordering::SeqCst); // (the menu opens again with Edit HUD off)
             if back_to_game { focus_game(); }
@@ -231,7 +251,66 @@ fn editor_show_now(app: &AppHandle) {
         }
     }
     set_visible(&win, true);
+    let _ = win.eval("window.gvOpen&&gvOpen()"); // (the drawer slides out; the page reads the settings again and says what to leave out)
+    tell_editor(app);
     raise_over_overlays();
+}
+
+/// The menu's place in the game window's pixels: left, top, width, height.
+pub fn menu_rect(app: &AppHandle) -> Option<(i32, i32, u32, u32)> {
+    let win = app.get_webview_window("menu")?;
+    let crate::overlay::Game::Window { x, y, .. } = crate::overlay::game_rect() else { return None };
+    let (p, s) = (win.outer_position().ok()?, win.outer_size().ok()?);
+    Some((p.x - x, p.y - y, s.width, s.height))
+}
+
+/// Edit HUD's drawer hangs on the menu: the editor layer is told each time the menu moves or folds, so the two stay together.
+pub fn tell_editor(app: &AppHandle) {
+    if !EDIT_HUD.load(Ordering::SeqCst) { return; }
+    let (Some(e), Some(r)) = (app.get_webview_window("editor"), menu_rect(app)) else { return };
+    let _ = e.eval(&format!("window.gvMenu&&gvMenu({},{},{},{})", r.0, r.1, r.2, r.3));
+}
+
+/// `need` pixels of room between the game's top and the menu's, for the drawer: the menu moves down, and gets shorter (it scrolls) when the
+/// game's window is too small for both. Undone when Edit HUD ends.
+pub fn room(app: &AppHandle, need: i32) {
+    let Some(win) = app.get_webview_window("menu") else { return };
+    let crate::overlay::Game::Window { y, h, .. } = crate::overlay::game_rect() else { return };
+    let (Ok(p), Ok(s)) = (win.outer_position(), win.inner_size()) else { return };
+    if !EDIT_HUD.load(Ordering::SeqCst) || need <= 0 || p.y - y >= need { return; }
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let top = y + need;
+    let tall = (s.height as i32).min(h - need - (4.0 * scale) as i32).max((46.0 * scale) as i32) as u32;
+    let before = ROOM.lock().ok().and_then(|r| r.map(|r| (r.0, r.1))).unwrap_or(((p.x, p.y), (s.width, s.height)));
+    if let Ok(mut r) = ROOM.lock() { *r = Some((before.0, before.1, (p.x, top), tall)); }
+    let _ = win.set_size(tauri::PhysicalSize::new(s.width, tall));
+    let _ = win.set_position(tauri::PhysicalPosition::new(p.x, top));
+}
+
+fn clear_room() { if let Ok(mut r) = ROOM.lock() { *r = None; } }
+
+/// The menu back to its own height, and to its place unless the player has dragged it elsewhere meanwhile.
+fn restore_room(app: &AppHandle) {
+    let Some((pos, size, put, _)) = ROOM.lock().ok().and_then(|mut r| r.take()) else { return };
+    let Some(win) = app.get_webview_window("menu") else { return };
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let folded = win.inner_size().map(|s| s.height <= (50.0 * scale) as u32).unwrap_or(false);
+    let kept = win.outer_position().map(|p| (p.x, p.y) == put).unwrap_or(false);
+    if !folded { let _ = win.set_size(tauri::PhysicalSize::new(size.0, size.1)); }
+    if kept { let _ = win.set_position(tauri::PhysicalPosition::new(pos.0, pos.1)); }
+}
+
+/// Edit HUD off by its button: the drawer slides shut, then the layer goes.
+fn editor_close(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("editor") else { return };
+    CLOSING_AT.store(now_ms(), Ordering::SeqCst);
+    let _ = w.eval("window.gvClose&&gvClose()");
+    let a = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(CLOSE_MS));
+        let b = a.clone();
+        let _ = a.run_on_main_thread(move || if !EDIT_HUD.load(Ordering::SeqCst) { editor_hide(&b); restore_room(&b); });
+    });
 }
 
 /// Looked at about 4 times a second (from the Combat thread): the menu belongs to the game. When another program has the focus (alt-tab, a click
@@ -247,7 +326,8 @@ pub fn guard() {
     let open = OPEN.load(Ordering::SeqCst);
     let editing = EDIT_HUD.load(Ordering::SeqCst);
     // (ShowWindowAsync and the cached handles: nothing here may wait for the main thread, which is what might be stuck)
-    if !open || !editing {
+    let closing = open && now.saturating_sub(CLOSING_AT.load(Ordering::SeqCst)) < CLOSE_MS * 3; // (the drawer is still sliding shut)
+    if (!open || !editing) && !closing {
         if let Some(e) = cached(&EDITOR_H) {
             unsafe { if IsWindowVisible(e).as_bool() { let _ = ShowWindowAsync(e, SW_HIDE); } }
         }
@@ -308,6 +388,27 @@ pub fn guard() {
     }
 }
 
+/// Edit HUD's duration box: the layer never takes the keyboard, except while that box is being typed in. Then it goes back to the menu.
+pub fn editor_typing(app: &AppHandle, on: bool) {
+    let Some(win) = app.get_webview_window("editor") else { return };
+    let Ok(h) = win.hwnd() else { return };
+    let hw = HWND(h.0 as *mut _);
+    let on = on && OPEN.load(Ordering::SeqCst) && EDIT_HUD.load(Ordering::SeqCst);
+    unsafe {
+        let ex = GetWindowLongPtrW(hw, GWL_EXSTYLE);
+        let no = WS_EX_NOACTIVATE.0 as isize;
+        SetWindowLongPtrW(hw, GWL_EXSTYLE, if on { ex & !no } else { ex | no });
+    }
+    if on {
+        force_foreground(hw);
+        let _ = win.set_focus();
+        raise_menu(app); // (the menu stays above the layer)
+    } else if unsafe { GetForegroundWindow() } == hw {
+        // back to the menu, so its Escape works again (when another program has the keyboard, nothing is pulled back)
+        if let Some(m) = app.get_webview_window("menu") { let _ = m.set_focus(); }
+    }
+}
+
 /// The menu above the editor layer (both are topmost: the menu is put back on top, without taking the focus).
 pub fn raise_menu(app: &AppHandle) {
     if !OPEN.load(Ordering::SeqCst) { return; }
@@ -331,10 +432,26 @@ pub fn raise_over_overlays() {
     up(cached(&MENU_H));
 }
 
+/// The menu's size in logical pixels: its own, or as much as fits the game's window (a small screen at a large Windows scale).
+fn fitted(scale: f64) -> (f64, f64) {
+    match crate::overlay::game_rect() {
+        crate::overlay::Game::Window { w, h, .. } if w > 0 && h > 0 && scale > 0.0 => (W.min(w as f64 / scale), H.min(h as f64 / scale)),
+        _ => (W, H),
+    }
+}
+
+/// The window's height for the folded or the open menu.
+fn height(folded: bool, open: f64) -> f64 { if folded { BAR } else { open } }
+
 /// The menu folded to its title bar (or open again): the game shows through.
 pub fn collapse(app: &AppHandle, on: bool) {
+    FOLDED.store(on, Ordering::SeqCst);
     if let Some(w) = app.get_webview_window("menu") {
-        let _ = w.set_size(tauri::LogicalSize::new(W, if on { 46.0 } else { H }));
+        let scale = w.scale_factor().unwrap_or(1.0);
+        let (fw, fh) = fitted(scale);
+        // (with Edit HUD's drawer above it on a small screen the menu is shorter than its full height)
+        let fh = ROOM.lock().ok().and_then(|r| r.map(|r| r.3 as f64 / scale)).filter(|h| *h > 60.0).unwrap_or(fh);
+        let _ = w.set_size(tauri::LogicalSize::new(fw, height(on, fh)));
     }
 }
 
@@ -342,16 +459,21 @@ pub fn collapse(app: &AppHandle, on: bool) {
 pub fn set_edit_hud(app: &AppHandle, on: bool) {
     EDIT_HUD.store(on, Ordering::SeqCst);
     if OPEN.load(Ordering::SeqCst) {
-        if on { editor_show(app); } else { editor_hide(app); }
+        if on { editor_show(app); } else { editor_close(app); }
     }
 }
 
 fn editor_hide(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("editor") {
+        let _ = w.eval("window.gvClose&&gvClose()"); // (it opens from shut the next time)
         // the layer is shown with a raw ShowWindow (no activation), so the window library does not know it is visible and its own hide() does nothing:
         // hidden the same raw way (this was why the guide lines stayed on the screen in 0.7.0 to 0.7.5)
         if let Ok(h) = w.hwnd() {
-            unsafe { let _ = ShowWindow(HWND(h.0 as *mut _), SW_HIDE); }
+            let hw = HWND(h.0 as *mut _);
+            unsafe {
+                let _ = ShowWindow(hw, SW_HIDE);
+                SetWindowLongPtrW(hw, GWL_EXSTYLE, GetWindowLongPtrW(hw, GWL_EXSTYLE) | WS_EX_NOACTIVATE.0 as isize); // (closed while a box was typed in: the layer takes no keyboard again, whatever its page does)
+            }
         }
         let _ = w.hide();
         set_visible(&w, false);
@@ -361,7 +483,7 @@ fn editor_hide(app: &AppHandle) {
 fn toggle(app: &AppHandle) {
     let win = match app.get_webview_window("menu") {
         Some(w) => w,
-        None => match WebviewWindowBuilder::new(app, "menu", WebviewUrl::App("menu.html".into()))
+        None => match { FOLDED.store(false, Ordering::SeqCst); WebviewWindowBuilder::new(app, "menu", WebviewUrl::App("menu.html".into())) }
             .title("GRAVITAS menu")
             .inner_size(W, H)
             .decorations(false)
@@ -394,6 +516,7 @@ fn toggle(app: &AppHandle) {
         let _ = win.hide();
         set_visible(&win, false);
         editor_hide(app);
+        clear_room();
         OPEN.store(false, Ordering::SeqCst);
         EDIT_HUD.store(false, Ordering::SeqCst);
         focus_game();
@@ -402,7 +525,9 @@ fn toggle(app: &AppHandle) {
     // over the middle of the game's window (or the screen), whole
     if let crate::overlay::Game::Window { x, y, w, h, .. } = crate::overlay::game_rect() {
         let scale = win.scale_factor().unwrap_or(1.0);
-        let (mw, mh) = (W * scale, H * scale);
+        let (fw, fh) = fitted(scale);
+        let _ = win.set_size(tauri::LogicalSize::new(fw, height(FOLDED.load(Ordering::SeqCst), fh)));
+        let (mw, mh) = (fw * scale, fh * scale);
         let px = x as f64 + (w as f64 - mw) / 2.0;
         let py = y as f64 + (h as f64 - mh) / 2.0;
         let _ = win.set_position(tauri::PhysicalPosition::new(px.max(0.0) as i32, py.max(0.0) as i32));
@@ -424,5 +549,17 @@ fn toggle(app: &AppHandle) {
             let _ = ClipCursor(None);
             let _ = SetCursorPos(p.x + sz.width as i32 / 2, p.y + sz.height as i32 / 2);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A menu folded before it was closed comes back folded (its page stayed folded): a full height here drew an empty box (0.9.84 test builds).
+    #[test]
+    fn a_folded_menu_keeps_the_bar_height_and_an_open_one_its_own() {
+        assert_eq!(height(true, H), BAR);
+        assert_eq!(height(false, 432.0), 432.0);
     }
 }

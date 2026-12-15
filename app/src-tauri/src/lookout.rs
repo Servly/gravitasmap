@@ -188,7 +188,8 @@ const ROWS_MAX: usize = 8;
 const LEFT_SHOWN: Duration = Duration::from_secs(60);
 /// a packet newer than this = "still here"
 const HERE_S: u32 = 15;
-const WARN_SHOWN: Duration = Duration::from_secs(5);
+/// How long the warning stays when its window has no duration of its own.
+pub const WARN_S: u64 = 5;
 /// the <Sessions> part is near the top of a bookmark: only this much of the file is read
 /// one more dot every this many milliseconds
 const DOT_MS: u128 = 700;
@@ -274,6 +275,8 @@ pub struct Lookout {
     ord: HashMap<u64, u32>,
     /// the warning chip ("You are not alone") shows until this
     warn_until: Option<Instant>,
+    /// how long it shows, seconds (0 = WARN_S)
+    pub warn_s: u64,
     /// the Island I just left (a jump, a drop, a relog): the leave lines of the others that follow it are mine, not theirs
     parted: Option<String>,
     /// the first read of a file (the past): it never raises the warning
@@ -358,7 +361,7 @@ impl Lookout {
                     if self.island.as_deref() == Some(sess.as_str()) && !self.members.contains(&id) {
                         // somebody comes into an instance that was empty: the warning (never from the past of a file, never for my own wing in an operation)
                         let own = self.wing.contains(&id) || self.op.is_some_and(|o| now < o + OP_QUIET);
-                        if self.members.is_empty() && !self.replay && !own { self.warn_until = Some(now + WARN_SHOWN); }
+                        if self.members.is_empty() && !self.replay && !own { self.warn_until = Some(now + Duration::from_secs(if self.warn_s > 0 { self.warn_s } else { WARN_S })); }
                         self.members.push(id);
                         self.left.retain(|(l, _)| *l != id);
                         let n = self.ord.len() as u32 + 1;

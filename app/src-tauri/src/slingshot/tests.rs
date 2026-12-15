@@ -414,12 +414,12 @@ fn the_clock_s_part_is_the_whole_picture_s() {
     };
     // flat, bent, with the dark ground and without
     for (shape, bg, s) in [((0.0, 0, 100, 100), false, 1.0), ((0.0, 14, 100, 100), true, 1.5)] {
-        let paint = |m: &serde_json::Value| crate::hud::place::paint(&tr, m, 3.0, 20.0, "#ff7100", shape, None, None, s, 1920.0, 1080.0, bg, true, 190).unwrap().pic;
+        let paint = |m: &serde_json::Value| crate::hud::place::paint(&tr, m, 3.0, 20.0, "#ff7100", shape, None, None, s, 1920.0, 1080.0, bg, 1.0, 190).unwrap().pic;
         let mut old = paint(&card_at("1:28:59"));
         let new = paint(&card_at("1:29:00"));
         assert_eq!((old.w, old.h), (new.w, new.h));
         assert!(old.rgba != new.rgba);
-        let part = crate::hud::place::patch(&tr, &card_at("1:29:00"), 3.0, 20.0, "#ff7100", shape, None, None, s, 1920.0, 1080.0, bg, true, 190).unwrap().pic;
+        let part = crate::hud::place::patch(&tr, &card_at("1:29:00"), 3.0, 20.0, "#ff7100", shape, None, None, s, 1920.0, 1080.0, bg, 1.0, 190).unwrap().pic;
         assert!((part.w * part.h) * 3 < new.w * new.h, "a small part: {}x{} of {}x{}", part.w, part.h, new.w, new.h);
         let mut bgra = vec![0u8; old.rgba.len()];
         assert!(crate::live::put_part(&mut old, &mut bgra, &part));
@@ -441,10 +441,10 @@ fn clock_cost() {
             tiles.extend(m["tiles"].as_array().cloned().unwrap_or_default());
             m["tiles"] = json!(tiles);
             let t = std::time::Instant::now();
-            crate::hud::place::paint(&tr, &m, 3.0, 20.0, "#ff7100", (0.0, 0, 100, 100), None, None, s, 1920.0, 1080.0, true, true, 190).unwrap();
+            crate::hud::place::paint(&tr, &m, 3.0, 20.0, "#ff7100", (0.0, 0, 100, 100), None, None, s, 1920.0, 1080.0, true, 1.0, 190).unwrap();
             whole.push(t.elapsed().as_secs_f64() * 1000.0);
             let t = std::time::Instant::now();
-            crate::hud::place::patch(&tr, &m, 3.0, 20.0, "#ff7100", (0.0, 0, 100, 100), None, None, s, 1920.0, 1080.0, true, true, 190).unwrap();
+            crate::hud::place::patch(&tr, &m, 3.0, 20.0, "#ff7100", (0.0, 0, 100, 100), None, None, s, 1920.0, 1080.0, true, 1.0, 190).unwrap();
             part.push(t.elapsed().as_secs_f64() * 1000.0);
         }
         let mean = |v: &[f64]| v.iter().skip(2).sum::<f64>() / (v.len() - 2) as f64;

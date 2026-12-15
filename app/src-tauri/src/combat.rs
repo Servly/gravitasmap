@@ -36,8 +36,9 @@ pub const WINDOWS: &[(&str, f64, f64)] = &[
     ("lookout", 1.5, 80.0),
     // the chip at the top that says you are not alone (5 s)
     ("lookwarn", 38.0, 21.5),
-    // SLINGSHOT: the next stop of the neutron route, on the right
-    ("slingshot", 78.0, 14.0),
+    // SLINGSHOT: the next stop of the neutron route. These two numbers count with automatic placement off only (on, it follows the other windows
+    // on the INFO plane, host.rs): top left, where nothing else stands (78/14 put it right on the Kill Feed)
+    ("slingshot", 2.0, 10.0),
 ];
 pub const WINDOWS_OFF: &[&str] = &["status", "alert", "target", "feed", "banner", "sysmap", "lookout", "lookwarn"];
 pub const DEFAULT_WHEN: &[(&str, &str)] = &[("fight", "ext"), ("speed", "int"), ("shortcuts", "main_t")];
@@ -50,6 +51,11 @@ pub const BANNER_S: f64 = 4.0;
 pub const REPORT_S: f64 = 60.0;
 pub const ALERT_S: i64 = 120;
 pub const KEYS_S: f64 = 10.0;
+/// The card that says which mode came on.
+pub const MODE_S: f64 = 4.0;
+/// The timed windows and their own durations, seconds: what a window does while its "secs" is not set. The pages hold the same numbers
+/// (hudgroups.js SECS, a test keeps them equal). The Combat report is not here: its duration is the report_s setting.
+pub const SECS: &[(&str, f64)] = &[("alert", ALERT_S as f64), ("banner", BANNER_S), ("shortcuts", KEYS_S), ("modecard", MODE_S), ("lookwarn", crate::lookout::WARN_S as f64), ("xenoreport", crate::thargoid::REPORT_S)];
 pub const DEFAULT_ORDER: &[&str] = &["Fer-de-Lance", "Corsair", "Python Mk II"];
 
 pub fn panel_of(when: &str) -> Option<i64> {
@@ -62,6 +68,8 @@ pub struct Opts {
     pub sort: String,
     pub order: Vec<String>,
     pub report_s: f64,
+    /// how long the interdiction card stays, seconds (0 = ALERT_S)
+    pub alert_s: f64,
     pub banner: bool,
     pub scan: Option<Value>,
     pub tg: Option<Value>,
@@ -591,7 +599,7 @@ pub fn model(tr: &I18n, key: &str, v: &Value, now_ms: f64, opts: &Opts) -> Optio
             }
             if key == "alert" {
                 let i = ep.get("intd").filter(|x| truthy(Some(x)))?;
-                if now_ms - n_or0(i.get("t")) >= (ALERT_S * 1000) as f64 {
+                if now_ms - n_or0(i.get("t")) >= (if opts.alert_s > 0.0 { opts.alert_s } else { ALERT_S as f64 }) * 1000.0 {
                     return None;
                 }
                 let (head, what, tone) = intd(tr, i.get("st"));
@@ -789,6 +797,8 @@ pub struct WinCfg {
     pub when: String,
     /// the left and right of the screen give the window the perspective of the panel there (the middle is flat); off = always flat
     pub persp: bool,
+    /// how much of that perspective, percent: 100 = as the game's panel, 0 = flat, 200 = turned twice as far (the player sees -1, 0, +1)
+    pub tilt: i64,
     /// the dark ground behind this window: -1 follows the global switch, 0 off, 1..100 on at that level (75 is the plugin's)
     pub ground: i64,
     /// this window's own size (percent) and opacity (percent): -1 follows the settings for all windows
@@ -796,6 +806,13 @@ pub struct WinCfg {
     pub opacity: i64,
     /// the stacking order among the windows: 0 = by size (the smaller on top); "To front" gives max + 1, "To back" min - 1 (-100..100)
     pub z: i64,
+    /// how long a timed window stays, seconds: -1 = its own default (SECS)
+    pub secs: i64,
+}
+
+impl WinCfg {
+    /// How far this window leans with the panel it stands on: 0 = flat, 1 = as the game's panel.
+    pub fn lean(&self) -> f64 { if self.persp { self.tilt as f64 / 100.0 } else { 0.0 } }
 }
 
 /// A window's default place, as a panel of the game: flat at the top in the middle, on the plane under the comms panel or the INFO panel
@@ -969,7 +986,7 @@ mod claims_note_tests {
             canvas.fill(tiny_skia::Color::from_rgba8(30, 40, 60, 255));
             let pv: Vec<Value> = vec![json!("top"), json!(0.115)];
             let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
-            let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, true, 190).expect("no picture");
+            let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190).expect("no picture");
             let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();
             canvas.draw_pixmap(p.pic.x, p.pic.y, src, &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
             println!("{lang} note={note}: card {}x{} px at y {}", p.pic.w, p.pic.h, p.pic.y);
@@ -1088,7 +1105,7 @@ mod key_hint_tests {
                 canvas.fill(tiny_skia::Color::from_rgba8(30, 40, 60, 255));
                 let pv: Vec<Value> = vec![json!("top"), json!(0.115)];
                 let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
-                let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, true, 190).expect("no picture");
+                let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190).expect("no picture");
                 let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();
                 canvas.draw_pixmap(p.pic.x, p.pic.y, src, &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
                 canvas.save_png(out.join(format!("keyhint_{lang}_{tag}.png"))).unwrap();

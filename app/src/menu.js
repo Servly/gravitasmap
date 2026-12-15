@@ -16,17 +16,40 @@
   }
   function fill(id, names) { var el = document.getElementById(id); el.innerHTML = ""; GVC.mount(el, names); }
   function build() {
-    GVC.init({ t: t, lang: function () { return lang; } });
+    GVC.init({ t: t, lang: function () { return lang; }, short: true, menu: true });   // (the app's short window rows, a Settings button opens the rest)
     GVC.reset();
-    fill("p-main", ["modes", "profiles", "tests"]);
-    fill("p-map", ["mapopen", "mapov", "mapwin"]);
-    fill("p-combat", ["actions", "wing", "windows", "profiles", "look", "targets", "behave", "claims"]);
+    fill("p-main", ["allwin", "showwhen", "profiles", "tests"]);   // (what counts for every mode; each mode's own switch is in its tab)
+    fill("p-map", ["mapopen", "mapoverlay"]);   // (one card, one switch: two cards had the same one)
+    fillCombat();
+    fill("p-instance", ["liwin", "liinfo"]);
+    fill("p-slingshot", ["slwin"]);
     fill("p-debrief", ["dbmode", "dbwin"]);
     fill("p-pvp", ["pvpmode", "pvpwin"]);
-    fill("p-thargoid", ["thwin", "threc"]); fill("p-foot", [["soon", "nav.foot"]]);
+    fill("p-thargoid", ["thmode", "thwin", "threc"]); fill("p-foot", ["footapp"]);
     fill("p-bgs", ["bgsmenu"]);
     fill("p-keys", ["kbmain", "kbmap", "kbcombat"]);
     keysLinks();
+  }
+  // Combat in four parts, only what is Combat's own (what every mode shares is in the Main tab)
+  var COMBAT = [["overview", ["cbmode", "cbacts"]], ["windows", ["cbwin"]], ["targets", ["targets"]], ["behaviour", ["wing", "cbbehave", "cbclaims"]]];
+  var combatPart = "overview";
+  function fillCombat() {
+    var p = document.getElementById("p-combat"); p.innerHTML = "";
+    var nav = document.createElement("nav"); nav.className = "subtabs"; p.appendChild(nav);
+    var parts = {};
+    COMBAT.forEach(function (c) {
+      var b = document.createElement("button"); b.className = "subtab"; b.textContent = t("tab." + c[0]); b.title = t("tip.tab." + c[0]); b.dataset.part = c[0];
+      b.onclick = function () { showPart(c[0]); };
+      nav.appendChild(b);
+      var d = document.createElement("div"); d.className = "part"; d.dataset.part = c[0]; p.appendChild(d); parts[c[0]] = d;
+    });
+    COMBAT.forEach(function (c) { GVC.mount(parts[c[0]], c[1]); });
+    showPart(combatPart);
+  }
+  function showPart(id) {
+    combatPart = id;
+    $$("#p-combat .part").forEach(function (d) { d.hidden = d.dataset.part !== id; });
+    $$("#p-combat .subtab").forEach(function (b) { b.classList.toggle("on", b.dataset.part === id); });
   }
   // Key Bindings are not a tab here: every page with keys has a Key Bindings button, the keys page has Back (the player stays over the game)
   var lastPane = "main";
@@ -63,6 +86,8 @@
 
   // collapse: only the title bar stays (the game is seen), open again with the same button
   $("#mMin").onclick = function () { var on = !$("#win").classList.contains("mini"); $("#win").classList.toggle("mini", on); invoke && invoke("menu_collapse", { on: on }); };
+  // and whatever changed the window: one at more than the bar's height always shows the menu (never an empty box)
+  addEventListener("resize", function () { if (innerHeight > 60) $("#win").classList.remove("mini"); });
   $("#mClose").onclick = function () { invoke && invoke("menu_close"); };
   $$(".tab").forEach(function (b) {
     b.onclick = function () { showPane(b.dataset.tab); };

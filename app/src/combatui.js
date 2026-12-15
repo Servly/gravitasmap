@@ -7,6 +7,7 @@
   var tr = function (k, v) { return k; };       // set by init
   var getLang = function () { return "en"; };
   var shortRows = false;   // 0.9.81: set by the app's pages only (app.js GVC.init short: true): every window list there has short rows with a Settings button. The GRAVITAS menu over the game keeps the full rows.
+  var inMenu = false;      // the GRAVITAS menu over the game: short rows too, without the app's "open the menu" notes and per-page previews
   var toast = function () {};
   var S = {}, info = {}, ov = {}, extra = {}, roots = [], timer = null;
   var renders = [];                              // every control's own "show the state" function
@@ -40,12 +41,27 @@
     return b;
   }
   function op(name, value) { if (invoke) invoke("combat_op", { name: name, value: value }); }
-  var WHEN = [["always", "Main Panel"], ["main_l", "Main Panel Left"], ["main_r", "Main Panel Right"], ["main_t", "Main Panel Top"], ["ext", "Left Panel (1)"], ["comms", "Comms Panel (2)"],
-              ["role", "Role Panel (3)"], ["int", "Right Panel (4)"], ["role_l", "Role Panel (3) Left"], ["role_t", "Role Panel (3) Top"], ["int_t", "Right Panel (4) Top"]];
-  // the "Shows with" list in groups, one group for each game panel (the window rows and the app's Overlay page)
-  var PANELS = [["menu.w.g.main", ["always", "main_l", "main_r", "main_t"]], ["menu.w.g.left", ["ext"]], ["menu.w.g.comms", ["comms"]], ["menu.w.g.role", ["role", "role_l", "role_t"]], ["menu.w.g.right", ["int", "int_t"]]];
+  // the windows' names, "Shows with" and the timed ones: hudgroups.js, the same table as Edit HUD's
+  var WHEN = GVHud.WHEN, PANELS = GVHud.PANELS;
   var SNAPS = [["left", "menu.w.snap.left"], ["centre", "menu.w.snap.centre"], ["right", "menu.w.snap.right"], ["top", "menu.w.snap.top"], ["bottom", "menu.w.snap.bottom"]];
   function set(key, value) { if (invoke) invoke("combat_setting", { key: key, value: value }); var p = key.split("."), o = S; for (var i = 0; i < p.length - 1; i++) { o = o[p[i]] = o[p[i]] || {}; } o[p[p.length - 1]] = value; }
+  // how far a window turns with the game's panel on its side: -1 = flat, 0 = as the panel, +1 = twice as far (saved as 0 to 200; Edit HUD has
+  // the same slider). Its middle is 0: it fills from there and a double click goes back.
+  function leanRange(key) {
+    var d = mk("div", "rng mid"), i = document.createElement("input"), b = mk("b");
+    i.type = "range"; i.min = -100; i.max = 100; i.step = 5;
+    var paint = function () {
+      var v = +i.value, at = (v + 100) / 2;
+      b.textContent = v === 0 ? "0" : (v > 0 ? "+" : "−") + String(+(Math.abs(v) / 100).toFixed(2));
+      i.style.setProperty("--a", Math.min(50, at) + "%"); i.style.setProperty("--b", Math.max(50, at) + "%");
+    };
+    var now = function () { var w = S.win && S.win[key]; return !w ? 100 : w.persp === false ? 0 : (w.tilt != null ? w.tilt : 100); };
+    i.oninput = paint;
+    i.onchange = function () { var v = parseInt(i.value, 10) + 100; set("win." + key + ".tilt", v); set("win." + key + ".persp", v > 0); };
+    i.ondblclick = function () { i.value = 0; paint(); i.onchange(); };
+    renders.push(function () { if (document.activeElement !== i) { i.value = now() - 100; paint(); } });
+    d.appendChild(i); d.appendChild(b); return d;
+  }
   function rng(key, lo, hi, unit) {
     var d = mk("div", "rng"), i = document.createElement("input"), b = mk("b");
     i.type = "range"; i.min = lo; i.max = hi;
@@ -56,15 +72,15 @@
     return d;
   }
 
-  var WINS = [["status", "Status"], ["alert", "Interdiction"], ["targets", "Targets by Value"], ["feed", "Kill Feed"], ["fight", "Current Fight"],
-              ["speed", "Time to Kill"], ["bounty", "Bounty Counter"], ["sysmap", "System Map"], ["report", "Combat Report"], ["banner", "COMBAT Banner"], ["shortcuts", "Keys (10 s)"], ["modecard", "Mode Card"], ["lookout", "Local Instance (who is in your instance)"], ["lookwarn", "Local Instance Warning (5 s)"]];
+  function named(keys) { return keys.map(function (k) { return [k, GVHud.NAMES[k]]; }); }
+  var WINS = named(["status", "alert", "targets", "feed", "fight", "speed", "bounty", "sysmap", "report", "banner", "shortcuts", "modecard", "lookout", "lookwarn"]);
   // the Thargoid page's own windows
-  var TWINS = [["thargoid", "Thargoid (Xeno Hunt)"], ["xenoreport", "Xeno Hunt Report"]];
+  var TWINS = named(["thargoid", "xenoreport"]);
   // the Debrief page's own windows
-  var DWINS = [["inputs", "Input Display"]];   // (the "debrief" report window is gone, Burak 8 and 9 Dec 2026: Debrief keeps no record)
+  var DWINS = named(["inputs"]);   // (the "debrief" report window is gone, Burak 8 and 9 Dec 2026: Debrief keeps no record)
   // the PVP page's own window
-  var PWINS = [["pvp", "PVP Mode Chip"]];
-  var SWINS = [["slingshot", "Slingshot Card"]];   // (on the app's Slingshot page only: the GRAVITAS menu keeps its own list)
+  var PWINS = named(["pvp"]);
+  var SWINS = named(["slingshot"]);   // (on the app's Slingshot page only: the GRAVITAS menu keeps its own list)
   // the keys' jobs that are worth a button (flip free look is not: the game's own button does that)
   var ACTS = [["reset", "menu.act.reset"], ["clear", "menu.act.clear"], ["report", "menu.act.report"], ["hide", "menu.act.hide"], ["claims", "menu.act.claims"], ["claims_show", "menu.act.claims_show"], ["claims_restore", "menu.act.claims_restore"], ["report_clear", "menu.act.report_clear"]];
   // behaviour switches (the wing ones, the dark ground and the Bounty counter's brief mode have their own places)
@@ -145,6 +161,38 @@
         if (JSON.stringify(a.map(function (x) { return [x.t0, x.fav]; })) !== sig) { var x = chosen(); fill(L.at(), x ? x.t0 : null); }
       }).catch(function () {});
     });
+  }
+
+  // a window's own dark ground, the same setting as in Edit HUD (editor.js): 0 % = none, not set yet = the global switch at its level, about 75 %
+  function groundRange(key) {
+    var d = mk("div", "rng"), i = document.createElement("input"), b = mk("b");
+    i.type = "range"; i.min = 0; i.max = 100; i.step = 5;
+    var now = function () { var w = S.win && S.win[key], g = w && w.ground != null ? w.ground : -1; return g >= 0 ? g : (S.bg ? 75 : 0); };
+    i.oninput = function () { b.textContent = i.value + "%"; };
+    i.onchange = function () { set("win." + key + ".ground", parseInt(i.value, 10)); };
+    renders.push(function () { if (document.activeElement !== i) { var g = now(); i.value = g; b.textContent = g + "%"; } });
+    d.appendChild(i); d.appendChild(b); return d;
+  }
+  // how long a timed window stays, seconds (the same setting as in Edit HUD): an emptied box goes back to the window's own default
+  function durBox(key) {
+    var d = mk("span", "dur"), i = document.createElement("input"), t = GVHud.timed({}, key);
+    i.type = "number"; i.className = "txt"; i.min = t.min; i.max = t.max; i.step = 1;
+    i.onchange = function () { var at = GVHud.timed(S, key), v = GVHud.secsValue(at, i.value); set(at.key, v); i.value = v > 0 ? v : at.def; };
+    renders.push(function () { if (document.activeElement !== i) i.value = GVHud.timed(S, key).now; });
+    d.appendChild(i); d.appendChild(mk("b", null, "s")); return d;
+  }
+  // the looks every window shares, and the three settings for all of them: the menu's Main tab has them in one card, the app's Combat page where they were
+  function lookAll(c) {
+    c.appendChild(row(tr("menu.k.opacity"), rng("opacity", 40, 100, "%"), undefined, "tip.k.opacity"));
+    c.appendChild(row(tr("menu.k.sizeauto"), sw(function () { return S.size_auto; }, function (n) { set("size_auto", n); }), undefined, "tip.k.sizeauto"));
+    c.appendChild(row(tr("menu.k.size"), rng("size_pct", 50, 200, "%"), undefined, "tip.k.size"));
+    c.appendChild(row(tr("menu.k.boot"), sw(function () { return S.boot; }, function (n) { set("boot", n); }), undefined, "tip.k.boot"));
+  }
+  function allTop(c) {
+    c.appendChild(row(tr("menu.w.auto"), sw(function () { return S.auto; }, function (n) { set("auto", n); }), tr("menu.w.auto.d"), "tip.w.auto"));
+    c.appendChild(row(tr("menu.k.bg"), sw(function () { return S.bg; }, function (n) { set("bg", n); }), tr("menu.k.bg.d"), "tip.w.bg"));
+    var top = mk("div", "opt"), def = mk("button", "btn", tr("menu.w.defaults")); tip(def, "tip.w.defaults"); def.onclick = function () { op("defaults", {}); };
+    top.appendChild(mk("div", null, tr("menu.w.defaults.d"))); top.appendChild(def); c.appendChild(top);
   }
 
   // the PVP mode's three switches: the same in the GRAVITAS menu's PVP card (pvpmode) and on the app's PVP page (pvpapp, 0.9.81)
@@ -252,15 +300,10 @@
       var c = card(sl ? "sl.ui.win" : li ? "page.instance.win" : mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
       var need = mk("p", "note"); c.appendChild(need);
       // 0.9.81, the app's Thargoid and PVP pages: the note says where Edit HUD is (a button in the GRAVITAS menu over the game, opened by its key)
-      var keyNote = shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : shortRows && sl ? "sl.wnote.app" : null;   // (+ "0": the same without the key)
+      var keyNote = inMenu ? null : shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : shortRows && sl ? "sl.wnote.app" : null;   // (+ "0": the same without the key)
       if (keyNote && !menuKeyAsked && invoke) { menuKeyAsked = true; invoke("hotkeys_get").then(function (a) { (a || []).forEach(function (k) { if (k[0] === "menu" && k[1]) menuKey = k[1]; }); }).catch(function () {}); }
-      renders.push(function () { need.textContent = keyNote ? (menuKey ? tr(keyNote, { key: menuKey }) : tr(keyNote + "0")) : mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
-      if (!th && !mp && !li && !sl) {
-        c.appendChild(row(tr("menu.w.auto"), sw(function () { return S.auto; }, function (n) { set("auto", n); }), tr("menu.w.auto.d"), "tip.w.auto"));
-        c.appendChild(row(tr("menu.k.bg"), sw(function () { return S.bg; }, function (n) { set("bg", n); }), tr("menu.k.bg.d"), "tip.w.bg"));
-        var top = mk("div", "opt"), def = mk("button", "btn", tr("menu.w.defaults")); tip(def, "tip.w.defaults"); def.onclick = function () { op("defaults", {}); };
-        top.appendChild(mk("div", null, tr("menu.w.defaults.d"))); top.appendChild(def); c.appendChild(top);
-      }
+      renders.push(function () { need.textContent = keyNote ? (menuKey ? tr(keyNote, { key: menuKey }) : tr(keyNote + "0")) : mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : inMenu && (li || sl) ? tr("menu.ls.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
+      if (!th && !mp && !li && !sl && !inMenu) allTop(c);   // (in the menu these are in the Main tab: allwin)
       // 0.9.81 (Burak, 9 Dec): Always show is ONE setting for both Local Instance windows, so the app's page has one switch above them
       // (it was in both rows: flipping one flipped the other). The GRAVITAS menu keeps it in each row.
       if (li) c.appendChild(row(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) { if (invoke) invoke("mode_set", { name: "lookout_always", on: n }); }), tr("win.lkalways.d"), "tip.win.lkalways"));
@@ -283,6 +326,8 @@
             if (invoke) invoke("mode_set", { name: "lookout_always", on: n });
           }), "tip.win.lkalways"));
         } else if (!sl) cs.appendChild(cg(tr("win.on"), sw(function () { return S.win && S.win[key] && S.win[key].on; }, function (n) { set("win." + key + ".on", n); }), "tip.win.on"));   // (Slingshot: the page's switch at the top is this one)
+        // (the menu has no Slingshot page above the row: its switch is here, the same two calls as that page's)
+        else if (inMenu) cs.appendChild(cg(tr("win.on"), sw(function () { return info.slingshot_card !== false && S.win && S.win[key] && S.win[key].on; }, function (n) { if (invoke) invoke("mode_set", { name: "slingshot", on: n }); set("win." + key + ".on", n); }), "tip.sl.on"));
         var xs = cs;   // (where the other controls go: in the row, or (cb) in a part below it that the Settings button opens)
         if (short) {
           xs = mk("div", "rw-x"); xs.hidden = true;
@@ -290,18 +335,10 @@
           more.onclick = function () { var o = xs.hidden; xs.hidden = !o; more.setAttribute("aria-expanded", o ? "true" : "false"); };
           cs.appendChild(more);
         }
-        xs.appendChild(cg(tr("win.persp"), sw(function () { var w = S.win && S.win[key]; return !w || w.persp !== false; }, function (n) { set("win." + key + ".persp", n); }), "tip.win.persp"));
+        xs.appendChild(cg(tr("win.persp"), leanRange(key), "tip.win.persp"));
         // 0.9.81 (the app's short rows only): this window's own dark ground, the same setting as in Edit HUD (editor.js): 0 % = none, not set yet =
         // the global switch (Combat > Windows) at its level, about 75 %. Default position puts it back to the global one.
-        if (short) {
-          var gd = mk("div", "rng"), gi = document.createElement("input"), gb = mk("b");
-          gi.type = "range"; gi.min = 0; gi.max = 100; gi.step = 5;
-          var gNow = function () { var w = S.win && S.win[key], g = w && w.ground != null ? w.ground : -1; return g >= 0 ? g : (S.bg ? 75 : 0); };
-          gi.oninput = function () { gb.textContent = gi.value + "%"; };
-          gi.onchange = function () { set("win." + key + ".ground", parseInt(gi.value, 10)); };
-          renders.push(function () { if (document.activeElement !== gi) { var g = gNow(); gi.value = g; gb.textContent = g + "%"; } });
-          gd.appendChild(gi); gd.appendChild(gb); xs.appendChild(cg(tr("win.ground"), gd, "tip.win.ground"));
-        }
+        if (short) xs.appendChild(cg(tr("win.ground"), groundRange(key), "tip.win.ground"));
         var sel = mk("select", "sel");
         if (!th) GROUPS.forEach(function (g) {
           var og = document.createElement("optgroup"); og.label = tr(g[0]);
@@ -311,6 +348,7 @@
         sel.onchange = function () { set("win." + key + ".when", sel.value); };
         renders.push(function () { var w = S.win && S.win[key]; if (w && document.activeElement !== sel) sel.value = w.when; });
         if (!th) xs.appendChild(cg(tr("win.where"), sel, "tip.win.where"));
+        if (GVHud.timed({}, key)) xs.appendChild(cg(tr("win.secs"), durBox(key), "tip.win.secs"));
         var col = document.createElement("input"), pend = false; col.type = "color"; col.className = "swatch";
         var okb = mk("button", "btn sm", tr("col.apply")), dfb = mk("button", "btn sm ghost", tr("col.default")); okb.hidden = true;
         col.oninput = function () { pend = true; okb.hidden = false; };
@@ -329,7 +367,7 @@
       // Preview (combat_preview with the mode: only this mode's windows, no mode is turned on) and the length, shared by all modes (preview_s).
       // Only the windows turned on show (Burak: "only the panels he turned on", host.rs draws a window only when it is on): with none on,
       // the switch says so and nothing starts. The GRAVITAS menu over the game keeps its one Tests switch (every window).
-      if (shortRows && (cb || th || li || sl)) {
+      if (shortRows && !inMenu && (cb || th || li || sl)) {
         var pvn = sl ? "sl" : cb ? "combat" : li ? "li" : pv ? "pvp" : which === "db" ? "db" : "th";
         var pg = mk("div", "ogrp", tr("win.preview.h")); c.appendChild(pg);
         var anyOn = function () { return list.some(function (x) { var w = S.win && S.win[x[0]], lk = x[0] === "lookout" || x[0] === "lookwarn"; return !!(w && w.on) && (!lk || !!info.lookout); }); };
@@ -414,12 +452,13 @@
     /** 0.9.81, the app's Combat > Behaviour: the Claims card with its two switches only (its buttons are in Overview > Quick actions) */
     cbclaims: function (p) { claimSw(card("menu.claims.h", p)); },
     /** how the windows look */
-    look: function (p) {
-      var c = card("menu.combat.look", p);
-      c.appendChild(row(tr("menu.k.opacity"), rng("opacity", 40, 100, "%"), undefined, "tip.k.opacity"));
-      c.appendChild(row(tr("menu.k.sizeauto"), sw(function () { return S.size_auto; }, function (n) { set("size_auto", n); }), undefined, "tip.k.sizeauto"));
-      c.appendChild(row(tr("menu.k.size"), rng("size_pct", 50, 200, "%"), undefined, "tip.k.size"));
-      c.appendChild(row(tr("menu.k.boot"), sw(function () { return S.boot; }, function (n) { set("boot", n); }), undefined, "tip.k.boot"));
+    look: function (p) { lookAll(card("menu.combat.look", p)); },
+    /** the GRAVITAS menu's Main tab: what counts for every window of every mode, then when the windows show at all */
+    allwin: function (p) { var c = card("menu.all.h", p); lookAll(c); allTop(c); },
+    showwhen: function (p) {
+      var c = card("beh.g.show", p);
+      ["always", "front", "hide_maps", "look_hide"].forEach(function (k) { c.appendChild(flagRow(k)); });
+      c.appendChild(mk("div", "ogrp", tr("beh.g.look"))); lookRows(c);
     },
     /** Targets by value: what is in the list, in which order, and your ships */
     targets: function (p) {
@@ -452,27 +491,45 @@
       FLAGS.forEach(function (f) { c.appendChild(flagRow(f[0])); });
       lookRows(c);
     },
-    /** 0.9.81, the app's Combat > Behaviour: the same settings as behave, in four groups (the GRAVITAS menu keeps behave) */
+    /** Combat > Behaviour, in groups. The GRAVITAS menu has only the fight and the feed here: "when the windows show" and free look are in its
+     *  Main tab (showwhen), and the report's duration is in the Combat Report's own row. */
     cbbehave: function (p) {
       var c = card("beh.h", p);
       function head(k) { c.appendChild(mk("div", "ogrp", tr(k))); }
-      head("beh.g.show");
-      ["always", "front", "hide_maps", "look_hide"].forEach(function (k) { c.appendChild(flagRow(k)); });
+      if (!inMenu) { head("beh.g.show"); ["always", "front", "hide_maps", "look_hide"].forEach(function (k) { c.appendChild(flagRow(k)); }); }
       head("beh.g.fight");
       c.appendChild(row(tr("menu.k.calm"), rng("calm_s", 3, 60, " s"), tr("menu.k.calm.d"), "tip.k.calm"));
       ["sc_ends", "drop_lost"].forEach(function (k) { c.appendChild(flagRow(k)); });
-      c.appendChild(row(tr("menu.k.report"), rng("report_s", 5, 600, " s"), undefined, "tip.k.report"));
       head("beh.g.feed");
       c.appendChild(row(tr("menu.k.feedrows"), rng("feed_rows", 1, 10, ""), tr("menu.k.feedrows.d"), "tip.k.feedrows"));
       c.appendChild(row(tr("menu.k.brief"), sw(function () { return S.brief; }, function (n) { set("brief", n); }), tr("menu.k.brief.d"), "tip.k.brief"));
       c.appendChild(flagRow("bonds"));
-      head("beh.g.look");
-      lookRows(c);
+      if (!inMenu) { head("beh.g.look"); lookRows(c); }
     },
     /** tests: the test panel, made-up fights */
     tests: function (p) {
       var c = card("menu.tests", p);
-      c.appendChild(row(tr("combat.preview"), sw(function () { return info.preview; }, function (n) { if (invoke) invoke("combat_preview", { on: n }); }), tr("combat.preview.desc"), "tip.preview"));
+      // Preview shows what one Edit HUD tab shows: the same rule (hudgroups.js), sent as the windows to leave out (short-lived ones too, as there)
+      c.appendChild(mk("h3", "sub2", tr("win.preview"))); c.appendChild(mk("p", "note", tr("combat.preview.desc")));
+      var shownTab = "", tabSw = [], tabNone = [];
+      GVHud.TABS.forEach(function (g) {
+        var none = mk("p", "note", tr("prev.none")); none.style.display = "none";
+        var b = sw(function () { return !!info.preview && info.preview_of === "hud" && shownTab === g; }, function (n) {
+          tabNone.forEach(function (x) { x.style.display = "none"; });
+          if (!n) { if (invoke) invoke("combat_preview", { on: false, mode: "hud" }); return; }
+          var hide = [], any = false;
+          Object.keys(S.win || {}).forEach(function (k) {
+            if (!GVHud.inTab(g, k, S.win[k].when) || GVHud.BRIEF[k] || (k === "slingshot" && info.slingshot_card === false)) hide.push(k);
+            else if (k !== "debrief" && S.win[k].on && ((k !== "lookout" && k !== "lookwarn") || info.lookout)) any = true;
+          });
+          if (!any) { b.setAttribute("aria-checked", "false"); none.style.display = ""; return; }
+          shownTab = g;
+          tabSw.forEach(function (x) { if (x !== b) x.setAttribute("aria-checked", "false"); }); // (at once: one tab at a time)
+          if (invoke) invoke("combat_preview", { on: true, mode: "hud", hidden: hide });
+        });
+        tabSw.push(b); tabNone.push(none);
+        c.appendChild(row(tr("ed.tab." + g), b, undefined, "tip.prev." + g)); c.appendChild(none);
+      });
     },
     /** Fight history and Hunt history: one list builder (o.pre = the command family, "past" or "th"), rows since 0.9.81 */
     past: function (p) { pastList(p, { pre: "past", h: "past.h", note: "past.note", none: "past.none", tip: "tip.past.list" }); },
@@ -484,8 +541,8 @@
     slwin: function (p) { SEC.windows(p, "sl"); },
     /** 0.9.81 (Burak, 9 Dec): what Local Instance reads, as the Debrief and PVP pages say what they read (PRIVACY.md says it in full) */
     liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); c.appendChild(mk("p", "note", tr("li.info2"))); },
-    /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today (the GRAVITAS menu keeps "soon",
-     *  its Modes tab has the same switch) */
+    /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today. The GRAVITAS menu's
+     *  On Foot tab shows the same card. */
     footapp: function (p) {
       var c = card(null, p);
       c.appendChild(row(tr("menu.mode.foot"), sw(function () { return info.foot !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "foot", on: n }); }), tr("foot.on.d"), "tip.mode.foot.on"));
@@ -535,7 +592,8 @@
       });
       renders.push(function () { if (invoke && onScreen(c)) invoke("map_get").then(function (m) { if (m && !(c.contains(document.activeElement) && document.activeElement.type === "range")) M = m; }).catch(function () {}); });
       head("map.ov.g.look");   // (the same controls as the window row: windows())
-      c.appendChild(row(tr("win.persp"), sw(function () { var x = w(); return !x || x.persp !== false; }, function (n) { set("win." + key + ".persp", n); }), undefined, "tip.win.persp"));
+      c.appendChild(row(tr("win.persp"), leanRange(key), undefined, "tip.win.persp"));
+      c.appendChild(row(tr("win.ground"), groundRange(key), undefined, "tip.win.ground"));
       var col = document.createElement("input"), pend = false; col.type = "color"; col.className = "swatch"; tip(col, "tip.win.colour");
       var okb = tip(mk("button", "btn sm", tr("col.apply")), "tip.col.apply"), dfb = tip(mk("button", "btn sm ghost", tr("col.default")), "tip.col.default"); okb.hidden = true;
       col.oninput = function () { pend = true; okb.hidden = false; };
@@ -803,7 +861,7 @@
   window.GVC = {
     tip: function (el, k) { return tip(el, k); },
     /** t: the page's translate function, lang: () => code, toast */
-    init: function (o) { tr = o.t; getLang = o.lang; if (o.toast) toast = o.toast; if (o.short != null) shortRows = !!o.short; },
+    init: function (o) { tr = o.t; getLang = o.lang; if (o.toast) toast = o.toast; if (o.short != null) shortRows = !!o.short; inMenu = !!o.menu; },
     /** fills `el` with the named sections (each is a card); the same call in the window and in the menu */
     mount: function (el, names) {
       names.forEach(function (n) { var s = typeof n === "string" ? n : n[0]; if (SEC[s]) SEC[s](el, typeof n === "string" ? undefined : n[1]); });

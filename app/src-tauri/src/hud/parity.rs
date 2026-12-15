@@ -142,7 +142,7 @@ fn scenes_match_the_plugins_hud() {
             let place_v: Option<Vec<Value>> = it[6].as_array().cloned();
             let v0 = place_v.as_ref().and_then(|p| { let ck = place::cursor_key(p)?; cursor.get(&ck).copied().or_else(|| place::start_of(p, w, h)) });
             let sh = it[5].as_array().map(|v| (f(&v[0]), v[1].as_i64().unwrap(), v[2].as_i64().unwrap(), v[3].as_i64().unwrap())).unwrap_or((0.0, 0, 100, 100));
-            let got = place::paint(&tr, m, f(&it[2]), f(&it[3]), it[4].as_str().unwrap(), sh, place_v.as_deref(), v0, s, w, h, bg, true, 190);
+            let got = place::paint(&tr, m, f(&it[2]), f(&it[3]), it[4].as_str().unwrap(), sh, place_v.as_deref(), v0, s, w, h, bg, 1.0, 190);
             let Some(g) = wins.next() else { break };
             let Some(p) = got else { bad.push(format!("scene {} {k}: no picture, plugin made one", sc["scene"])); continue };
             if g["key"] != k { bad.push(format!("scene {}: order {k} vs {}", sc["scene"], g["key"])); continue }

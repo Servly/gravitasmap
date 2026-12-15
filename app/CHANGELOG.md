@@ -2,6 +2,14 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.84
+- Edit HUD has a new look: a drawer on the GRAVITAS menu with a tab for each group of windows (Combat, Thargoid, PVP / Debrief, Instance, Slingshot / Map, Side Panels). Choose a window by its name tag on the screen or in the list, switch it on or off, move it, and set its size, opacity, dark background and perspective. Show With and the time a short-lived window stays are there too and match the GRAVITAS menu.
+- Every window has its own perspective slider, from flat (-1) through the game's own panel (0) to twice as far (+1). A side panel window with perspective switched off now stays flat.
+- Edit HUD tells you why a window will not show in the game: a window whose mode is off has an amber line with a Turn On button, and a window that waits for something says when it comes. A mode you switch in the GRAVITAS menu shows there at once.
+- Fixed: the in-game windows stayed hidden after you went to the game's menu and came back, also when GRAVITAS was started while the game was already running. Any music of the world now brings them back.
+- Windows keep their place and a small gap stays between them. The System Map window no longer needs Combat Mode.
+- The GRAVITAS menu has Instance and Slingshot tabs, Combat in four parts and shorter rows with a switch and a Settings button, and it is never larger than the game window.
+
 ## 0.9.83
 - New: Slingshot, under Map. It plans neutron highway routes on your own PC, follows your jumps and keeps the next stop on your clipboard, so you just paste it into the galaxy map. It never presses a key in the game. A card over the game shows the next stop, the stars on the way where you can fuel up, a low fuel warning and how fast you are flying (light years and jumps an hour), and your route is drawn over the galaxy on the GRAVITAS MAP. It needs the list of neutron stars once (about 190 MB, from Spansh, thanks to Gareth Harper). The route is live: after every arrival it is looked at again with your fuel, jumps grow longer as the tank empties, and before you run dry a fuel star goes into the route. Names are offered as you type the destination.
 - Every Slingshot route is timed: the clock starts when you leave, runs live on the card over the game and stops when you arrive. Then a share card with your time, route and jumps is saved to Pictures\GRAVITAS\Slingshot.

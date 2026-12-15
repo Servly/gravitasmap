@@ -125,6 +125,9 @@ h2{margin:0 0 4px;font:600 11px var(--font-ui);letter-spacing:.14em;text-transfo
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .wins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 22px}.wins .opt{border-top:0;padding:6px 0}
 .rng{display:flex;align-items:center;gap:10px}.rng input{width:160px;accent-color:var(--accent)}.rng b{min-width:3.2em;text-align:right;font-weight:600}
+.rng.mid input{appearance:none;height:16px;cursor:pointer;background:linear-gradient(rgba(255,255,255,.5),rgba(255,255,255,.5)) center/2px 10px no-repeat}
+.rng.mid input::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.18) var(--a),var(--accent) var(--a),var(--accent) var(--b),rgba(255,255,255,.18) var(--b))}
+.rng.mid input::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-4.5px;border-radius:50%;background:var(--accent)}
 select.sel,.txt{box-sizing:border-box;height:35px}
 select.sel{background:rgba(255,255,255,.05);color:var(--text);border:1px solid var(--line-2);border-radius:12px;padding:6px 10px;font:inherit}
 select.sel option{background:var(--opt)}

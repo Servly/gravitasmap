@@ -329,6 +329,25 @@ fn a_window_being_placed_shows_alone_with_made_up_data() {
     assert!(!names(h.draw(1_800_000_000.0)).contains(&"fight".to_string()));
 }
 
+/// Edit HUD's mode tabs: a window the editor hides is left out of Edit HUD only. A window placed from the menu, and normal play, do not look at the list.
+#[test]
+fn a_window_hidden_in_edit_hud_is_left_out_there_only() {
+    let mut h = crate::host::Host::new(true).unwrap();
+    h.claims.start(None, None);
+    h.edit_chip = true;
+    for (k, w) in h.set.win.iter_mut() { if *k == "fight" || *k == "bounty" { w.on = true; } }
+    let names = |t: crate::host::Tick| -> Vec<String> { t.items.unwrap_or_default().iter().map(|i| i[0].as_str().unwrap().to_string()).collect() };
+    let has = |v: &Vec<String>, k: &str| v.iter().any(|x| x == k);
+    h.edit = Some("+".into());
+    let all = names(h.draw(1_800_000_000.0));
+    assert!(has(&all, "fight") && has(&all, "bounty"), "{all:?}");
+    h.edit_hidden = vec!["fight".into()];
+    let some = names(h.draw(1_800_000_000.0));
+    assert!(!has(&some, "fight") && has(&some, "bounty"), "{some:?}");
+    h.edit = Some("fight".into());
+    assert!(has(&names(h.draw(1_800_000_000.0)), "fight"), "placing one window from the menu still shows it");
+}
+
 /// After the Last fight report was cleared, that fight is left out of the windows that show the last fight between fights; a new fight, or a fight still on, is not.
 #[test]
 fn a_cleared_fight_is_left_out_between_fights() {
@@ -426,4 +445,135 @@ fn each_mode_previews_only_its_own_windows() {
         h.lk.armed = false;
         assert!(names(h.draw(now)).is_empty(), "nothing without a preview ({of})");
     }
+}
+
+/// The GRAVITAS menu's Tests card shows what one Edit HUD tab shows: every window with made-up data but the ones it lists as hidden,
+/// and no mode is turned on.
+#[test]
+fn a_hud_tab_preview_draws_all_but_the_hidden_windows() {
+    use crate::live::{preview_code, preview_name, PV_HUD};
+    assert_eq!((preview_code("hud"), preview_name(PV_HUD)), (Some(PV_HUD), "hud"));
+    let mut h = crate::host::Host::new(true).unwrap();
+    h.claims.start(None, None);
+    for (_, w) in h.set.win.iter_mut() { w.on = true; }
+    h.combat_enabled = false;
+    h.th_on = false;
+    h.lk.armed = true;
+    h.flags = 0x0100_0000;
+    h.in_game = Some(true);
+    h.preview = true;
+    h.preview_of = PV_HUD;
+    // (the Xeno Hunt tab with the ticks as they start)
+    let hidden = ["targets", "report", "banner", "shortcuts", "modecard", "lookwarn", "xenoreport"];
+    h.preview_hidden = hidden.iter().map(|k| k.to_string()).collect();
+    let now = 1_800_000_000.0;
+    h.preview_t0 = now - 6.0;
+    let got: Vec<String> = h.draw(now).items.unwrap_or_default().iter().map(|i| i[0].as_str().unwrap().to_string()).collect();
+    for k in ["status", "bounty", "thargoid", "inputs", "lookout", "slingshot"] { assert!(got.iter().any(|g| g == k), "{k} is in the preview: {got:?}"); }
+    for k in hidden { assert!(!got.iter().any(|g| g == k), "{k} is hidden: {got:?}"); }
+}
+
+/// Burak: "panels must stay where they are put". Turning Bounty off, unticking it, or turning the Kill Feed on never moves Slingshot
+/// (nor any other window), at any screen size and window size.
+#[test]
+fn a_window_keeps_its_place_whatever_else_shows() {
+    use crate::hud::{pieces, place, slots};
+    use std::collections::HashMap;
+    // one painted frame, the way live.rs lays it: window key -> the top left of its picture
+    fn lay(h: &mut crate::host::Host, columns: &slots::Slots, w: f64, hh: f64, s: f64, now: f64) -> HashMap<String, (i32, i32)> {
+        let items = h.draw(now).items.unwrap_or_default();
+        let mut cursor: HashMap<String, f64> = HashMap::new();
+        let mut out = HashMap::new();
+        for a in slots::ordered(&items, columns) {
+            let k = a[0].as_str().unwrap();
+            let p = a[6].as_array().cloned();
+            let v0 = p.as_ref().and_then(|p| { let ck = place::cursor_key(p)?; let after = cursor.get(&ck).copied().or_else(|| place::start_of(p, w, hh))?; Some(slots::start(columns, k, &ck, after)) });
+            let Some(pic) = place::paint(&h.tr, &a[1], a[2].as_f64().unwrap(), a[3].as_f64().unwrap(), a[4].as_str().unwrap(), (0.0, 0, 100, 100), p.as_deref(), v0, s, w, hh, false, 1.0, 190) else { continue };
+            if let (Some(pl), Some(v)) = (&p, pic.vend) { if let Some(ck) = place::cursor_key(pl).filter(|_| slots::takes_room(columns, k)) { cursor.insert(ck, v); } }
+            out.insert(k.to_string(), (pic.pic.x, pic.pic.y));
+        }
+        out
+    }
+    let now = 1_800_000_000.0;
+    for (w, hh) in [(1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0), (3440.0, 1440.0), (3840.0, 2160.0)] {
+        for size in [0.5, 1.0, 2.0] {
+            let mut h = crate::host::Host::new(true).unwrap();
+            h.claims.start(None, None);
+            h.set.removed = vec!["target"];
+            h.stable_places = true;
+            h.flags = 0x0100_0000;
+            h.in_game = Some(true);
+            h.preview = true;
+            h.preview_of = crate::live::PV_HUD;
+            h.preview_t0 = now - 6.0;
+            h.preview_hidden = vec!["report".into(), "banner".into(), "shortcuts".into(), "modecard".into(), "thargoid".into(), "xenoreport".into()];
+            for (k, wn) in h.set.win.iter_mut() { wn.on = *k != "feed"; }
+            let s = pieces::scale(hh, size);
+            let frame = h.layout_frame(now);
+            let columns = slots::slots(&frame, w, hh, |a, p, v0| place::paint(&h.tr, &a[1], a[2].as_f64().unwrap(), a[3].as_f64().unwrap(), a[4].as_str().unwrap(), (0.0, 0, 100, 100), Some(p), Some(v0), s, w, hh, false, 1.0, 190)?.vend);
+            let base = lay(&mut h, &columns, w, hh, s, now);
+            assert!(base.contains_key("bounty") && base.contains_key("slingshot"), "{base:?}");
+            // Bounty off, Bounty unticked, the Kill Feed on: everything else where it was
+            let same = |got: &HashMap<String, (i32, i32)>, what: &str| for (k, at) in &base { if let Some(g) = got.get(k) { assert_eq!(g, at, "{what} moved {k} on {w}x{hh} at {size}"); } };
+            for (k, wn) in h.set.win.iter_mut() { if *k == "bounty" { wn.on = false; } }
+            let off = lay(&mut h, &columns, w, hh, s, now);
+            assert!(!off.contains_key("bounty"));
+            same(&off, "Bounty off");
+            for (k, wn) in h.set.win.iter_mut() { if *k == "bounty" { wn.on = true; } }
+            h.preview_hidden.push("bounty".into());
+            same(&lay(&mut h, &columns, w, hh, s, now), "Bounty hidden");
+            h.preview_hidden.pop();
+            for (k, wn) in h.set.win.iter_mut() { if *k == "feed" { wn.on = true; } }
+            let fed = lay(&mut h, &columns, w, hh, s, now);
+            assert!(fed.contains_key("feed"));
+            same(&fed, "the Kill Feed on");
+            // the frame for the starts leaves nothing changed behind
+            assert!(h.preview && h.edit.is_none() && h.preview_hidden.len() == 6);
+        }
+    }
+}
+
+/// Back from the game's pause or a station menu (the Journal says Music MainMenu there) the HUD comes back with the game's next music.
+/// Without it every window stayed hidden until a jump, a landing or a target, and only Edit HUD showed them (Burak, 15 Dec: "every panel
+/// disappears when Edit HUD closes"). Both ways a line arrives: live, and read when the app starts.
+#[test]
+fn the_hud_comes_back_after_the_game_menu() {
+    let line = |e: &str, track: &str| json!({"timestamp": "2026-12-15T04:00:00Z", "event": e, "MusicTrack": track});
+    let fresh = || {
+        let mut h = crate::host::Host::new(true).unwrap();
+        h.claims.start(None, None);
+        for (k, w) in h.set.win.iter_mut() { w.on = *k == "targets" || *k == "bounty"; }
+        h.flags = 0x0100_0000 | 1; // in the ship, docked
+        h
+    };
+    let names = |h: &mut crate::host::Host| -> Vec<String> { h.draw(1_800_000_000.0).items.unwrap_or_default().iter().map(|i| i[0].as_str().unwrap().to_string()).collect() };
+    let both = |n: Vec<String>| n.contains(&"targets".to_string()) && n.contains(&"bounty".to_string());
+    // live
+    let mut h = fresh();
+    for e in [line("LoadGame", ""), line("Location", ""), line("Music", "Exploration")] { h.handle(&e, 1_800_000_000.0); }
+    assert!(both(names(&mut h)), "in the ship: both windows");
+    h.handle(&line("Music", "MainMenu"), 1_800_000_000.0);
+    assert!(names(&mut h).is_empty(), "the game's menu: nothing over it");
+    h.handle(&line("Music", "Exploration"), 1_800_000_000.0);
+    assert!(both(names(&mut h)), "back in the ship: both windows again");
+    // NoTrack says nothing: the main menu writes it too, while a game loads
+    h.handle(&line("Music", "MainMenu"), 1_800_000_000.0);
+    h.handle(&line("Music", "NoTrack"), 1_800_000_000.0);
+    assert!(names(&mut h).is_empty(), "still hidden until the next music");
+    h.handle(&line("Music", "NoInGameMusic"), 1_800_000_000.0);
+    assert!(both(names(&mut h)), "the game's music switched off is the world too");
+    // read at the app's start
+    let mut h = fresh();
+    h.catch_up(&[line("LoadGame", ""), line("Location", ""), line("Music", "MainMenu"), line("Music", "Exploration")]);
+    assert!(both(names(&mut h)), "started after the menu was left: both windows");
+    let mut h = fresh();
+    h.catch_up(&[line("LoadGame", ""), line("Location", ""), line("Music", "MainMenu")]);
+    assert!(names(&mut h).is_empty(), "started while the game is in its menu: nothing");
+    let mut h = fresh();
+    h.catch_up(&[line("Location", ""), line("Music", "CQCMenu")]);
+    assert!(names(&mut h).is_empty(), "the arena's menu too");
+    // a new session's first music is not enough while the game is still loading
+    let mut h = fresh();
+    h.catch_up(&[line("Fileheader", ""), line("Music", "NoTrack")]);
+    assert!(names(&mut h).is_empty(), "a session that only started");
 }

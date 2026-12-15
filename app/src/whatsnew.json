@@ -1,6 +1,57 @@
 {
   "versions": [
 {
+      "v": "0.9.84",
+      "en": [
+        "Edit HUD has a new look: a drawer on the GRAVITAS menu with a tab for each group of windows (Combat, Thargoid, PVP / Debrief, Instance, Slingshot / Map, Side Panels). Choose a window by its name tag on the screen or in the list, switch it on or off, move it, and set its size, opacity, dark background and perspective. Show With and the time a short-lived window stays are there too and match the GRAVITAS menu.",
+        "Every window has its own perspective slider, from flat (-1) through the game's own panel (0) to twice as far (+1). A side panel window with perspective switched off now stays flat.",
+        "Edit HUD tells you why a window will not show in the game: a window whose mode is off has an amber line with a Turn On button, and a window that waits for something says when it comes. A mode you switch in the GRAVITAS menu shows there at once.",
+        "Fixed: the in-game windows stayed hidden after you went to the game's menu and came back, also when GRAVITAS was started while the game was already running. Any music of the world now brings them back.",
+        "Windows keep their place and a small gap stays between them. The System Map window no longer needs Combat Mode.",
+        "The GRAVITAS menu has Instance and Slingshot tabs, Combat in four parts and shorter rows with a switch and a Settings button, and it is never larger than the game window."
+      ],
+      "de": [
+        "HUD bearbeiten sieht neu aus: eine Schublade am GRAVITAS-Menü mit einem Reiter für jede Fenstergruppe (Kampf, Thargoid, PVP / Debriefing, Instance, Slingshot / Karte, Seitenfenster). Wähle ein Fenster über sein Namensschild auf dem Bildschirm oder in der Liste, schalte es ein oder aus, verschiebe es und stelle Größe, Deckkraft, dunklen Hintergrund und Perspektive ein. Zeigt bei und die Dauer kurzer Fenster sind auch dort und passen zum GRAVITAS-Menü.",
+        "Jedes Fenster hat einen eigenen Perspektive-Regler, von flach (-1) über die Seitenfenster des Spiels (0) bis doppelt so weit (+1). Ein Seitenfenster mit ausgeschalteter Perspektive bleibt jetzt flach.",
+        "HUD bearbeiten sagt dir, warum ein Fenster im Spiel nicht erscheint: Bei einem Fenster mit ausgeschaltetem Modus steht eine orange Zeile mit der Schaltfläche Einschalten, und ein Fenster, das auf etwas wartet, sagt, wann es kommt. Ein Modus, den du im GRAVITAS-Menü umschaltest, ist dort sofort zu sehen.",
+        "Behoben: Die Fenster im Spiel blieben versteckt, nachdem du ins Menü des Spiels gegangen und zurückgekehrt warst, auch wenn GRAVITAS bei laufendem Spiel gestartet wurde. Jetzt holt sie jede Musik der Spielwelt zurück.",
+        "Die Fenster behalten ihren Platz, und zwischen ihnen bleibt eine kleine Lücke. Das Fenster System Map braucht den Kampfmodus nicht mehr.",
+        "Das GRAVITAS-Menü hat Reiter für Instance und Slingshot, Kampf in vier Teilen und kürzere Zeilen mit Schalter und Einstellungen-Knopf, und es ist nie größer als das Spielfenster."
+      ],
+      "es": [
+        "Editar HUD tiene un aspecto nuevo: un cajón en el menú de GRAVITAS con una pestaña para cada grupo de ventanas (Combate, Thargoid, PVP / Informe, Instance, Slingshot / Mapa, Paneles Laterales). Elige una ventana por su etiqueta en la pantalla o en la lista, actívala o desactívala, muévela y ajusta su tamaño, opacidad, fondo oscuro y perspectiva. Se muestra con y el tiempo que permanece una ventana breve también están ahí y coinciden con el menú de GRAVITAS.",
+        "Cada ventana tiene su propio control de perspectiva, de plana (-1) pasando por el panel del propio juego (0) hasta el doble (+1). Una ventana de panel lateral con la perspectiva desactivada ahora se queda plana.",
+        "Editar HUD te dice por qué una ventana no se muestra en el juego: si su modo está desactivado, aparece una línea ámbar con un botón Activar, y una ventana que espera algo dice cuándo llega. Un modo que cambias en el menú de GRAVITAS se ve ahí al instante.",
+        "Corregido: las ventanas del juego se quedaban ocultas después de ir al menú del juego y volver, también cuando GRAVITAS se iniciaba con el juego ya en marcha. Ahora cualquier música del mundo las trae de vuelta.",
+        "Las ventanas conservan su sitio y queda un pequeño espacio entre ellas. La ventana System Map ya no necesita el Modo combate.",
+        "El menú de GRAVITAS tiene pestañas de Instance y Slingshot, Combate en cuatro partes y filas más cortas con un interruptor y un botón de Ajustes, y nunca es más grande que la ventana del juego."
+      ],
+      "fr": [
+        "Modifier le HUD a une nouvelle apparence : un tiroir sur le menu de GRAVITAS avec un onglet pour chaque groupe de fenêtres (Combat, Thargoid, PVP / Débriefing, Instance, Slingshot / Carte, Panneaux Latéraux). Choisissez une fenêtre par son étiquette à l'écran ou dans la liste, activez-la ou désactivez-la, déplacez-la et réglez sa taille, son opacité, son fond sombre et sa perspective. S'affiche avec et la durée d'une fenêtre brève y sont aussi et suivent le menu de GRAVITAS.",
+        "Chaque fenêtre a son propre curseur de perspective, de plat (-1) en passant par le panneau du jeu lui-même (0) jusqu'au double (+1). Une fenêtre de panneau latéral dont la perspective est désactivée reste maintenant à plat.",
+        "Modifier le HUD vous dit pourquoi une fenêtre ne s'affiche pas dans le jeu : si son mode est désactivé, une ligne ambre avec un bouton Activer apparaît, et une fenêtre qui attend quelque chose indique quand elle vient. Un mode que vous changez dans le menu de GRAVITAS s'y voit aussitôt.",
+        "Corrigé : les fenêtres en jeu restaient cachées après être allé dans le menu du jeu et revenu, y compris quand GRAVITAS était lancé alors que le jeu tournait déjà. Désormais, toute musique du monde les ramène.",
+        "Les fenêtres gardent leur place et un petit espace reste entre elles. La fenêtre System Map n'a plus besoin du Mode combat.",
+        "Le menu de GRAVITAS a des onglets Instance et Slingshot, Combat en quatre parties et des lignes plus courtes avec un interrupteur et un bouton Réglages, et il n'est jamais plus grand que la fenêtre du jeu."
+      ],
+      "pt-br": [
+        "Editar HUD tem um visual novo: uma gaveta no menu do GRAVITAS com uma aba para cada grupo de janelas (Combate, Thargoid, PVP / Debriefing, Instance, Slingshot / Mapa, Painéis Laterais). Escolha uma janela pela etiqueta com o nome na tela ou na lista, ligue ou desligue, mova e ajuste tamanho, opacidade, fundo escuro e perspectiva. Aparece com e o tempo que uma janela breve fica também estão lá e combinam com o menu do GRAVITAS.",
+        "Cada janela tem seu próprio controle de perspectiva, de plana (-1) passando pelo painel do próprio jogo (0) até o dobro (+1). Uma janela de painel lateral com a perspectiva desligada agora fica plana.",
+        "Editar HUD diz por que uma janela não aparece no jogo: se o modo dela está desligado, aparece uma linha âmbar com um botão Ligar, e uma janela que espera algo diz quando vem. Um modo que você muda no menu do GRAVITAS aparece ali na hora.",
+        "Corrigido: as janelas no jogo ficavam escondidas depois de ir ao menu do jogo e voltar, também quando o GRAVITAS era aberto com o jogo já em execução. Agora qualquer música do mundo as traz de volta.",
+        "As janelas mantêm seu lugar e fica um pequeno espaço entre elas. A janela System Map não precisa mais do Modo combate.",
+        "O menu do GRAVITAS tem abas de Instance e Slingshot, Combate em quatro partes e linhas mais curtas com um interruptor e um botão Configurações, e nunca fica maior que a janela do jogo."
+      ],
+      "ru": [
+        "Править HUD выглядит по-новому: выдвижная панель на меню GRAVITAS с вкладкой для каждой группы окон (Бой, Таргоид, PVP / Разбор, Instance, Slingshot / Карта, Боковые Панели). Выберите окно по его табличке с именем на экране или в списке, включите или выключите его, переместите и задайте размер, прозрачность, тёмный фон и перспективу. Показывается с и время, сколько держится короткое окно, тоже там и совпадают с меню GRAVITAS.",
+        "У каждого окна свой ползунок перспективы: от плоской (-1) через собственную панель игры (0) до вдвое сильнее (+1). Окно боковой панели с выключенной перспективой теперь остаётся плоским.",
+        "Править HUD говорит, почему окно не показывается в игре: если режим окна выключен, появляется янтарная строка с кнопкой Включить, а окно, которое чего-то ждёт, пишет, когда оно придёт. Режим, который вы переключили в меню GRAVITAS, там виден сразу.",
+        "Исправлено: окна в игре оставались скрытыми после того, как вы заходили в меню игры и возвращались, в том числе когда GRAVITAS запускался при уже работающей игре. Теперь любая музыка мира возвращает их.",
+        "Окна сохраняют своё место, и между ними остаётся небольшой промежуток. Окну System Map больше не нужен Боевой режим.",
+        "В меню GRAVITAS есть вкладки Instance и Slingshot, Бой в четырёх частях и более короткие строки с переключателем и кнопкой Настройки, и оно никогда не больше окна игры."
+      ]
+    },
+{
       "v": "0.9.83",
       "en": [
         "New: Slingshot, under Map. It plans neutron highway routes on your own PC, follows your jumps and keeps the next stop on your clipboard, so you just paste it into the galaxy map. It never presses a key in the game. A card over the game shows the next stop, the stars on the way where you can fuel up, a low fuel warning and how fast you are flying (light years and jumps an hour), and your route is drawn over the galaxy on the GRAVITAS MAP. It needs the list of neutron stars once (about 190 MB, from Spansh, thanks to Gareth Harper). The route is live: after every arrival it is looked at again with your fuel, jumps grow longer as the tank empties, and before you run dry a fuel star goes into the route. Names are offered as you type the destination.",

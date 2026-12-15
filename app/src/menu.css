@@ -41,3 +41,12 @@ select.sel[size] option{padding:4px 8px;border-radius:8px}
 .win.menu .opt{gap:10px}
 .win.menu .opt:has(>.btn:first-child:nth-last-child(3)){align-items:stretch}
 .kbgorow{display:flex;justify-content:flex-end;margin:0 0 10px}
+/* ten tabs: a second line rather than a hidden one */
+.win.menu .tabs{flex-wrap:wrap;overflow-x:visible}
+/* Combat's four parts */
+.subtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
+.subtab{padding:6px 14px;border-radius:12px;color:var(--dim);font-weight:600;font-size:12px;border:1px solid var(--line)}
+.subtab:hover{color:var(--text)}.subtab.on{color:#fff;border-color:var(--line-2);background:rgba(var(--acc-rgb),.18)}
+/* the part a Settings button opens: as on the app pages (hub.css) */
+.win.menu .rw-x{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 18px;padding:10px 12px;margin-top:2px;border-radius:12px;background:rgba(255,255,255,.03)}
+.win.menu .rw-x[hidden]{display:none}

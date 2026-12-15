@@ -233,6 +233,8 @@ pub struct Th {
     pub cur: Option<Hunt>,
     pub last: Option<Hunt>,
     pub report_until: f64,
+    /// how long a finished hunt's report stays, seconds (0 = REPORT_S)
+    pub report_s: f64,
     danger_seen: bool,
     danger_off: Option<f64>,
     sys: String,
@@ -275,7 +277,7 @@ impl Th {
             self.spans.push((h.t0, now));
             if self.spans.len() > 40 { self.spans.remove(0); }
             if !h.kills.is_empty() || !h.shutdowns.is_empty() || h.died { self.finished.push(h.clone()); }
-            self.report_until = now + REPORT_S;
+            self.report_until = now + if self.report_s > 0.0 { self.report_s } else { REPORT_S };
             self.last = Some(h);
             self.armed = None;
         }
@@ -926,7 +928,7 @@ mod tests {
             let m = th.model(&tr, key, 1_000_000.0).unwrap();
             let pv: Vec<Value> = place.as_array().unwrap().clone();
             let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
-            let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, true, 190).unwrap_or_else(|| panic!("no picture for {key}"));
+            let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190).unwrap_or_else(|| panic!("no picture for {key}"));
             let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();
             canvas.draw_pixmap(p.pic.x, p.pic.y, src, &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
         }
@@ -934,7 +936,7 @@ mod tests {
         let card = json!({"kind": "chip", "tone": "red", "text": tx(&tr, "mode.card.thargoid", &[]), "sub": ""});
         let pv = vec![json!("top"), json!(0.03)];
         let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
-        let p = crate::hud::place::paint(&tr, &card, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, true, 190).expect("no picture for the mode card");
+        let p = crate::hud::place::paint(&tr, &card, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190).expect("no picture for the mode card");
         let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();
         canvas.draw_pixmap(p.pic.x, p.pic.y, src, &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
         canvas.save_png(out.join("xeno_windows.png")).unwrap();

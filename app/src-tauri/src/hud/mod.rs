@@ -8,5 +8,6 @@ pub mod pieces;
 pub mod pieces_db;
 pub mod place;
 pub mod planes;
+pub mod slots;
 #[cfg(test)]
 mod parity;

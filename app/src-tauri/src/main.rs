@@ -610,7 +610,29 @@ fn editor_rects() -> serde_json::Value {
 
 /// The editor page says it is alive (about once a second, also while a box is being dragged): the guard closes Edit HUD when this stops.
 #[tauri::command]
-fn editor_ping() { menu::editor_ping(); }
+fn editor_ping(hidden: Option<Vec<String>>) {
+    menu::editor_ping();
+    if let (Some(h), Ok(mut o)) = (hidden, live::EDIT_HIDDEN.lock()) { *o = h; menu::set_edit_ready(); }
+}
+
+/// Edit HUD's duration box takes the keyboard while it is typed in (menu.rs).
+#[tauri::command]
+fn editor_typing(on: bool, app: tauri::AppHandle) {
+    menu::editor_typing(&app, on);
+}
+
+/// Where the GRAVITAS menu is on the game, for Edit HUD's drawer, which hangs on it.
+#[tauri::command]
+fn menu_rect(app: tauri::AppHandle) -> serde_json::Value {
+    menu::menu_rect(&app).map(|r| serde_json::json!([r.0, r.1, r.2, r.3])).unwrap_or(serde_json::Value::Null)
+}
+
+/// The drawer needs this much room above the menu (game pixels).
+#[tauri::command]
+fn menu_room(need: i32, app: tauri::AppHandle) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || menu::room(&a, need));
+}
 
 #[tauri::command]
 fn combat_extra() -> serde_json::Value {
@@ -778,10 +800,10 @@ fn mode_set(name: String, on: bool, app: tauri::AppHandle) {
 
 /// Preview: made-up data on the windows for a while (settings preview_s, 10 s by default; live.rs turns it off).
 /// No `mode` = every window, the GRAVITAS menu's Tests card: as before, it turns the Combat overlay on too, and its Off ends any preview.
-/// `mode` "combat", "th", "db", "pvp" or "li" (0.9.81, each mode's page in the app): only that mode's windows, no mode is turned on,
+/// `mode` "combat", "th", "db", "pvp", "li", "sl" (each mode's page in the app) or "hud" (the menu's Tests card, `hidden` = the windows to leave out): no mode is turned on,
 /// and Off from a page ends only that page's preview (another page's stays).
 #[tauri::command]
-fn combat_preview(on: bool, mode: Option<String>, app: tauri::AppHandle) {
+fn combat_preview(on: bool, mode: Option<String>, hidden: Option<Vec<String>>, app: tauri::AppHandle) {
     use std::sync::atomic::Ordering::Relaxed;
     let Some(of) = (match mode.as_deref() { None => Some(live::PV_ALL), Some(m) => live::preview_code(m) }) else { return };
     if !on {
@@ -793,6 +815,7 @@ fn combat_preview(on: bool, mode: Option<String>, app: tauri::AppHandle) {
         live::ENABLED.store(true, Relaxed);
         save_setting(&app, "combat", true);
     }
+    if let Ok(mut h) = live::PREVIEW_HIDDEN.lock() { *h = hidden.unwrap_or_default(); }
     live::PREVIEW_OF.store(of, Relaxed);
     live::PREVIEW.store(true, Relaxed);
 }
@@ -800,7 +823,7 @@ fn combat_preview(on: bool, mode: Option<String>, app: tauri::AppHandle) {
 #[tauri::command]
 fn combat_info() -> serde_json::Value {
     let i = live::info();
-    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)) })
+    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed) })
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -981,6 +1004,8 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // (Edit HUD's drawer goes with the menu when it is dragged or folded)
+            if window.label() == "menu" && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) { menu::tell_editor(window.app_handle()); }
             // the app's window is never destroyed: the close button and Alt+F4 take it to the tray (Quit is in the tray's menu)
             if window.label() == "main" {
                 // the window got the focus (the player came back from the game): awake at once, not at the next look of the watch
@@ -1021,7 +1046,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

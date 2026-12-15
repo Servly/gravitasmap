@@ -435,7 +435,7 @@ mod tests {
             let pv: Vec<Value> = place.as_array().unwrap().clone();
             let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
             let t0 = std::time::Instant::now();
-            let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, true, 190);
+            let p = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190);
             println!("paint of place {i}: {} ms", t0.elapsed().as_millis());
             let p = p.unwrap_or_else(|| panic!("no picture for place {i}"));
             let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();

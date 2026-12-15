@@ -13,10 +13,18 @@ fn flag(v: Option<&Value>, default: bool) -> bool {
 }
 
 impl Settings {
+    /// How long this timed window stays, seconds: its own "secs" when set, else its default (combat::SECS).
+    pub fn secs(&self, key: &str) -> f64 {
+        match self.win.iter().find(|(k, _)| *k == key) {
+            Some((_, w)) if w.secs > 0 => w.secs as f64,
+            _ => combat::SECS.iter().find(|(k, _)| *k == key).map(|x| x.1).unwrap_or(0.0),
+        }
+    }
+
     pub fn to_json(&self) -> Value {
         let mut win: serde_json::Map<String, Value> = self.win.iter().map(|(k, w)| (k.to_string(), json!({
             "on": w.on, "x": w.x, "y": w.y, "dx": w.dx, "dy": w.dy, "colour": w.colour, "when": w.when,
-            "shape": [w.shape.0, w.shape.1, w.shape.2, w.shape.3], "persp": w.persp, "ground": w.ground, "size": w.size, "opacity": w.opacity, "z": w.z,
+            "shape": [w.shape.0, w.shape.1, w.shape.2, w.shape.3], "persp": w.persp, "tilt": w.tilt, "ground": w.ground, "size": w.size, "opacity": w.opacity, "z": w.z, "secs": w.secs,
         }))).collect();
         // windows of another build: written back as they were (a known window always wins)
         for (k, v) in &self.kept_win { win.entry(k.clone()).or_insert_with(|| v.clone()); }
@@ -77,10 +85,12 @@ impl Settings {
                 w.dy = saved.get("dy").and_then(Value::as_f64).map(|x| x.clamp(-100.0, 100.0)).unwrap_or(w.dy);
                 if let Some(c) = saved.get("colour").and_then(Value::as_str).filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|h| h.is_ascii_hexdigit())) { w.colour = c.to_string(); }
                 w.persp = flag(saved.get("persp"), w.persp);
+                w.tilt = saved.get("tilt").and_then(Value::as_i64).map(|g| g.clamp(0, 200)).unwrap_or(w.tilt);
                 w.ground = saved.get("ground").and_then(Value::as_i64).map(|g| g.clamp(-1, 100)).unwrap_or(w.ground);
                 w.size = saved.get("size").and_then(Value::as_i64).map(|g| if g < 0 { -1 } else { g.clamp(30, 200) }).unwrap_or(w.size);
                 w.opacity = saved.get("opacity").and_then(Value::as_i64).map(|g| if g < 0 { -1 } else { g.clamp(10, 100) }).unwrap_or(w.opacity);
                 w.z = saved.get("z").and_then(Value::as_i64).map(|g| g.clamp(-100, 100)).unwrap_or(w.z);
+                w.secs = saved.get("secs").and_then(Value::as_i64).map(|g| if g <= 0 { -1 } else { g.min(600) }).unwrap_or(w.secs);
                 if let Some(wh) = saved.get("when").and_then(Value::as_str).filter(|wh| combat::WHEN.iter().any(|(k, _)| k == wh)) { w.when = wh.to_string(); }
                 if let Some(s) = saved.get("shape").and_then(Value::as_array).filter(|s| s.len() == 4) {
                     w.shape = (s[0].as_f64().unwrap_or(0.0), s[1].as_i64().unwrap_or(0), s[2].as_i64().unwrap_or(100), s[3].as_i64().unwrap_or(100));
@@ -93,6 +103,33 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A timed window keeps the duration set for it, its own default stays until then, and the pages hold the same defaults.
+    #[test]
+    fn a_timed_windows_duration_is_its_own_until_set() {
+        let mut s = Settings::default();
+        assert_eq!((s.secs("alert"), s.secs("banner"), s.secs("shortcuts"), s.secs("modecard"), s.secs("lookwarn"), s.secs("xenoreport")), (120.0, 4.0, 10.0, 4.0, 5.0, 60.0));
+        s.apply_json(&json!({"win": {"banner": {"secs": 8}, "shortcuts": {"secs": 9999}}}));
+        assert_eq!((s.secs("banner"), s.secs("shortcuts"), s.secs("modecard")), (8.0, 600.0, 4.0));
+        let again = { let mut c = Settings::default(); c.apply_json(&s.to_json()); c };
+        assert_eq!(again.secs("banner"), 8.0);
+        s.apply_json(&json!({"win": {"banner": {"secs": -1}}}));
+        assert_eq!(s.secs("banner"), 4.0);
+        // the way the menu and Edit HUD really send it (combat_setting, then live.rs): a dotted key set into what to_json gave, then apply_json
+        let send = |s: &mut Settings, key: &str, v: serde_json::Value| { let mut cur = s.to_json(); crate::live::set_path(&mut cur, key, v); s.apply_json(&cur); };
+        let mut m = Settings::default();
+        send(&mut m, "win.banner.secs", json!(9));
+        send(&mut m, "win.alert.secs", json!(45));
+        assert_eq!((m.secs("banner"), m.secs("alert"), m.to_json()["win"]["banner"]["secs"].as_i64()), (9.0, 45.0, Some(9))); // (the pages read it from here)
+        send(&mut m, "win.banner.when", json!("ext"));
+        assert_eq!(m.secs("banner"), 9.0); // (another setting of the window leaves it)
+        send(&mut m, "win.banner.secs", json!(-1));
+        assert_eq!((m.secs("banner"), m.secs("alert")), (4.0, 45.0));
+        send(&mut m, "report_s", json!(45));
+        assert_eq!(m.to_json()["report_s"].as_f64(), Some(45.0));
+        let page = include_str!("../../src/hudgroups.js");
+        for (key, secs) in combat::SECS { assert!(page.contains(&format!("{key}: {}", *secs as i64)), "hudgroups.js SECS does not say {key}: {secs}"); }
+    }
 
     /// A window this build does not have (as the Lookout windows were for 0.9.77; made-up keys since 0.9.78 has them again): no ghost window, and its saved settings are written back unchanged.
     #[test]
@@ -120,6 +157,25 @@ mod tests {
         assert_eq!(t.to_json(), out);
         // defaults without any foreign window write nothing extra
         assert!(Settings::default().to_json()["win"].get("oldwin").is_none());
+    }
+
+    /// Each window leans as much as it is set to: kept, limited, and off (as before this setting) still means flat.
+    #[test]
+    fn a_windows_perspective_amount_is_kept() {
+        let mut s = Settings::default();
+        let of = |s: &Settings| { let w = &s.win.iter().find(|(k, _)| *k == "fight").unwrap().1; (w.persp, w.tilt, w.lean()) };
+        assert_eq!(of(&s), (true, 100, 1.0));
+        s.apply_json(&json!({"win": {"fight": {"tilt": 60}}}));
+        assert_eq!(of(&s), (true, 60, 0.6));
+        s.apply_json(&json!({"win": {"fight": {"tilt": 999}}}));
+        assert_eq!(of(&s), (true, 200, 2.0));
+        // settings saved by an earlier version: perspective switched off, no amount
+        let mut old = Settings::default();
+        old.apply_json(&json!({"win": {"fight": {"persp": false}}}));
+        assert_eq!(of(&old), (false, 100, 0.0));
+        let mut again = Settings::default();
+        again.apply_json(&s.to_json());
+        assert_eq!(of(&again), (true, 200, 2.0));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use crate::host::Host;
 use crate::hud::anim::{self, Turn};
 use crate::hud::bootfx::{self, Boot};
 use crate::hud::paint::Picture;
-use crate::hud::{pieces, place};
+use crate::hud::{pieces, place, slots as place_slots};
 use crate::overlay::{self, Game, Win};
 use serde::Serialize;
 use serde_json::Value;
@@ -38,8 +38,9 @@ pub static PVP_BUILD: AtomicBool = AtomicBool::new(true);
 pub static HOVER_HIDE: AtomicBool = AtomicBool::new(true);
 /// Preview: made-up fights on the windows (switched from the app's window)
 pub static PREVIEW: AtomicBool = AtomicBool::new(false);
-/// 0.9.81: whose windows the Preview shows (Burak: "each mode its own preview"). PV_ALL = every window, the GRAVITAS menu's Tests card as before;
-/// the others come from each mode's page in the app and show only that mode's windows (host::preview_kind says which window is whose).
+/// 0.9.81: whose windows the Preview shows (Burak: "each mode its own preview"). PV_ALL = every window (no control asks for it any more);
+/// each mode's page in the app shows that mode's windows only (host::preview_kind says which window is whose), and the GRAVITAS menu's Tests
+/// card shows what one Edit HUD tab shows (PV_HUD, with PREVIEW_HIDDEN).
 pub static PREVIEW_OF: AtomicU8 = AtomicU8::new(0);
 pub const PV_ALL: u8 = 0;
 pub const PV_COMBAT: u8 = 1;
@@ -48,13 +49,16 @@ pub const PV_DB: u8 = 3;
 pub const PV_PVP: u8 = 4;
 pub const PV_LK: u8 = 5;
 pub const PV_SL: u8 = 6;
+/// What an Edit HUD tab shows: every window with made-up data, but the ones the menu lists in PREVIEW_HIDDEN.
+pub const PV_HUD: u8 = 7;
+pub static PREVIEW_HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// A page's name for its preview (combatui.js) to the number above; None = not a preview.
 pub fn preview_code(name: &str) -> Option<u8> {
-    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), "sl" => Some(PV_SL), _ => None }
+    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), "sl" => Some(PV_SL), "hud" => Some(PV_HUD), _ => None }
 }
 /// ...and back, for combat_info (each page's switch is on only for its own preview).
 pub fn preview_name(of: u8) -> &'static str {
-    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", PV_SL => "sl", _ => "all" }
+    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", PV_SL => "sl", PV_HUD => "hud", _ => "all" }
 }
 /// What the menu (or the app's window) asked for, done by this thread: the keys' jobs ("reset", "clear", "report", "hide", "claims", "flip") and
 /// settings changes ("opacity" = 80, or "win.status.on" = false).
@@ -71,6 +75,8 @@ pub static OPS: Mutex<Vec<(String, Value)>> = Mutex::new(Vec::new());
 pub static EDIT: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 /// Where each window is on the game's screen (for the on-screen editor): {"gx","gy","gw","gh","wins":[{key,x,y,w,h,colour,on}]}.
 pub static EDITRECTS: Mutex<Value> = Mutex::new(Value::Null);
+/// Windows the on-screen editor does not show now (its mode tabs and check boxes): only Edit HUD leaves them out (host.rs).
+pub static EDIT_HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const EDIT_FOR: Duration = Duration::from_secs(20);
 /// Edit HUD shows every window with made-up data for this long at most (it can be switched on again)
 const EDIT_MAX: Duration = Duration::from_secs(600);
@@ -88,7 +94,7 @@ fn round1(v: f64) -> f64 {
 pub static LOOKINFO: Mutex<String> = Mutex::new(String::new());
 
 /// "win.status.on" = false into the settings' JSON.
-fn set_path(root: &mut Value, path: &str, v: Value) {
+pub(crate) fn set_path(root: &mut Value, path: &str, v: Value) {
     let mut cur = root;
     let parts: Vec<&str> = path.split('.').collect();
     for (i, p) in parts.iter().enumerate() {
@@ -136,6 +142,8 @@ struct Slot {
     rel: (i32, i32),
     /// where the next window on its plane starts
     vend: Option<f64>,
+    /// a panel's perspective applies where it stands (Edit HUD's slider)
+    slant: bool,
     /// the window's own picture (premultiplied RGBA) and the same as BGRA for the overlay window
     own: Picture,
     own_bgra: Vec<u8>,
@@ -221,6 +229,7 @@ fn run() {
     let mut hidden_since = Instant::now();
     let mut map_id = 0u64;
     let mut slots: HashMap<String, Slot> = HashMap::new();
+    let mut columns: (String, place_slots::Slots) = (String::new(), Default::default()); // (each window's start on its plane, and what it was taken with)
     let mut last_draw = Instant::now() - DRAW_EVERY;
     let mut save_at: Option<Instant> = None; // (a settings save waiting for the changes to stop)
     let mut last_anim = Instant::now();
@@ -281,7 +290,8 @@ fn run() {
         h.edit = EDIT.lock().ok().and_then(|e| e.as_ref().filter(|(_, t)| t.elapsed() < EDIT_FOR).map(|(k, _)| k.clone()));
         // the menu open = the on-screen editor: every window that is on shows (with made-up data) so each can be moved with the mouse
         // (only while the menu window is really on screen, and for 10 minutes at most: made-up data must never stay over a real game)
-        let editing_all = crate::menu::is_open() && crate::menu::edit_hud() && crate::menu::window_visible();
+        // (and only after the editor has said which windows its tab leaves out: drawing before that showed everything for a moment, then hid most)
+        let editing_all = crate::menu::is_open() && crate::menu::edit_hud() && crate::menu::window_visible() && crate::menu::edit_ready();
         if editing_all {
             let since = *edit_plus_since.get_or_insert_with(Instant::now);
             if since.elapsed() > EDIT_MAX {
@@ -291,6 +301,9 @@ fn run() {
             } else if h.edit.as_deref() != Some("*") { h.edit = Some("+".into()); }
         } else { edit_plus_since = None; }
         h.edit_chip = true;
+        h.stable_places = true;
+        let hidden = EDIT_HIDDEN.lock().map(|v| v.clone()).unwrap_or_default();
+        if h.edit_hidden != hidden { h.edit_hidden = hidden; last_draw = Instant::now() - DRAW_EVERY; }
         h.combat_enabled = ENABLED.load(Ordering::Relaxed);
         h.th_on = THARGOID_ON.load(Ordering::Relaxed);
         h.foot_on = FOOT_ON.load(Ordering::Relaxed);
@@ -304,10 +317,12 @@ fn run() {
         // 3 minutes before 0.9.81, Burak: too long), so it can never stay on over a real game by mistake
         if h.preview && now_secs() - h.preview_t0 > h.set.preview_s.clamp(5, 60) as f64 { PREVIEW.store(false, Ordering::Relaxed); }
         let (pv_on, pv_of) = (PREVIEW.load(Ordering::Relaxed), PREVIEW_OF.load(Ordering::Relaxed));
-        if pv_on != h.preview || (pv_on && pv_of != h.preview_of) {
+        let pv_hidden = PREVIEW_HIDDEN.lock().map(|v| v.clone()).unwrap_or_default();
+        if pv_on != h.preview || (pv_on && (pv_of != h.preview_of || pv_hidden != h.preview_hidden)) {
             // (another mode's preview started while one was on: it starts from its beginning, with its full length)
             h.preview = pv_on;
             h.preview_of = pv_of;
+            h.preview_hidden = pv_hidden;
             h.preview_t0 = now_secs(); // the COMBAT banner shows first, then the report
             last_draw = Instant::now() - DRAW_EVERY;
         }
@@ -425,11 +440,12 @@ fn run() {
                     if !name.is_empty() { profiles.save(&name, &h.set); }
                 }
                 "reset" => {
-                    // a real reset of this window: place, colour, when, perspective, ground, size, opacity and stacking order as GRAVITAS starts it
-                    // (on or off stays as it is)
+                    // a real reset of this window: place, colour, when, perspective, ground, size, opacity, duration and stacking order as GRAVITAS
+                    // starts it (on or off stays as it is)
                     let d = crate::host::Settings::default();
                     if let Some((_, w)) = h.set.win.iter_mut().find(|(k, _)| *k == key.as_str()) {
                         if let Some((_, dw)) = d.win.iter().find(|(dk, _)| *dk == key.as_str()) { reset_window(w, dw); }
+                        if key == "report" { h.set.report_s = d.report_s; } // (the Combat Report's duration is its one setting outside the window)
                         see(&PREVIEW, &ENABLED);
                     }
                 }
@@ -440,6 +456,7 @@ fn run() {
                     for (k, w) in h.set.win.iter_mut() {
                         if let Some((_, dw)) = d.win.iter().find(|(dk, _)| dk == k) { *w = dw.clone(); }  // (everything, z too; on/off as GRAVITAS starts them)
                     }
+                    h.set.report_s = d.report_s; // (the Combat Report's duration: the other durations are the windows' own)
                     see(&PREVIEW, &ENABLED);
                 }
                 "zorder" => {
@@ -605,6 +622,9 @@ fn run() {
             }
             if ctl.looking && !h.looking { focus.look_started(); if crate::devenv::var_os("GRAVITAS_TRACE").is_some() { crate::store::log(&format!("trace free look began: gui {} hud_gui {} hold {:?}", focus.gui, focus.hud_gui, focus.hold)); } } // (free look just began: an open side panel is remembered)
             h.looking = ctl.looking;
+            // Edit HUD arranges what shows: it puts the Hide key's state away, else the editor opened on an empty screen
+            // and the windows stayed away after it was closed
+            if editing_all { ctl.key_hidden = false; }
             h.key_hidden = ctl.key_hidden;
             if let Ok(mut li) = LOOKINFO.lock() {
                 *li = format!("{} · mouse reading: {} · looking now: {} · HUD hidden by key: {}",
@@ -702,13 +722,25 @@ fn run() {
                 (Some(items), Game::Window { w, h, front, .. }) => (items.clone(), front || force, (w as f64, h as f64)),
                 _ => (Vec::new(), false, (0.0, 0.0)),
             };
+            // (not in a Preview or Edit HUD: there every window is wanted)
+            let items = if h.preview || (crate::menu::is_open() && crate::menu::edit_hud()) { items } else { chip_steps_aside(items) };
             if items.is_empty() || size.0 == 0.0 {
                 // nothing to show (not in the cockpit, free look, a map, hidden by key): the windows fade out and stay ready for a while
                 if !hide_all { hide_all = true; hidden_since = Instant::now(); }
                 if hidden_since.elapsed() > Duration::from_secs(60) { clear(&mut slots); }
             } else {
                 hide_all = false;
-                if in_front || !slots.is_empty() { layout(&h.tr, &items, size, &mut slots, if h.set.size_auto { pieces::auto_pct(size.1) } else { h.set.size_pct as f64 } / 100.0, h.set.bg, &h.set.win.iter().map(|(k, w)| (k.to_string(), (w.persp, w.ground, w.size, w.opacity, w.z))).collect(), &mut an.boot); }
+                if in_front || !slots.is_empty() {
+                    let user_scale = if h.set.size_auto { pieces::auto_pct(size.1) } else { h.set.size_pct as f64 } / 100.0;
+                    let look: HashMap<String, (f64, i64, i64, i64, i64)> = h.set.win.iter().map(|(k, w)| (k.to_string(), (w.lean(), w.ground, w.size, w.opacity, w.z))).collect();
+                    // each window's own start, taken again only when what can change a window's height changes
+                    let now_key = format!("{}|{}x{}|{hud_lang}|{:?}", h.set.to_json(), size.0, size.1, h.key_texts.iter().collect::<std::collections::BTreeMap<_, _>>());
+                    if columns.0 != now_key {
+                        let frame = h.layout_frame(now_secs());
+                        columns = (now_key, column_slots(&h.tr, &frame, size, user_scale, h.set.bg, &look));
+                    }
+                    layout(&h.tr, &items, size, &mut slots, user_scale, h.set.bg, &look, &columns.1, &mut an.boot);
+                }
                 // (written AFTER the layout, so the boxes of the editor are where the windows are NOW: written before it they lagged one move behind)
                 if crate::menu::is_open() && crate::menu::edit_hud() {
                     let g = match game { Game::Window { x, y, w, h, .. } => (x, y, w, h), _ => (0, 0, 0, 0) };
@@ -716,7 +748,7 @@ fn run() {
                     let ord = stack_order(slots.iter().filter(|(k, sl)| sl.own.w > 0 && k.as_str() != "editchip").map(|(k, sl)| (k.as_str(), sl.z, sl.own.w as i64 * sl.own.h as i64)).collect());
                     let wins: Vec<Value> = ord.iter().filter_map(|k| slots.get(k).map(|sl| (k, sl))).map(|(k, sl)| {
                         let col = h.set.win.iter().find(|(wk, _)| *wk == k.as_str()).map(|(_, w)| w.colour.clone()).unwrap_or_default();
-                        serde_json::json!({"key": k, "x": sl.rel.0, "y": sl.rel.1, "w": sl.own.w, "h": sl.own.h, "colour": col, "z": sl.z})
+                        serde_json::json!({"key": k, "x": sl.rel.0, "y": sl.rel.1, "w": sl.own.w, "h": sl.own.h, "colour": col, "z": sl.z, "slant": sl.slant})
                     }).collect();
                     if let Ok(mut r) = EDITRECTS.lock() { *r = serde_json::json!({"gx": g.0, "gy": g.1, "gw": g.2, "gh": g.3, "wins": wins}); }
                 }
@@ -833,13 +865,26 @@ fn set_info(windows: usize, shown: usize, gui: i64, error: &str) {
     }
 }
 
+/// Each window's start on its plane, from a frame with every window up (hud/slots.rs), painted at the sizes the player set.
+fn column_slots(tr: &crate::i18n::I18n, frame: &[Value], size: (f64, f64), user_scale: f64, bg: bool, look: &HashMap<String, (f64, i64, i64, i64, i64)>) -> place_slots::Slots {
+    let (w, h) = size;
+    place_slots::slots(frame, w, h, |a, p, v0| {
+        let k = a[0].as_str()?;
+        let sh = a[5].as_array().map(|v| (v[0].as_f64().unwrap_or(0.0), v[1].as_i64().unwrap_or(0), v[2].as_i64().unwrap_or(100), v[3].as_i64().unwrap_or(100))).unwrap_or((0.0, 0, 100, 100));
+        let (pe, gl, sz, _, _) = look.get(k).copied().unwrap_or((1.0, -1, -1, -1, 0));
+        let s = pieces::scale(h, if sz > 0 { sz as f64 / 100.0 } else { user_scale });
+        let (bg_w, ga) = match gl { 0 => (false, 190u8), g if g > 0 => (true, (g as f64 * 2.55).round() as u8), _ => (bg, 190u8) };
+        place::paint(tr, &a[1], a[2].as_f64().unwrap_or(0.0), a[3].as_f64().unwrap_or(0.0), a[4].as_str().unwrap_or("#ff7100"), sh, Some(p), Some(v0), s, w, h, bg_w, pe, ga)?.vend
+    })
+}
+
 /// Make (or keep) every window's picture. A window is drawn again only when what decides its picture changed.
-fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut HashMap<String, Slot>, user_scale: f64, bg: bool, look: &HashMap<String, (bool, i64, i64, i64, i64)>, boot: &mut Option<Boot>) {
+fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut HashMap<String, Slot>, user_scale: f64, bg: bool, look: &HashMap<String, (f64, i64, i64, i64, i64)>, columns: &place_slots::Slots, boot: &mut Option<Boot>) {
     let (w, h) = size;
     let s0 = pieces::scale(h, user_scale);
     let mut cursor: HashMap<String, f64> = HashMap::new();
     let mut keep: Vec<String> = Vec::new();
-    for it in items {
+    for it in place_slots::ordered(items, columns) {
         let Some(a) = it.as_array() else { continue };
         let Some(k) = a[0].as_str() else { continue };
         let m = &a[1];
@@ -853,9 +898,10 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
         let group = a[7].clone();
         let v0 = place_v.as_ref().and_then(|p| {
             let ck = place::cursor_key(p)?;
-            cursor.get(&ck).copied().or_else(|| place::start_of(p, w, h))
+            let after = cursor.get(&ck).copied().or_else(|| place::start_of(p, w, h))?;
+            Some(place_slots::start(columns, k, &ck, after))
         });
-        let (pe, gl, sz, op, zz) = look.get(k).copied().unwrap_or((true, -1, -1, -1, if k == "editchip" { 1000 } else { 0 }));
+        let (pe, gl, sz, op, zz) = look.get(k).copied().unwrap_or((1.0, -1, -1, -1, if k == "editchip" { 1000 } else { 0 }));
         // this window's own size, or the one for all windows
         let s = if sz > 0 { pieces::scale(h, sz as f64 / 100.0) } else { s0 };
         // the dark ground of this window: its own level, or the global switch at the plugin's level
@@ -880,6 +926,7 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
                     group: Value::Null,
                     rel: (0, 0),
                     vend: None,
+                    slant: false,
                     own: Picture { w: 0, h: 0, x: 0, y: 0, rgba: Vec::new() },
                     own_bgra: Vec::new(),
                     tick: None,
@@ -899,6 +946,7 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
             slot.rel = (p.pic.x, p.pic.y);
             slot.key = key;
             slot.vend = p.vend;
+            slot.slant = p.slant;
             slot.tick = tick;
         } else if let Some(sl) = slots.get_mut(k).filter(|sl| sl.tick != tick) {
             if let Some(p) = place::patch(tr, m, xp, yp, col, sh, place_v.as_deref(), v0, s, w, h, bg_w, pe, ga) {
@@ -918,7 +966,7 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
             sl.op = if op > 0 { op as f32 / 100.0 } else { -1.0 };
             sl.z = zz;
             if let (Some(p), Some(v)) = (&place_v, sl.vend) {
-                if let Some(ck) = place::cursor_key(p) {
+                if let Some(ck) = place::cursor_key(p).filter(|_| place_slots::takes_room(columns, k)) {
                     cursor.insert(ck, v);
                 }
             }
@@ -1070,6 +1118,14 @@ fn animate(slots: &mut HashMap<String, Slot>, game: Game, an: &mut Anim, dt_ms: 
     busy
 }
 
+/// A report lies where the PVP chip does: the chip is left out while a report is up, so nothing lies over the report's first lines.
+fn chip_steps_aside(mut items: Vec<Value>) -> Vec<Value> {
+    if items.iter().any(|a| matches!(a[0].as_str(), Some("report" | "xenoreport" | "debrief")) && !a[1].is_null()) {
+        items.retain(|a| a[0].as_str() != Some("pvp"));
+    }
+    items
+}
+
 /// The windows from the bottom to the top: the player's z first (higher = more in front), then the larger window below the smaller one (so a small
 /// card is never lost under a big one), then the key (so the order is always the same).
 fn stack_order(mut v: Vec<(&str, i64, i64)>) -> Vec<String> {
@@ -1077,13 +1133,13 @@ fn stack_order(mut v: Vec<(&str, i64, i64)>) -> Vec<String> {
     v.into_iter().map(|(k, _, _)| k.to_string()).collect()
 }
 
-/// "Default position" of one window: place, colour, when, perspective, ground, size, opacity and stacking order back to GRAVITAS's defaults.
+/// "Default position" of one window: place, colour, when, perspective, ground, size, opacity, duration and stacking order back to GRAVITAS's defaults.
 /// On/off and the shape stay as they are.
 fn reset_window(w: &mut crate::combat::WinCfg, d: &crate::combat::WinCfg) {
     w.x = d.x; w.y = d.y; w.dx = 0.0; w.dy = 0.0;
     w.colour = d.colour.clone();
     w.when = d.when.clone();
-    w.persp = d.persp; w.ground = d.ground; w.size = d.size; w.opacity = d.opacity; w.z = d.z;
+    w.persp = d.persp; w.tilt = d.tilt; w.ground = d.ground; w.size = d.size; w.opacity = d.opacity; w.z = d.z; w.secs = d.secs;
 }
 
 /// "To front" / "To back" (the keys' z): one more than the highest, or one less than the lowest, of all the windows. At the end of the range
@@ -1106,10 +1162,11 @@ mod tests {
         let d = crate::host::Settings::default();
         let mut s = crate::host::Settings::default();
         let (_, w) = s.win.iter_mut().find(|(k, _)| *k == "fight").unwrap();
-        w.x = 50.0; w.y = 50.0; w.dx = 9.0; w.dy = -9.0; w.colour = "#00ff00".into(); w.when = "always".into(); w.persp = false; w.ground = 40; w.size = 150; w.opacity = 30; w.z = 5; w.on = false;
+        w.x = 50.0; w.y = 50.0; w.dx = 9.0; w.dy = -9.0; w.colour = "#00ff00".into(); w.when = "always".into(); w.persp = false; w.tilt = 40; w.ground = 40; w.size = 150; w.opacity = 30; w.z = 5; w.secs = 33; w.on = false;
         let dw = &d.win.iter().find(|(k, _)| *k == "fight").unwrap().1;
         reset_window(w, dw);
         assert_eq!((w.x, w.y, w.dx, w.dy, w.colour.as_str(), w.when.as_str(), w.persp, w.ground, w.size, w.opacity, w.z), (dw.x, dw.y, 0.0, 0.0, "#ff7100", "ext", true, -1, -1, -1, 0));
+        assert_eq!((w.tilt, w.secs), (100, -1));
         assert!(!w.on, "on/off is not part of the position");
     }
 
@@ -1133,6 +1190,16 @@ mod tests {
     }
 
     #[test]
+    fn the_pvp_chip_steps_aside_for_a_report() {
+        use serde_json::json;
+        let keys = |v: Vec<serde_json::Value>| v.iter().map(|a| a[0].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let up = vec![json!(["report", {"title": "r"}]), json!(["pvp", {"title": "p"}]), json!(["bounty", {}])];
+        assert_eq!(keys(chip_steps_aside(up)), vec!["report", "bounty"]);
+        let none = vec![json!(["report", null]), json!(["pvp", {"title": "p"}])];
+        assert_eq!(keys(chip_steps_aside(none)), vec!["report", "pvp"]);
+    }
+
+    #[test]
     fn ship_ids_get_the_games_names() {
         let n = ship_names();
         assert_eq!(n.get("python_nx").map(String::as_str), Some("Python Mk II"));
@@ -1153,7 +1220,7 @@ mod tests {
         std::fs::create_dir_all(&out).unwrap();
         for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0)] {
             let mut slots = HashMap::new();
-            layout(&tr, &best, (w, h), &mut slots, 0.9, false, &HashMap::new(), &mut None);
+            layout(&tr, &best, (w, h), &mut slots, 0.9, false, &HashMap::new(), &Default::default(), &mut None);
             assert!(slots.len() >= 6, "{} windows", slots.len());
             let mut pm = tiny_skia::Pixmap::new(w as u32, h as u32).unwrap();
             pm.fill(tiny_skia::Color::from_rgba8(30, 40, 60, 255));

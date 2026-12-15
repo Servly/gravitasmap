@@ -137,6 +137,7 @@ fn engine_run(name: &str) -> Result<usize, String> {
     host.set.claims_note = false; // (the plugin's report has no Claims note)
     host.set.standby_chip = true; // (the plugin has the STANDBY chip)
     host.set.live_key_hints = false; // (the plugin's footers name its fixed Ctrl+Shift+F7..F12)
+    host.plugin_menu_rule = true; // (the plugin stayed "out of the game" after a menu until a jump or a landing: the HUD stayed away)
     match fx.doc["variant"].as_str() {
         Some("wing") => {
             host.set.bonds = true;
@@ -237,6 +238,7 @@ fn engine_run_tail(name: &str) -> Result<usize, String> {
     host.set.claims_note = false; // (the plugin's report has no Claims note)
     host.set.standby_chip = true; // (the plugin has the STANDBY chip)
     host.set.live_key_hints = false; // (the plugin's footers name its fixed Ctrl+Shift+F7..F12)
+    host.plugin_menu_rule = true; // (the plugin stayed "out of the game" after a menu until a jump or a landing: the HUD stayed away)
     match fx.doc["variant"].as_str() {
         Some("wing") => {
             host.set.bonds = true;
