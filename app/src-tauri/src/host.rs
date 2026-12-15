@@ -149,6 +149,8 @@ pub struct Host {
     key_lk: bool,
     /// the galaxy map is open while a Slingshot route is flown: its card stays
     sl_keep: bool,
+    /// WAYPOINTS: its windows stay up out of the ship too (in the SRV, on foot) while it is on and the game is in front
+    wp_keep: bool,
     /// Preview: made-up fights on the windows (from the settings), and when it was turned on (the COMBAT banner shows first)
     pub preview: bool,
     pub preview_t0: f64,
@@ -240,6 +242,7 @@ impl Host {
             only_chip: false,
             key_lk: false,
             sl_keep: false,
+            wp_keep: false,
             preview: false,
             preview_t0: 0.0,
             preview_of: crate::live::PV_ALL,
@@ -467,10 +470,13 @@ impl Host {
         // SLINGSHOT stays up in the galaxy map (GuiFocus 6): that is where the copied name is pasted
         let sl_keep = crate::slingshot::armed() && !self.game_menu && self.set.win.iter().any(|(k, w)| *k == "slingshot" && w.on) && (self.gui == 6 || self.guess_gui == Some(6));
         self.sl_keep = sl_keep;
+        // WAYPOINTS: the SRV and on foot have no cockpit flag, but the places and the compass are for exactly there (they draw only with something to show)
+        let wp_keep = crate::waypoints::armed() && !self.game_menu && self.in_game != Some(false) && self.set.win.iter().any(|(k, w)| (*k == "waypoints" || *k == "wpcompass" || *k == "wpmap") && w.on);
+        self.wp_keep = wp_keep;
         if !self.in_cockpit() && !foot_card && shown.is_none() && !self.preview && !editing {
             self.need_boot = true;
             self.keys_shown = false; // (the HUD hides: nothing more is asked of the engine; the Keys card comes again with the HUD)
-            if !chip_on && !lk_keep { return t; }
+            if !chip_on && !lk_keep && !wp_keep { return t; }
             self.only_chip = true; // (the player asked for Claims: that chip alone shows)
         }
         if !self.keys_shown {
@@ -625,12 +631,14 @@ impl Host {
             let is_pvp = *key == "pvp";
             let is_lk = *key == "lookout" || *key == "lookwarn";
             let is_sl = *key == "slingshot";
+            let is_wp = *key == "waypoints" || *key == "wpcompass" || *key == "wpmap";
             let touched = edit.as_deref().is_some() || self.pv(preview_kind(key)); // (a mode's preview touches only its own windows)
             if self.key_lk && !is_lk && !(*key == "modecard" && chip_now) { continue; } // (hidden by key: Local Instance only, and the Claims chip while it shows)
-            if (foot_only || self.only_chip) && *key != "modecard" && !(is_lk && self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) && !(is_sl && self.sl_keep) { continue; }
+            if (foot_only || self.only_chip) && *key != "modecard" && !(is_lk && self.lk.armed && crate::live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed)) && !(is_sl && self.sl_keep) && !(is_wp && self.wp_keep) { continue; }
             // (the System Map is the Map page's own window, not one of Combat's: Combat Mode off leaves it on)
-            if !self.combat_enabled && !is_th && !is_db && !is_pvp && !is_lk && !is_sl && *key != "modecard" && *key != "sysmap" && !touched { continue; }
+            if !self.combat_enabled && !is_th && !is_db && !is_pvp && !is_lk && !is_sl && !is_wp && *key != "modecard" && *key != "sysmap" && !touched { continue; }
             if is_sl && !crate::slingshot::armed() && !touched { continue; }
+            if is_wp && !crate::waypoints::armed() && !touched { continue; }
             if is_pvp && !self.pvp.on && !touched { continue; }
             if is_lk && !self.lk.armed { continue; } // (0.9.81: a Preview too: Local Instance's windows show only while it is on, Burak: "only the panels he turned on")
             if is_db && !self.db.on && !touched { continue; }
@@ -669,6 +677,12 @@ impl Host {
                 // SLINGSHOT: the next stop of the neutron route; made-up data while placed or in Preview
                 if w.on || editing {
                     m = crate::slingshot::card(&self.tr, editing || self.pv(crate::live::PV_SL));
+                }
+            } else if is_wp {
+                // WAYPOINTS: this body's saved places and the compass to the guided one; made-up places while placed or in Preview
+                if w.on || editing {
+                    let sample = editing || self.pv(crate::live::PV_WP);
+                    m = match *key { "waypoints" => crate::waypoints::list_card(&self.tr, sample), "wpmap" => crate::waypoints::map_card(&self.tr, sample), _ => crate::waypoints::compass_card(&self.tr, sample) };
                 }
             } else if is_lk {
                 // LOOKOUT: the commanders in your instance (the game's netLog and the Journal's names); made-up data while placed or in Preview
@@ -847,7 +861,7 @@ pub fn format_ts(secs: i64) -> String {
 pub fn preview_kind(key: &str) -> u8 {
     use crate::live::{PV_ALL, PV_COMBAT, PV_DB, PV_LK, PV_PVP, PV_TH};
     if crate::thargoid::is_key(key) { PV_TH } else if crate::dbcard::is_key(key) { PV_DB } else if key == "pvp" { PV_PVP }
-    else if key == "lookout" || key == "lookwarn" { PV_LK } else if key == "slingshot" { crate::live::PV_SL } else if key == "sysmap" { PV_ALL } else { PV_COMBAT }
+    else if key == "lookout" || key == "lookwarn" { PV_LK } else if key == "slingshot" { crate::live::PV_SL } else if key == "waypoints" || key == "wpcompass" || key == "wpmap" { crate::live::PV_WP } else if key == "sysmap" { PV_ALL } else { PV_COMBAT }
 }
 
 impl Host {

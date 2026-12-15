@@ -13,7 +13,7 @@ const VK_RWIN: u32 = 0x5C;
 /// The jobs, in the plugin's order. Only the menu has a key to begin with (Ctrl+Shift+K: the game uses no K, and G, the first default, got in the way of
 /// the game's own G binds): the others are in the menu as buttons, and a key for any of them can be set under Key Bindings (and taken away again). The plugin's own
 /// keys were Ctrl+Shift+F7 to F12 (offered there as each job's default choice).
-pub const JOBS: [&str; 20] = ["flip", "report", "reset", "clear", "hide", "claims", "report_clear", "claims_restore", "claims_show", "menu", "app", "map_up", "map_left", "map_down", "map_right", "map_zin", "map_zout", "map_fit", "map_show", "map_site"];
+pub const JOBS: [&str; 23] = ["flip", "report", "reset", "clear", "hide", "claims", "report_clear", "claims_restore", "claims_show", "menu", "app", "map_up", "map_left", "map_down", "map_right", "map_zin", "map_zout", "map_fit", "map_show", "map_site", "wp_save", "wp_next", "wp_clear"];
 
 /// The jobs the windows' footers and the Keys card talk about (the key a footer shows is always the one set for its job).
 pub const HINT_JOBS: [&str; 7] = ["flip", "report", "reset", "clear", "hide", "claims", "report_clear"];
@@ -63,6 +63,10 @@ pub fn default_text(job: &str) -> &'static str {
         "map_zin" => "Ctrl+Shift+NumAdd",
         "map_zout" => "Ctrl+Shift+NumSub",
         "map_fit" => "Ctrl+Shift+Num0",
+        // WAYPOINTS: save where you stand, the next place of this body, let the guide go
+        "wp_save" => "Ctrl+Shift+Num1",
+        "wp_next" => "Ctrl+Shift+Num2",
+        "wp_clear" => "Ctrl+Shift+Num3",
         _ => "",
     }
 }

@@ -80,6 +80,7 @@
   var DWINS = named(["inputs"]);   // (the "debrief" report window is gone, Burak 8 and 9 Dec 2026: Debrief keeps no record)
   // the PVP page's own window
   var PWINS = named(["pvp"]);
+  var WPWINS = named(["waypoints", "wpcompass", "wpmap"]);   // (the Waypoints page's three windows)
   var SWINS = named(["slingshot"]);   // (on the app's Slingshot page only: the GRAVITAS menu keeps its own list)
   // the keys' jobs that are worth a button (flip free look is not: the game's own button does that)
   var ACTS = [["reset", "menu.act.reset"], ["clear", "menu.act.clear"], ["report", "menu.act.report"], ["hide", "menu.act.hide"], ["claims", "menu.act.claims"], ["claims_show", "menu.act.claims_show"], ["claims_restore", "menu.act.claims_restore"], ["report_clear", "menu.act.report_clear"]];
@@ -295,15 +296,15 @@
       // 0.9.81 (Burak: "the default style for every similar content"): every window list on the app's pages has these short rows (shortRows),
       // Thargoid, Debrief, PVP and Local Instance too. The GRAVITAS menu over the game keeps the full rows.
       var cb = which === "cb", short = cb || shortRows;
-      var li = which === "li", pv = which === "pvp", db = which === "db" || pv, th = which === "th" || db, mp = which === "map", sl = which === "sl";
-      var list = sl ? SWINS : cb ? WINS.filter(function (x) { return ["sysmap", "lookout", "lookwarn"].indexOf(x[0]) < 0; }) : li ? WINS.filter(function (x) { return x[0] === "lookout" || x[0] === "lookwarn"; }) : mp ? [["sysmap", "System Map"]] : pv ? PWINS : which === "db" ? DWINS : th ? TWINS : WINS;
-      var c = card(sl ? "sl.ui.win" : li ? "page.instance.win" : mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
+      var li = which === "li", pv = which === "pvp", db = which === "db" || pv, th = which === "th" || db, mp = which === "map", sl = which === "sl", wp = which === "wp";
+      var list = wp ? WPWINS : sl ? SWINS : cb ? WINS.filter(function (x) { return ["sysmap", "lookout", "lookwarn"].indexOf(x[0]) < 0; }) : li ? WINS.filter(function (x) { return x[0] === "lookout" || x[0] === "lookwarn"; }) : mp ? [["sysmap", "System Map"]] : pv ? PWINS : which === "db" ? DWINS : th ? TWINS : WINS;
+      var c = card(wp ? "wp.ui.win" : sl ? "sl.ui.win" : li ? "page.instance.win" : mp ? "map.ov.pos" : pv ? "menu.pvp.windows" : db ? "menu.db.windows" : th ? "menu.th.windows" : "menu.combat.windows", p);
       var need = mk("p", "note"); c.appendChild(need);
       // 0.9.81, the app's Thargoid and PVP pages: the note says where Edit HUD is (a button in the GRAVITAS menu over the game, opened by its key)
-      var keyNote = inMenu ? null : shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : shortRows && sl ? "sl.wnote.app" : null;   // (+ "0": the same without the key)
+      var keyNote = inMenu ? null : shortRows && which === "th" ? "th.wnote.app" : shortRows && pv ? "pvp.wnote.app" : shortRows && which === "db" ? "db.wnote.app" : shortRows && li ? "li.wnote.app" : shortRows && sl ? "sl.wnote.app" : shortRows && wp ? "wp.wnote.app" : null;   // (+ "0": the same without the key)
       if (keyNote && !menuKeyAsked && invoke) { menuKeyAsked = true; invoke("hotkeys_get").then(function (a) { (a || []).forEach(function (k) { if (k[0] === "menu" && k[1]) menuKey = k[1]; }); }).catch(function () {}); }
-      renders.push(function () { need.textContent = keyNote ? (menuKey ? tr(keyNote, { key: menuKey }) : tr(keyNote + "0")) : mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : inMenu && (li || sl) ? tr("menu.ls.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
-      if (!th && !mp && !li && !sl && !inMenu) allTop(c);   // (in the menu these are in the Main tab: allwin)
+      renders.push(function () { need.textContent = keyNote ? (menuKey ? tr(keyNote, { key: menuKey }) : tr(keyNote + "0")) : mp ? tr("map.ov.pnote") : pv ? tr("menu.pvp.wnote") : db ? tr("menu.db.wnote") : th ? tr("menu.th.wnote") : inMenu && (li || sl || wp) ? tr("menu.ls.wnote") : info.on ? tr("menu.w.edit") : tr("menu.w.needon"); });
+      if (!th && !mp && !li && !sl && !wp && !inMenu) allTop(c);   // (in the menu these are in the Main tab: allwin)
       // 0.9.81 (Burak, 9 Dec): Always show is ONE setting for both Local Instance windows, so the app's page has one switch above them
       // (it was in both rows: flipping one flipped the other). The GRAVITAS menu keeps it in each row.
       if (li) c.appendChild(row(tr("win.lkalways"), sw(function () { return !!info.lookout_always; }, function (n) { if (invoke) invoke("mode_set", { name: "lookout_always", on: n }); }), tr("win.lkalways.d"), "tip.win.lkalways"));
@@ -367,8 +368,8 @@
       // Preview (combat_preview with the mode: only this mode's windows, no mode is turned on) and the length, shared by all modes (preview_s).
       // Only the windows turned on show (Burak: "only the panels he turned on", host.rs draws a window only when it is on): with none on,
       // the switch says so and nothing starts. The GRAVITAS menu over the game keeps its one Tests switch (every window).
-      if (shortRows && !inMenu && (cb || th || li || sl)) {
-        var pvn = sl ? "sl" : cb ? "combat" : li ? "li" : pv ? "pvp" : which === "db" ? "db" : "th";
+      if (shortRows && !inMenu && (cb || th || li || sl || wp)) {
+        var pvn = wp ? "wp" : sl ? "sl" : cb ? "combat" : li ? "li" : pv ? "pvp" : which === "db" ? "db" : "th";
         var pg = mk("div", "ogrp", tr("win.preview.h")); c.appendChild(pg);
         var anyOn = function () { return list.some(function (x) { var w = S.win && S.win[x[0]], lk = x[0] === "lookout" || x[0] === "lookwarn"; return !!(w && w.on) && (!lk || !!info.lookout); }); };
         var pvb = sw(function () { return !!info.preview && info.preview_of === pvn; }, function (n) {
@@ -539,6 +540,27 @@
     mapwin: function (p) { SEC.windows(p, "map"); },
     liwin: function (p) { SEC.windows(p, "li"); },
     slwin: function (p) { SEC.windows(p, "sl"); },
+    /** WAYPOINTS (app 0.9.85): its two windows (short rows, a Preview) and its own switches: the mode, the nearest place on arrival, how many places the list shows */
+    wpwin: function (p) { SEC.windows(p, "wp"); },
+    wpmode: function (p) {
+      var c = card(null, p);
+      c.appendChild(row(tr("wp.mode"), sw(function () { return info.waypoints !== false; }, function (n) { if (invoke) invoke("mode_set", { name: "waypoints", on: n }); }), tr("wp.mode.d"), "tip.wp.mode"));
+      c.appendChild(row(tr("wp.auto"), sw(function () { return info.waypoints_auto !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "auto", value: n ? 1 : 0 }); }), tr("wp.auto.d"), "tip.wp.auto"));
+      var rows = mk("input", "txt"); rows.type = "number"; rows.min = 1; rows.max = 12; rows.style.width = "80px"; tip(rows, "tip.wp.rows"); rows.setAttribute("aria-label", tr("wp.rows"));
+      rows.onchange = function () { var n = Math.max(1, Math.min(12, parseInt(rows.value, 10) || 5)); rows.value = n; if (invoke) invoke("wp_setting", { key: "rows", value: n }); };
+      renders.push(function () { if (document.activeElement !== rows && info.waypoints_rows != null) rows.value = info.waypoints_rows; });
+      c.appendChild(row(tr("wp.rows"), rows, tr("wp.rows.d"), "tip.wp.rows"));
+      // the map's direction (heading up: the nose is up, or north up)
+      var dir = mk("select", "sel"); tip(dir, "tip.wp.orient"); dir.setAttribute("aria-label", tr("wp.orient"));
+      [["1", "wp.orient.head"], ["0", "wp.orient.north"]].forEach(function (o) { var e = mk("option", null, tr(o[1])); e.value = o[0]; dir.appendChild(e); });
+      dir.onchange = function () { if (invoke) invoke("wp_setting", { key: "orient", value: parseInt(dir.value, 10) }); };
+      renders.push(function () { if (document.activeElement !== dir && info.waypoints_heading_up != null) dir.value = info.waypoints_heading_up ? "1" : "0"; });
+      c.appendChild(row(tr("wp.orient"), dir, tr("wp.orient.d"), "tip.wp.orient"));
+      // Smooth Motion: between the game's readings the compass and the map move on by an estimate (off: only what the game wrote)
+      c.appendChild(row(tr("wp.smooth"), sw(function () { return info.waypoints_smooth !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "smooth", value: n ? 1 : 0 }); }), tr("wp.smooth.d"), "tip.wp.smooth"));
+      // Online Name Suggestions: the System and Body boxes of the page also ask gravitasmap.com (the typed letters, or the system name, nothing else)
+      c.appendChild(row(tr("wp.online"), sw(function () { return info.waypoints_online !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "online", value: n ? 1 : 0 }); }), tr("wp.online.d"), "tip.wp.online"));
+    },
     /** 0.9.81 (Burak, 9 Dec): what Local Instance reads, as the Debrief and PVP pages say what they read (PRIVACY.md says it in full) */
     liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); c.appendChild(mk("p", "note", tr("li.info2"))); },
     /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today. The GRAVITAS menu's

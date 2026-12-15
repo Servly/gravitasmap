@@ -51,14 +51,16 @@ pub const PV_LK: u8 = 5;
 pub const PV_SL: u8 = 6;
 /// What an Edit HUD tab shows: every window with made-up data, but the ones the menu lists in PREVIEW_HIDDEN.
 pub const PV_HUD: u8 = 7;
+/// WAYPOINTS' own preview (its two windows with made-up places)
+pub const PV_WP: u8 = 8;
 pub static PREVIEW_HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// A page's name for its preview (combatui.js) to the number above; None = not a preview.
 pub fn preview_code(name: &str) -> Option<u8> {
-    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), "sl" => Some(PV_SL), "hud" => Some(PV_HUD), _ => None }
+    match name { "all" => Some(PV_ALL), "combat" => Some(PV_COMBAT), "th" => Some(PV_TH), "db" => Some(PV_DB), "pvp" => Some(PV_PVP), "li" => Some(PV_LK), "sl" => Some(PV_SL), "wp" => Some(PV_WP), "hud" => Some(PV_HUD), _ => None }
 }
 /// ...and back, for combat_info (each page's switch is on only for its own preview).
 pub fn preview_name(of: u8) -> &'static str {
-    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", PV_SL => "sl", PV_HUD => "hud", _ => "all" }
+    match of { PV_COMBAT => "combat", PV_TH => "th", PV_DB => "db", PV_PVP => "pvp", PV_LK => "li", PV_SL => "sl", PV_WP => "wp", PV_HUD => "hud", _ => "all" }
 }
 /// What the menu (or the app's window) asked for, done by this thread: the keys' jobs ("reset", "clear", "report", "hide", "claims", "flip") and
 /// settings changes ("opacity" = 80, or "win.status.on" = false).
@@ -231,6 +233,8 @@ fn run() {
     let mut slots: HashMap<String, Slot> = HashMap::new();
     let mut columns: (String, place_slots::Slots) = (String::new(), Default::default()); // (each window's start on its plane, and what it was taken with)
     let mut last_draw = Instant::now() - DRAW_EVERY;
+    let mut wp_tick = Instant::now(); // WAYPOINTS Smooth Motion: when the estimate was last moved on
+    let mut wp_cost = Duration::from_millis(5); // what the last drawing pass took (the pace of the estimate follows it)
     let mut save_at: Option<Instant> = None; // (a settings save waiting for the changes to stop)
     let mut last_anim = Instant::now();
     let mut game = Game::NotRunning;
@@ -242,7 +246,7 @@ fn run() {
             }
         }
         // (0.9.81: a Preview keeps the loop going too: a mode's own preview shows its windows with every mode off, no mode is turned on for it)
-        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed) || PREVIEW.load(Ordering::Relaxed) || crate::slingshot::armed()) {
+        if !(ENABLED.load(Ordering::Relaxed) || THARGOID_ON.load(Ordering::Relaxed) || FOOT_ON.load(Ordering::Relaxed) || DEBRIEF_ON.load(Ordering::Relaxed) || PVP_ON.load(Ordering::Relaxed) || LOOKOUT_ON.load(Ordering::Relaxed) || PREVIEW.load(Ordering::Relaxed) || crate::slingshot::armed() || crate::waypoints::armed()) {
             crate::inputs::set_active(false);
             if !slots.is_empty() {
                 clear(&mut slots);
@@ -350,6 +354,9 @@ fn run() {
                             carry_out(&acts, &mut last_draw, &mut settle_at);
                             rec.status(Some(&v), now_secs());
                             h.th.status(h.flags, now_secs());
+                            // WAYPOINTS: the position the game wrote (read as it comes, drawn at the very next step when it changed)
+                            if crate::waypoints::feed(&v, h.flags, rewritten) { last_draw = Instant::now() - DRAW_EVERY; }
+                            if rewritten { crate::waypoints::trace::read(seen.0); } // (GRAVITAS_WP_TRACE only: times, never a position)
                             // SLINGSHOT: the tank's level while in the main ship (in the SRV or on foot these numbers are not the ship's)
                             if h.flags & (1 << 24) != 0 { if let Some(f) = v.pointer("/Fuel/FuelMain").and_then(Value::as_f64) { crate::slingshot::fuel_now(f); } }
                             h.db.status(&v, crate::debrief::parse_ts(&v, now_secs()));
@@ -561,6 +568,14 @@ fn run() {
             let mut claim_jobs: Vec<String> = if h.set.keys { pressed.iter().filter(|k| k.starts_with("claims_")).cloned().collect() } else { Vec::new() };
             pressed.retain(|k| !k.starts_with("claims_"));
             if let Ok(mut a) = ACTIONS.lock() { for k in a.drain(..) { if k.starts_with("claims_") { claim_jobs.push(k); } else { pressed.push(k); } } }
+            // WAYPOINTS: Save Here, Next and Clear Target (while its mode is on); GRAVITAS only keeps its own list, nothing is sent to the game
+            if crate::waypoints::armed() && pressed.iter().any(|k| k.starts_with("wp_")) {
+                for k in pressed.iter() {
+                    match k.as_str() { "wp_save" => { let _ = crate::waypoints::save_here(); } "wp_next" => crate::waypoints::next(), "wp_clear" => crate::waypoints::clear(), _ => {} }
+                }
+                last_draw = Instant::now() - DRAW_EVERY;
+            }
+            pressed.retain(|k| !k.starts_with("wp_"));
             for j in claim_jobs {
                 if j == "claims_restore" {
                     let b = h.claims.restore();
@@ -646,7 +661,17 @@ fn run() {
             };
             carry_out(&acts, &mut last_draw, &mut settle_at);
         }
-        if last_draw.elapsed() >= DRAW_EVERY {
+        // WAYPOINTS: between two readings of the game the picture moves on by the estimate (Smooth Motion), only while a position is being written and
+        // only when the estimate really moved (a ship standing still, or the game closed, costs nothing). The pace is three drawings' time, 25 a second
+        // at most and 10 at least: a drawing that takes long (big windows, bent) is not asked for again before the loop has had two thirds of the time
+        // for the game's files and the other windows (this thread reads Status.json and the Journal too)
+        if wp_tick.elapsed() >= (wp_cost * 3).clamp(Duration::from_millis(40), Duration::from_millis(100)) {
+            wp_tick = Instant::now();
+            if crate::waypoints::tracking() && crate::waypoints::tick() { last_draw = Instant::now() - DRAW_EVERY; }
+        }
+        let drawing = last_draw.elapsed() >= DRAW_EVERY;
+        let draw_t0 = Instant::now();
+        if drawing {
             last_draw = Instant::now();
             let now = now_secs();
             tail.poll();
@@ -661,6 +686,7 @@ fn run() {
                 if let Some(hunt) = crate::thargoid::Hunt::from_value(&v) { h.th.show(hunt, now); }
             }
             let (past, live): (Vec<_>, Vec<_>) = tail.take().into_iter().partition(|(_, live)| !*live);
+            for (v, _) in &past { crate::waypoints::journal(v); } // (the system you are in, for Save Here: the latest older line wins)
             if !past.is_empty() {
                 // the older Journals are read in the background for Claims (what you still carry, back to the last death)
                 h.claims.start(tail.folder().map(|p| p.as_path()), tail.path().map(|p| p.as_path()));
@@ -668,6 +694,7 @@ fn run() {
                 h.catch_up(&past.into_iter().map(|(v, _)| v).collect::<Vec<_>>());
             }
             for (v, _) in &live {
+                crate::waypoints::journal(v);
                 rec.journal(v, now);
                 h.handle(v, now);
                 if v.get("event").and_then(Value::as_str) == Some("Loadout") {
@@ -790,6 +817,7 @@ fn run() {
                 }
             }
         }
+        if drawing { wp_cost = draw_t0.elapsed(); }
         let dt = last_anim.elapsed().as_secs_f32() * 1000.0;
         last_anim = Instant::now();
         // the menu open counts as the game being in front: the windows stay visible while you change them
@@ -820,10 +848,11 @@ fn run() {
             if !starts.is_empty() && h.set.boot { an.boot = Some(Boot::new(t, starts, 0.8)); }
         }
         let active = animate(&mut slots, game, &mut an, dt);
+        crate::waypoints::trace::shown();
         let shown = slots.values().filter(|s| s.win.shown).count();
         set_info(slots.len(), shown, focus.hud_gui, "");
         // (15 ms while a Thargoid recording runs: Status.json is looked at that often, as the Journal is; the game itself writes it about once a second)
-        std::thread::sleep(Duration::from_millis(if active || rec.running(now_secs()) { 15 } else { 100 }));
+        std::thread::sleep(Duration::from_millis(if active || rec.running(now_secs()) || crate::waypoints::tracking() { 15 } else { 100 }));
     }
 }
 

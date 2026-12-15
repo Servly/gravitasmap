@@ -63,6 +63,7 @@ mod mapwin;
 mod controls;
 mod panelkeys;
 mod slingshot;
+mod waypoints;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -540,6 +541,59 @@ fn sling_setting(key: String, value: u64) { slingshot::setting(&key, value) }
 // Names to offer for what is typed into the destination box; a finished run's card and the folder the cards are in.
 #[tauri::command(async)]
 fn sling_names(text: String) -> Vec<String> { slingshot::names(&text) }
+
+// WAYPOINTS (waypoints/): the saved places of the app's page. Everything is GRAVITAS's own list in its own data folder; the game's files are only read.
+/// The names for a System ("system") or Body ("body") box of a place: this computer's own at once (online false), then with gravitasmap.com's (online true).
+#[tauri::command(async)]
+fn wp_suggest(kind: String, text: String, system: String, online: bool) -> serde_json::Value { waypoints::suggest(&kind, &text, &system, online) }
+#[tauri::command]
+fn wp_all() -> serde_json::Value { waypoints::view_all() }
+#[tauri::command]
+fn wp_live() -> serde_json::Value { waypoints::live() }
+#[tauri::command]
+fn wp_add() -> serde_json::Value { waypoints::add_blank() }
+#[tauri::command]
+fn wp_save_here() -> Result<serde_json::Value, String> { waypoints::save_here() }
+#[tauri::command]
+fn wp_update(id: u64, field: String, value: String) -> Result<serde_json::Value, String> { waypoints::set_field(id, &field, &value) }
+#[tauri::command]
+fn wp_delete(id: u64) -> bool { waypoints::delete(id) }
+#[tauri::command]
+fn wp_dup(id: u64) -> Option<serde_json::Value> { waypoints::duplicate(id) }
+#[tauri::command]
+fn wp_use_here(id: u64) -> Result<serde_json::Value, String> { waypoints::use_here(id) }
+#[tauri::command]
+fn wp_set_guide(id: Option<u64>) -> Result<(), String> { waypoints::set_guide(id) }
+/// The positions the game wrote on this body after the first `since` of trail `epoch` (memory only; the page's map keeps what it already has).
+#[tauri::command]
+fn wp_trail(since: u64, epoch: u64) -> serde_json::Value { waypoints::trail_json(since, epoch) }
+#[tauri::command]
+fn wp_trail_clear() { waypoints::trail_clear() }
+#[tauri::command]
+fn wp_next() { waypoints::next() }
+#[tauri::command]
+fn wp_clear() { waypoints::clear() }
+/// Two numbers pasted into a latitude or longitude box ("4.74 S 23.82 E", "4,744758; 23,822693"): both, or nothing when the text is not exactly one position.
+#[tauri::command]
+fn wp_parse(text: String) -> Option<(f64, f64)> { waypoints::geo::parse_position(&text) }
+#[tauri::command]
+fn wp_import(text: String) -> serde_json::Value { waypoints::import_text(&text) }
+/// The list as text for a file: "csv" (System, Body, Notes, Latitude, Longitude) or "json" (everything).
+#[tauri::command]
+fn wp_export(kind: String) -> String { if kind == "json" { waypoints::export_json() } else { waypoints::export_csv() } }
+/// The page's two settings: "auto" (0/1: the nearest place becomes the guide by itself) and "rows" (how many places the list window shows).
+#[tauri::command]
+fn wp_setting(key: String, value: u64) {
+    match key.as_str() {
+        "auto" => { waypoints::set_auto(value != 0); store::set(&[("waypoints_auto", serde_json::json!(value != 0))]); }
+        "rows" => { waypoints::set_rows(value); store::set(&[("waypoints_rows", serde_json::json!(value.clamp(1, 12)))]); }
+        "orient" => { waypoints::set_orient(value != 0); store::set(&[("waypoints_heading_up", serde_json::json!(value != 0))]); }
+        "trail" => { waypoints::set_trail(value != 0); store::set(&[("waypoints_trail", serde_json::json!(value != 0))]); }
+        "smooth" => { waypoints::set_smooth(value != 0); store::set(&[("waypoints_smooth", serde_json::json!(value != 0))]); }
+        "online" => { waypoints::set_online(value != 0); store::set(&[("waypoints_online", serde_json::json!(value != 0))]); }
+        _ => {}
+    }
+}
 #[tauri::command(async)]
 fn sling_run_picture(index: usize) -> Result<String, String> {
     let tr = i18n::I18n::new(&live::LANG.lock().map(|l| l.clone()).unwrap_or_else(|_| "en".into()));
@@ -790,6 +844,7 @@ fn mode_set(name: String, on: bool, app: tauri::AppHandle) {
         "pvp" => { live::PVP_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_mode", on); }
         "lookout" => { live::LOOKOUT_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_mode", on); }
         "slingshot" => { slingshot::CARD_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "slingshot_card", on); }
+        "waypoints" => { waypoints::MODE_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "waypoints_mode", on); }
         "lookout_always" => { live::LOOKOUT_ALWAYS.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_always", on); }
         "pvp_shield" => { live::PVP_SHIELD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_shield", on); }
         "pvp_build" => { live::PVP_BUILD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_build", on); }
@@ -823,7 +878,7 @@ fn combat_preview(on: bool, mode: Option<String>, hidden: Option<Vec<String>>, a
 #[tauri::command]
 fn combat_info() -> serde_json::Value {
     let i = live::info();
-    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed) })
+    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints": waypoints::armed(), "waypoints_auto": waypoints::AUTO_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_rows": waypoints::rows(), "waypoints_heading_up": waypoints::map::HEADING_UP.load(std::sync::atomic::Ordering::Relaxed), "waypoints_smooth": waypoints::SMOOTH_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_online": waypoints::names::ONLINE_ON.load(std::sync::atomic::Ordering::Relaxed) })
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -948,6 +1003,12 @@ fn main() {
                 slingshot::setting_loaded(set.get("slingshot_fuel_pct").and_then(|v| v.as_u64()), set.get("slingshot_find_fuel").and_then(|v| v.as_bool()), set.get("slingshot_card_name").and_then(|v| v.as_bool()));
             }
             if let Some(d) = sl_dir { slingshot::init(d); }
+            // WAYPOINTS: its list lives in the app's own data folder (with a copy in GRAVITAS-backup, store.rs)
+            {
+                let set = read_settings(&handle);
+                waypoints::settings_loaded(set.get("waypoints_mode").and_then(|v| v.as_bool()), set.get("waypoints_auto").and_then(|v| v.as_bool()), set.get("waypoints_rows").and_then(|v| v.as_u64()), set.get("waypoints_heading_up").and_then(|v| v.as_bool()), set.get("waypoints_smooth").and_then(|v| v.as_bool()), set.get("waypoints_online").and_then(|v| v.as_bool()), set.get("waypoints_trail").and_then(|v| v.as_bool()));
+                if let Some(d) = store::dir() { waypoints::init(d); }
+            }
             if !load_flag(&handle, "auto_update", true) {
                 if let Ok(mut s) = updater::STATE.lock() { if let Some(u) = s.as_mut() { u.auto = false; } }
             }
@@ -1046,7 +1107,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, wp_trail, wp_trail_clear])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

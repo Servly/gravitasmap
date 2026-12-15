@@ -2,6 +2,14 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.85
+- New: Waypoints. Save places on planets and moons with their system, body, a note and a latitude and longitude. GRAVITAS shows where you are and which way each place lies, as windows over your game (a list, a compass and a Waypoint Map) and on the Waypoints page, which has a List tab and a Map tab. It only reads the game's Status.json and Journal and never writes to them.
+- The Map tab shows your places and your trail on the body you are on, flat (2D) or as a tilted ground with a horizon and a globe (3D), with a quick switch between them. Click a place to see it and guide to it, click an empty spot to add a new one. Follow Me, Fit Places, Whole Body, North Up, Heading Up and a Trail switch are there too, and the Trail switch also hides the trail in the in-game map.
+- Save Here stores your position with one key press. Save Here, Next Waypoint and Clear Target have shortcuts under Waypoint Shortcuts in Key Bindings, and the nearest place is guided by itself when you come close to a body (a switch turns this off).
+- Smooth Motion: the game writes your position about once a second, so the compass and the map slide on an estimate between two readings. The estimate is never saved, and a switch shows the plain readings instead. A small step of your heading is now slid softly, and the in-game map waits a moment before it changes its zoom.
+- Online Name Suggestions: the System and Body boxes offer names from your places, your Logbook and gravitasmap.com. Only the letters you type or the system name go out, and a switch turns the online part off.
+- Local Instance: when several people join at the same moment, their names are now given in the order they arrived (right most of the time, but two names can swap), and Edit HUD has Always Show for the Local Instance window.
+
 ## 0.9.84
 - Edit HUD has a new look: a drawer on the GRAVITAS menu with a tab for each group of windows (Combat, Thargoid, PVP / Debrief, Instance, Slingshot / Map, Side Panels). Choose a window by its name tag on the screen or in the list, switch it on or off, move it, and set its size, opacity, dark background and perspective. Show With and the time a short-lived window stays are there too and match the GRAVITAS menu.
 - Every window has its own perspective slider, from flat (-1) through the game's own panel (0) to twice as far (+1). A side panel window with perspective switched off now stays flat.

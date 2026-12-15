@@ -101,10 +101,10 @@
   }
   // Favourites (0.9.81): under Modes the left menu shows only the favourites, in the player's own order (drag a button, or Alt+arrow keys).
   // A star on a card adds one (at the end) or takes it away. Only what has a page and works gets a star: not the map's tools, not the
-  // planned On Foot and Waypoints (their buttons show only while their page is open). Kept in localStorage gv_favs (an empty list is kept too).
-  var FAV = ["map", "slingshot", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "logbook"];   // (our order, for the ones that are not favourites)
+  // planned On Foot (its button shows only while its page is open). Kept in localStorage gv_favs (an empty list is kept too).
+  var FAV = ["map", "slingshot", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "waypoints", "logbook"];   // (our order, for the ones that are not favourites)
   var FAV_START = ["map", "combat", "thargoid", "instance", "bgs", "visits"];
-  var RAIL_REST = ["foot", "waypoints"];
+  var RAIL_REST = ["foot"];
   function favs() {
     var o = store.get("favs", null); if (!Array.isArray(o)) return FAV_START.slice();
     return o.filter(function (v, i) { return FAV.indexOf(v) >= 0 && o.indexOf(v) === i; });
@@ -260,6 +260,7 @@
     if (v === "hub" || v === "sync") devPoll(true);
     if ((v === "hub" || v === "logbook") && window.GVL) GVL.poke();   // (the Logbook asks Rust only while one of these two shows)
     if (window.JL) JL.view(v);   // (the Detailed Logbook runs only while its own tab shows)
+    if (v === "waypoints" && window.GVWp) GVWp.show();   // (the list and the live position are read when the page opens; while it shows it asks again by itself)
     if (v === "slingshot" && window.GVSling) GVSling.show();   // (asks once on opening; after that Rust says when something changes)
   }
   // 0.9.81: Map opens the GRAVITAS MAP window at once (no page between). Its page (#v-map) is now the Overlay page, opened by the Overlay
@@ -292,7 +293,7 @@
     ["map", [["map", "ready"], ["slingshot", "plain"], ["collisions", "ready"], ["sono", "ready"], ["lenses", "ready"]]],
     ["fight", [["combat", "plain"], ["thargoid", "plain"], ["pvp", "preview"], ["debrief", "plain"]]],
     ["foot", [["foot", "planned"]]],
-    ["intel", [["instance", "plain"], ["bgs", "plain"], ["visits", "plain"], ["waypoints", "planned"]]]
+    ["intel", [["instance", "plain"], ["bgs", "plain"], ["visits", "plain"], ["waypoints", "plain"]]]
   ];
   var TOOL = { collisions: "coll", sono: "sono", lenses: "lenses" };   // the tools of the GRAVITAS MAP window
   var PAGE = { slingshot: "slingshot", combat: "combat", thargoid: "thargoid", debrief: "debrief", pvp: "pvp", foot: "foot", bgs: "bgs", visits: "visits", instance: "instance", waypoints: "waypoints" };
@@ -568,6 +569,7 @@
     fillPane("prefs-x", ["themes", "prefsx"]);
     fillPane("map-overview", ["mapoverlay"]);             fillPane("visits-main", ["visits"]);   // (Visits has its own page since 0.9.81)
     fillPane("slingshot-main", ["slingshot", "slwin"]);
+    fillPane("waypoints-main", ["wplive", "wpmode", "wpwin", "kbwp"]);   // (0.9.85: the places, then the switches, the two windows and the three keys)
     fillPane("instance-main", ["liwin", "liinfo"]);   // the two Local Instance windows: the same rows as in Combat > Windows
     fillPane("thargoid-overview", ["thmode", "thwin", "thinfo"]); fillPane("thargoid-past", ["thpast"]);   // (0.9.81: the recordings with a folder button; the GRAVITAS menu keeps threc)
     fillPane("debrief-overview", ["dbmode", "dbwin", "dbbinds"]);   // (the Past debriefs list is not reachable from the UI for now: SEC.dbpast and the db_* commands stay)

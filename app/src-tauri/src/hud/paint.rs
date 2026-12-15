@@ -18,12 +18,12 @@ pub struct Picture {
     pub rgba: Vec<u8>,
 }
 
-fn rgb(c: &str) -> Option<(u8, u8, u8)> {
+pub(super) fn rgb(c: &str) -> Option<(u8, u8, u8)> {
     let h = c.strip_prefix('#')?;
     Some((u8::from_str_radix(h.get(0..2)?, 16).ok()?, u8::from_str_radix(h.get(2..4)?, 16).ok()?, u8::from_str_radix(h.get(4..6)?, 16).ok()?))
 }
 
-fn paint_of(c: (u8, u8, u8), a: u8) -> Paint<'static> {
+pub(super) fn paint_of(c: (u8, u8, u8), a: u8) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color_rgba8(c.0, c.1, c.2, a);
     p.anti_alias = true;
@@ -31,7 +31,7 @@ fn paint_of(c: (u8, u8, u8), a: u8) -> Paint<'static> {
 }
 
 /// The font a piece's text is drawn in: the game-style files, or (a language they lack letters for) Bahnschrift as hud.py's pil_font does.
-fn face(bold: bool, wide: bool, fallback: bool) -> &'static FontVec {
+pub(super) fn face(bold: bool, wide: bool, fallback: bool) -> &'static FontVec {
     static F: OnceLock<[FontVec; 5]> = OnceLock::new();
     let f = F.get_or_init(|| {
         let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
@@ -54,12 +54,12 @@ fn face(bold: bool, wide: bool, fallback: bool) -> &'static FontVec {
     if fallback { &f[if bold { 3 } else { 2 }] } else if wide { &f[4] } else { &f[if bold { 1 } else { 0 }] }
 }
 
-fn scale_for(font: &FontVec, px: f64) -> PxScale {
+pub(super) fn scale_for(font: &FontVec, px: f64) -> PxScale {
     let h = font.ascent_unscaled() - font.descent_unscaled();
     PxScale::from((px * h as f64 / font.units_per_em().unwrap_or(1000.0) as f64) as f32)
 }
 
-fn width_of(font: &FontVec, px: f64, s: &str) -> f64 {
+pub(super) fn width_of(font: &FontVec, px: f64, s: &str) -> f64 {
     let sc = font.as_scaled(scale_for(font, px));
     let mut prev: Option<ab_glyph::GlyphId> = None;
     s.chars().map(|c| {
@@ -208,7 +208,7 @@ pub fn picture_part(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s:
 }
 
 /// The picture over its glow (both premultiplied), into `glow`.
-fn over_glow(small: &[u8], glow: &mut [u8]) {
+pub(super) fn over_glow(small: &[u8], glow: &mut [u8]) {
     for i in (0..small.len()).step_by(4) {
         let a = small[i + 3] as u32;
         for c in 0..4 { glow[i + c] = (small[i + c] as u32 + glow[i + c] as u32 * (255 - a) / 255).min(255) as u8; }

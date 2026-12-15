@@ -264,6 +264,10 @@ pub struct Lookout {
     /// names and machines that came together and cannot be told apart: left alone, so the ones after them still bind
     unsure: HashSet<String>,
     unsure_m: HashSet<u64>,
+    /// v0.9.85: names for machines that came together with their names (a lobby, a wing that was there when I joined): the i-th name to the i-th machine,
+    /// the old way. Measured on 476 netLogs it was right 23 times of 30 (77 %, 84 % outside an operation). It never takes the place of a sure name
+    /// (`names`), is dropped with the wing, and is shown like a told name (Burak, 15 Dec: a name if there is one, Player N if not).
+    guessed: HashMap<u64, String>,
     /// recent joins: (machine, when, a Talk session)
     joins: Vec<(u64, Instant, bool)>,
     /// the newest log time read, and when it was read
@@ -310,6 +314,7 @@ impl Lookout {
         self.warn_until = None;
         self.ping.clear();
         self.names.clear();
+        self.guessed.clear();
         self.joins.clear();
         self.changed = None;
         self.op = None;
@@ -383,7 +388,7 @@ impl Lookout {
                 }
             }
             Ev::ILeft(sess) => {
-                if self.wing_sess.as_deref() == Some(sess.as_str()) { self.wing.clear(); self.wing_sess = None; self.wing_wait.clear(); self.invite = false; } // (I left the wing session: the lobby is closed, or the operation starts)
+                if self.wing_sess.as_deref() == Some(sess.as_str()) { self.wing.clear(); self.wing_sess = None; self.wing_wait.clear(); self.invite = false; self.guessed.clear(); } // (I left the wing session: the lobby is closed, or the operation starts)
                 if self.island.as_deref() == Some(sess.as_str()) {
                     // I left it: a reset, not a leave of the others
                     self.members.clear();
@@ -406,8 +411,8 @@ impl Lookout {
                 self.invite = false;
             }
             Ev::WingInviteGone => { self.invite = false; self.wing_wait.clear(); }
-            Ev::OpStart => { self.op = Some(now); self.wing.clear(); self.wing_sess = None; }
-            Ev::OpEnd => { self.op = None; self.wing.clear(); self.wing_sess = None; self.unsure.clear(); self.unsure_m.clear(); }
+            Ev::OpStart => { self.op = Some(now); self.wing.clear(); self.wing_sess = None; self.guessed.clear(); }
+            Ev::OpEnd => { self.op = None; self.wing.clear(); self.wing_sess = None; self.unsure.clear(); self.unsure_m.clear(); self.guessed.clear(); }
             Ev::Seen(id) => { if let Some(t) = t { self.seen.insert(id, t); } }
         }
         if let Some(t) = t { self.log_ref = Some((t, now)); }
@@ -442,8 +447,8 @@ impl Lookout {
         // v0.9.78: I left the wing, or I am in a new one: the names that still wait belong to the old wing, never to a newcomer
         // (the cause of a wrong name: an old name waited up to 5 minutes and went to the next machine that came in)
         match e.get("event").and_then(Value::as_str) {
-            Some("WingLeave") => { self.pending.clear(); self.added.clear(); return; }
-            Some("WingJoin") => { self.pending.clear(); self.added.clear(); }
+            Some("WingLeave") => { self.pending.clear(); self.added.clear(); self.guessed.clear(); return; }
+            Some("WingJoin") => { self.pending.clear(); self.added.clear(); self.guessed.clear(); }
             _ => {}
         }
         let mut add = |s: &str| {
@@ -494,9 +499,23 @@ impl Lookout {
                 hit = Some((*m, n.clone()));
                 break;
             }
-            let Some((m, name)) = hit else { self.diag(free.len(), unnamed.len()); return };
+            let Some((m, name)) = hit else { self.diag(free.len(), unnamed.len()); self.guess_group(now); return };
             self.names.insert(m, name.clone());
             self.pending.retain(|(n, _)| *n != name);
+        }
+    }
+
+    /// v0.9.85: what is left after the sure rule are machines and names that came together, in equal numbers: the i-th name (the Journal's order) goes to the
+    /// i-th machine (the order they came in), as it did before 0.9.78. Not kept as a sure name: a later sure name or a new wing replaces it.
+    fn guess_group(&mut self, now: Instant) {
+        let taken: HashSet<String> = self.names.values().cloned().collect();
+        let free: Vec<String> = self.pending.iter().filter(|(n, _)| !taken.contains(n)).map(|(n, _)| n.clone()).collect();
+        let me = self.me;
+        let unnamed: Vec<u64> = self.wing.iter().copied()
+            .filter(|m| Some(*m) != me && !self.names.contains_key(m) && self.wing_t.get(m).is_some_and(|t| now >= *t + SETTLE)).collect();
+        self.guessed.retain(|m, _| self.wing.contains(m) && !self.names.contains_key(m));
+        if unnamed.len() >= 2 && unnamed.len() == free.len() {
+            for (m, n) in unnamed.iter().zip(free.iter()) { self.guessed.insert(*m, n.clone()); }
         }
     }
 
@@ -703,7 +722,7 @@ impl Lookout {
             return json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "note": tx(tr, "lk.wait", &[])});
         }
         let label = |id: &u64| -> String {
-            match self.names.get(id) {
+            match self.names.get(id).or_else(|| self.guessed.get(id).filter(|g| !self.names.values().any(|v| v == *g))) {
                 Some(n) => format!("CMDR {n}"),
                 None => format!("{} {}", tx(tr, "lk.player", &[]), self.ord.get(id).copied().unwrap_or(0)),
             }
@@ -945,6 +964,60 @@ mod tests {
         l.read(W4, now + Duration::from_secs(2));
         l.bind(now + Duration::from_secs(10));
         assert!(l.names.is_empty(), "two machines came together: no guess");
+    }
+
+    #[test]
+    fn a_group_that_came_together_is_named_by_order_but_never_surely() {
+        // v0.9.85 (Burak, 15 Dec): a name if there is one, Player N if not. Two names and two machines that came together: the old way, by order.
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3, W4].join("\n"), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "A"}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "B"}), now);
+        l.bind(now + Duration::from_secs(1));
+        assert!(l.guessed.is_empty(), "not settled yet");
+        l.bind(now + Duration::from_secs(10));
+        assert!(l.names.is_empty(), "it is no sure name");
+        assert_eq!(l.guessed.get(&300000000000003).map(String::as_str), Some("A"));
+        assert_eq!(l.guessed.get(&400000000000004).map(String::as_str), Some("B"));
+        let tr = I18n::new("en");
+        let card = l.model(&tr, false, now + Duration::from_secs(10)).to_string();
+        assert!(card.contains("CMDR A") && card.contains("CMDR B"), "{card}");
+        // leaving the wing forgets them
+        l.feed_journal(&json!({"timestamp": "2026-12-06T22:59:00Z", "event": "WingLeave"}), now + Duration::from_secs(20));
+        assert!(l.guessed.is_empty());
+        let card = l.model(&tr, false, now + Duration::from_secs(21)).to_string();
+        assert!(card.contains("Player") && !card.contains("CMDR A"), "{card}");
+    }
+
+    #[test]
+    fn no_name_is_given_when_the_numbers_differ() {
+        // three names for two machines (or the other way round): nobody knows which is which, Player N
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3, W4].join("\n"), now);
+        for n in ["A", "B", "C"] { l.feed_journal(&json!({"event": "WingAdd", "Name": n}), now); }
+        l.bind(now + Duration::from_secs(10));
+        assert!(l.guessed.is_empty() && l.names.is_empty());
+    }
+
+    #[test]
+    fn a_sure_name_wins_over_a_guess() {
+        let now = Instant::now();
+        let mut l = Lookout::new();
+        l.read(&[IJ, W3, W4].join("\n"), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "A"}), now);
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "B"}), now);
+        l.bind(now + Duration::from_secs(10));
+        assert_eq!(l.guessed.len(), 2);
+        // a third machine comes in 80 s later with its own WingAdd: it gets its sure name, the pair keeps its guess
+        let w5 = "{22:59:20GMT 9374.000s}  JoinSession:WingSession: 0x00000acca5050999: 500000000000005 x 10 [0/2]((10.0.0.5:54779))Name Unknown";
+        l.read(w5, now + Duration::from_secs(80));
+        l.feed_journal(&json!({"event": "WingAdd", "Name": "C"}), now + Duration::from_secs(80));
+        l.bind(now + Duration::from_secs(90));
+        assert_eq!(l.names.get(&500000000000005).map(String::as_str), Some("C"));
+        assert_eq!(l.guessed.get(&300000000000003).map(String::as_str), Some("A"));
+        assert!(!l.guessed.contains_key(&500000000000005));
     }
 
     #[test]
@@ -1429,5 +1502,100 @@ Session 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members
         }
         println!("members {:?}", l.members.iter().map(|m| (m % 10000, l.names.get(m).cloned())).collect::<Vec<_>>());
         println!("names {:?}", l.names.iter().map(|(k, v)| (k % 10000, v.clone())).collect::<Vec<_>>());
+    }
+
+    // ---- 15 Dec 2026: how often would "the i-th name to the i-th machine" be right inside a burst? (research only, set LK_NETS and LK_JRNS)
+    fn civil_days(y: i64, m: i64, d: i64) -> i64 {
+        let y = if m <= 2 { y - 1 } else { y };
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146097 + doe - 719468
+    }
+    /// "2026-12-15T14:31:50" or "2026-12-15T143150" -> seconds since 1970 (as written)
+    fn stamp_secs(s: &str) -> Option<i64> {
+        let n: Vec<i64> = s.split(|c: char| !c.is_ascii_digit()).filter(|x| !x.is_empty()).map(|x| x.parse().unwrap_or(0)).collect();
+        if n.len() >= 4 && n[3] >= 10000 { return Some(civil_days(n[0], n[1], n[2]) * 86400 + n[3] / 10000 * 3600 + n[3] / 100 % 100 * 60 + n[3] % 100); }
+        if n.len() >= 6 { return Some(civil_days(n[0], n[1], n[2]) * 86400 + n[3] * 3600 + n[4] * 60 + n[5]); }
+        None
+    }
+
+    #[test]
+    #[ignore]
+    fn order_experiment() {
+        let nets: Vec<PathBuf> = std::env::var("LK_NETS").expect("LK_NETS").split(';').map(PathBuf::from).collect();
+        let jrn = PathBuf::from(std::env::var("LK_JRNS").expect("LK_JRNS"));
+        let mut files: Vec<PathBuf> = Vec::new();
+        for d in &nets { if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.starts_with("netLog.") && n.ends_with(".log") { files.push(e.path()); } } } }
+        files.sort();
+        let mut jfiles: Vec<(i64, PathBuf)> = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&jrn) { for e in rd.flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.starts_with("Journal.") && n.ends_with(".log") { if let Some(t) = stamp_secs(&n["Journal.".len()..]) { jfiles.push((t, e.path())); } } } }
+        jfiles.sort();
+        // (guessed right, guessed wrong, guessed and never told) by group size, and by operation
+        let mut tot = [[0usize; 3]; 2]; // [op][right, wrong, unknown]
+        let mut by_k: std::collections::BTreeMap<usize, [usize; 3]> = Default::default();
+        let mut wrong_ex: Vec<String> = Vec::new();
+        let (mut nfiles, mut nbursts) = (0usize, 0usize);
+        for f in &files {
+            let name = f.file_name().unwrap().to_string_lossy().to_string();
+            let Some(start_local) = stamp_secs(&name["netLog.".len()..]) else { continue };
+            let start = start_local - 3 * 3600;
+            let text = String::from_utf8_lossy(&std::fs::read(f).unwrap()).to_string();
+            let mut ev: Vec<(i64, u8, String)> = Vec::new();
+            let (mut day, mut last) = (start.div_euclid(86400), 0u32);
+            for l in text.lines() {
+                if let Some(t) = line_time(l) { if t + 3600 < last { day += 1; } last = t; ev.push((day * 86400 + t as i64, 0, l.to_string())); }
+            }
+            let Some(&(first, ..)) = ev.first() else { continue };
+            let end = ev.last().unwrap().0;
+            for (js, p) in &jfiles {
+                if *js - 3 * 3600 > end + 86400 || *js - 3 * 3600 < start - 2 * 86400 { continue; }
+                let jt = String::from_utf8_lossy(&std::fs::read(p).unwrap()).to_string();
+                for l in jt.lines() {
+                    if !(l.contains("\"WingAdd\"") || l.contains("\"WingJoin\"") || l.contains("\"WingLeave\"") || l.contains("\"event\":\"Commander\"") || l.contains("\"event\":\"LoadGame\"")) { continue; }
+                    let Some(ts) = l.split("\"timestamp\":\"").nth(1).and_then(|x| x.split('"').next()) else { continue };
+                    let Some(a) = stamp_secs(ts) else { continue };
+                    if a >= first - 3600 && a <= end { ev.push((a, 1, l.to_string())); }
+                }
+            }
+            ev.sort_by_key(|e| (e.0, e.1));
+            let base = Instant::now();
+            let mut l = Lookout::new();
+            let mut truth: HashMap<u64, String> = HashMap::new();
+            let mut guess: HashMap<u64, (String, usize, bool)> = HashMap::new();
+            let mut any = false;
+            for (a, kind, line) in &ev {
+                let now = base + Duration::from_secs((*a - ev[0].0).max(0) as u64);
+                if *kind == 0 { if let Some(e) = parse(line) { l.apply(e, Some((*a).rem_euclid(86400) as u32), now); l.bind(now); } }
+                else if let Ok(v) = serde_json::from_str::<Value>(line) { l.feed_journal(&v, now); }
+                // newly told names are the truth for their machine; what was guessed for them before is judged now
+                for (m, n) in l.names.clone() {
+                    if truth.contains_key(&m) { continue; }
+                    truth.insert(m, n.clone());
+                    if let Some((g, k, op)) = guess.remove(&m) {
+                        let slot = if g == n { 0 } else { 1 };
+                        tot[op as usize][slot] += 1; by_k.entry(k).or_default()[slot] += 1;
+                        if slot == 1 && wrong_ex.len() < 6 { wrong_ex.push(format!("{} k={} machine {} guessed {} was {}", name, k, m % 10000, g.len(), n.len())); }
+                    }
+                }
+                // what "the i-th name to the i-th machine" would say for the machines that wait (only when the numbers are equal: a group that came together)
+                let taken: HashSet<String> = l.names.values().cloned().collect();
+                let free: Vec<String> = l.pending.iter().filter(|(n, _)| !taken.contains(n)).map(|(n, _)| n.clone()).collect();
+                let me = l.me;
+                let unn: Vec<u64> = l.wing.iter().copied().filter(|m| Some(*m) != me && !l.names.contains_key(m) && l.wing_t.get(m).is_some_and(|t| now >= *t + SETTLE)).collect();
+                if unn.len() >= 2 && unn.len() == free.len() {
+                    any = true;
+                    for (m, n) in unn.iter().zip(free.iter()) { guess.insert(*m, (n.clone(), unn.len(), l.op.is_some())); }
+                }
+            }
+            for (_, (_, k, op)) in guess { tot[op as usize][2] += 1; by_k.entry(k).or_default()[2] += 1; }
+            nfiles += 1; if any { nbursts += 1; }
+        }
+        println!("netLogs {} with a group {}", nfiles, nbursts);
+        println!("outside an operation: right {} wrong {} never told {}", tot[0][0], tot[0][1], tot[0][2]);
+        println!("in an operation:      right {} wrong {} never told {}", tot[1][0], tot[1][1], tot[1][2]);
+        for (k, v) in by_k { println!("group of {k}: right {} wrong {} never told {}", v[0], v[1], v[2]); }
+        for w in wrong_ex { println!("{w}"); }
     }
 }

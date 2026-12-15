@@ -2,7 +2,7 @@
 // The windows, in one table for Edit HUD (editor.js) and the menu and app pages (combatui.js): their names, "Shows with", how long the timed
 // ones stay, and which tab of Edit HUD each is in. The three never differ: change them here only. Every page loads this file before those two.
 window.GVHud = (function () {
-  var NAMES = { status: "Status", alert: "Interdiction", target: "Target", targets: "Targets by Value", feed: "Kill Feed", fight: "Current Fight", speed: "Time to Kill", bounty: "Bounty Counter", report: "Combat Report", banner: "COMBAT Banner", shortcuts: "Keys", sysmap: "System Map", modecard: "Mode Card", lookout: "Local Instance", lookwarn: "Local Instance Warning", thargoid: "Thargoid", xenoreport: "Xeno Hunt Report", inputs: "Input Display", pvp: "PVP Mode Chip", slingshot: "Slingshot Card" };
+  var NAMES = { status: "Status", alert: "Interdiction", target: "Target", targets: "Targets by Value", feed: "Kill Feed", fight: "Current Fight", speed: "Time to Kill", bounty: "Bounty Counter", report: "Combat Report", banner: "COMBAT Banner", shortcuts: "Keys", sysmap: "System Map", modecard: "Mode Card", lookout: "Local Instance", lookwarn: "Local Instance Warning", thargoid: "Thargoid", xenoreport: "Xeno Hunt Report", inputs: "Input Display", pvp: "PVP Mode Chip", slingshot: "Slingshot Card", waypoints: "Waypoints", wpcompass: "Waypoint Compass", wpmap: "Waypoint Map" };
   // "Shows with": the value and its name (the game's panel names), and the same values in one group for each panel
   var WHEN = [["always", "Main Panel"], ["main_l", "Main Panel Left"], ["main_r", "Main Panel Right"], ["main_t", "Main Panel Top"], ["ext", "Left Panel (1)"], ["comms", "Comms Panel (2)"],
               ["role", "Role Panel (3)"], ["int", "Right Panel (4)"], ["role_l", "Role Panel (3) Left"], ["role_t", "Role Panel (3) Top"], ["int_t", "Right Panel (4) Top"]];
@@ -16,7 +16,7 @@ window.GVHud = (function () {
   // "Shows with" values that wait for a side panel of the game (combat.rs WHEN): such a window is never on screen with the front ones
   var SIDE = { ext: 1, comms: 1, role: 1, int: 1, role_l: 1, role_t: 1, int_t: 1 };
   // the tab of each window that is not Combat's
-  var HOME = { thargoid: "xeno", xenoreport: "xeno", inputs: "pvp", pvp: "pvp", lookout: "instance", lookwarn: "instance", slingshot: "travel", sysmap: "travel" };
+  var HOME = { thargoid: "xeno", xenoreport: "xeno", inputs: "pvp", pvp: "pvp", lookout: "instance", lookwarn: "instance", slingshot: "travel", sysmap: "travel", waypoints: "travel", wpcompass: "travel", wpmap: "travel" };
   // short-lived windows are left out unless chosen in Edit HUD's list: they would lie over the ones that stay
   var BRIEF = { report: 1, banner: 1, shortcuts: 1, modecard: 1, lookwarn: 1, xenoreport: 1 };
   /** every window is in exactly one tab: Side Panels when it waits for a side panel, else its own */

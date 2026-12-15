@@ -112,18 +112,19 @@ pub fn export_file() -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
-/// Writes a text file the player asked for (kind "bgs" = the BGS CSV) into the Documents folder as GRAVITAS-<kind>-<date>.csv and shows it in Explorer.
+/// Writes a text file the player asked for (kind "bgs" = the BGS CSV, "waypoints" = the saved places as CSV, "waypoints-json" = the same as JSON) into the Documents
+/// folder as GRAVITAS-<kind>-<date>.csv (.json) and shows it in Explorer.
 /// The name is made here, never taken from the page. Returns the full path.
 pub fn save_text_file(kind: &str, text: &str) -> Result<String, String> {
-    if kind != "bgs" { return Err("unknown file kind".into()); }
+    let ext = match kind { "bgs" | "waypoints" => "csv", "waypoints-json" => "json", _ => return Err("unknown file kind".into()) };
     if text.len() > 20_000_000 { return Err("the file is too big".into()); }
     let dir = documents().ok_or("no Documents folder")?;
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
     let (y, m, d) = civil(secs.div_euclid(86400));
     let stamp = format!("{y:04}-{m:02}-{d:02}");
-    let mut path = dir.join(format!("GRAVITAS-{kind}-{stamp}.csv"));
+    let mut path = dir.join(format!("GRAVITAS-{kind}-{stamp}.{ext}"));
     let mut n = 2;
-    while path.exists() { path = dir.join(format!("GRAVITAS-{kind}-{stamp}-{n}.csv")); n += 1; }
+    while path.exists() { path = dir.join(format!("GRAVITAS-{kind}-{stamp}-{n}.{ext}")); n += 1; }
     if !crate::store::write_atomic(&path, text) { return Err("could not write the file".into()); }
     let _ = std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())).spawn();
     Ok(path.display().to_string())

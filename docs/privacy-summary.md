@@ -14,6 +14,7 @@ This page is a summary. **[PRIVACY.md](../PRIVACY.md) is the exact text**, with 
 | When | What |
 |---|---|
 | You open or follow a system | The system's name, to gravitasmap.com (which asks Spansh) |
+| In the app you type a system or body name for a Waypoints place | The letters you typed (or the system name), to gravitasmap.com, to offer names. Its own switch, on by default. Never your places or position |
 | The app checks for updates | A plain request for a signed `version.json`. No name, no ID. The user agent says only `GRAVITAS-app/<version>` |
 | You pair a phone or tablet | The short "where am I" summary and, in a fight, the combat screen, to your own devices. The server keeps the summary up to 12 hours |
 | You add your fight to a team board | CMDR name, ship, kills, credits, top kill, to people with the link. Not kept |

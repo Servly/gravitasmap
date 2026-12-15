@@ -47,10 +47,10 @@
   function shown(k) { return inTab(k) && isOn(k) && (!GVHud.BRIEF[k] || peek === k); }
   // Edit HUD draws every window with made-up data, the game does not: the mode a window needs (the engine skips it while that is off,
   // host.rs windows()), and for a window that waits for something, when it comes. Without it a window "disappeared" on closing (15 Dec).
-  var MODE = { thargoid: ["thargoid", "thargoid", "menu.mode.thargoid"], xenoreport: ["thargoid", "thargoid", "menu.mode.thargoid"], pvp: ["pvp", "pvp", "pvp.on"], inputs: ["debrief", "debrief", "db.mode.on"] };
+  var MODE = { thargoid: ["thargoid", "thargoid", "menu.mode.thargoid"], xenoreport: ["thargoid", "thargoid", "menu.mode.thargoid"], pvp: ["pvp", "pvp", "pvp.on"], inputs: ["debrief", "debrief", "db.mode.on"], waypoints: ["waypoints", "waypoints", "menu.mode.waypoints"], wpcompass: ["waypoints", "waypoints", "menu.mode.waypoints"], wpmap: ["waypoints", "waypoints", "menu.mode.waypoints"] };
   var COMBAT = ["combat", "on", "menu.mode.combat"], OWN = { lookout: 1, lookwarn: 1, slingshot: 1, modecard: 1, sysmap: 1 };
   function offMode(k) { var m = MODE[k] || (OWN[k] ? null : COMBAT); return m && info[m[1]] === false ? m : null; }
-  var COMES = { status: 1, alert: 1, report: 1, banner: 1, shortcuts: 1, thargoid: 1, xenoreport: 1, modecard: 1, inputs: 1, lookwarn: 1, slingshot: 1 };
+  var COMES = { status: 1, alert: 1, report: 1, banner: 1, shortcuts: 1, thargoid: 1, xenoreport: 1, modecard: 1, inputs: 1, lookwarn: 1, slingshot: 1, waypoints: 1, wpcompass: 1, wpmap: 1 };
   var FRAMES = { targets: 1, feed: 1, fight: 1, speed: 1 }; // (they wait as empty frames only with "show enabled windows ... no activity" on)
   function gameLine(k) {
     if (GVHud.tabOf(k, whenOf(k)) === "side") return t("ed.game.panel").replace("{p}", whenName(whenOf(k))); // (it waits for that side panel)
@@ -78,7 +78,7 @@
   }
   // a mode switched somewhere else (the GRAVITAS menu) shows here at once: only the marks and the line change, in place, so it needs no rebuild
   // (a rebuild waits while a button is held or the duration box is typed in, 15 Dec: the drawer then kept saying "off" for a mode that was on)
-  var MODES = ["on", "thargoid", "pvp", "debrief", "lookout", "slingshot_card"];
+  var MODES = ["on", "thargoid", "pvp", "debrief", "lookout", "slingshot_card", "waypoints"];
   var painted = ""; // (the modes the marks and the line on the page were written for: fill and paintModes keep it)
   function modeSig() { return JSON.stringify(MODES.map(function (f) { return info[f]; })); }
   function paintModes() {
@@ -373,6 +373,13 @@
       sw.appendChild(wb); extra.appendChild(sw);
     }
     if (d) extra.appendChild(durBox(k, d));
+    if (k === "lookout" || k === "lookwarn") { // (Local Instance: the one switch both windows share, the same setting as on its page and in the menu)
+      var al = mk("label", "grp"), tk = document.createElement("input"); tk.type = "checkbox"; tk.className = "tick"; tk.checked = !!info.lookout_always;
+      al.title = t("tip.win.lkalways"); tk.title = t("tip.win.lkalways"); tk.setAttribute("aria-label", t("win.lkalways"));
+      al.appendChild(tk); al.appendChild(mk("small", null, t("win.lkalways")));
+      tk.onchange = function () { mode("lookout_always", "lookout_always", tk.checked); drawn = ""; fill(); };
+      extra.appendChild(al);
+    }
     if (extra.children.length) c.appendChild(extra);
   }
 
@@ -384,7 +391,7 @@
     var keys = onKeys(), mine = allKeys().filter(inTab).sort(function (a, b) { return nameOf(a).localeCompare(nameOf(b)); });
     if (sel && mine.indexOf(sel) < 0) { sel = null; picking = false; }
     var w = sel && boxOf(sel);
-    var state = JSON.stringify([tab, TABS.map(function (id) { return keys.filter(function (k) { return inTabOf(id, k); }).length; }), mine, mine.map(isOn), peek, picking, sel, sel && !!free[sel], sel && S.win && S.win[sel], sel && S.report_s, sel && w && w.slant, S.auto, S.size_pct, S.opacity, S.bg, !!info.lookout, info.on, info.thargoid, info.pvp, info.debrief, S.always, lang]);
+    var state = JSON.stringify([tab, TABS.map(function (id) { return keys.filter(function (k) { return inTabOf(id, k); }).length; }), mine, mine.map(isOn), peek, picking, sel, sel && !!free[sel], sel && S.win && S.win[sel], sel && S.report_s, sel && w && w.slant, S.auto, S.size_pct, S.opacity, S.bg, !!info.lookout, !!info.lookout_always, info.on, info.thargoid, info.pvp, info.debrief, S.always, lang]);
     if (state === drawn) return;
     drawn = state; painted = modeSig(); drawer.innerHTML = "";
     var head = mk("div", "dhead"); head.appendChild(mk("div", "dtitle", t("menu.edit")));

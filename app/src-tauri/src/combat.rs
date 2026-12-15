@@ -39,6 +39,10 @@ pub const WINDOWS: &[(&str, f64, f64)] = &[
     // SLINGSHOT: the next stop of the neutron route. These two numbers count with automatic placement off only (on, it follows the other windows
     // on the INFO plane, host.rs): top left, where nothing else stands (78/14 put it right on the Kill Feed)
     ("slingshot", 2.0, 10.0),
+    // WAYPOINTS: this body's saved places (INFO plane) and the compass to the guided one (low in the middle)
+    ("waypoints", 2.0, 30.0),
+    ("wpcompass", 38.0, 56.0),
+    ("wpmap", 2.0, 48.0),
 ];
 pub const WINDOWS_OFF: &[&str] = &["status", "alert", "target", "feed", "banner", "sysmap", "lookout", "lookwarn"];
 pub const DEFAULT_WHEN: &[(&str, &str)] = &[("fight", "ext"), ("speed", "int"), ("shortcuts", "main_t")];
@@ -818,7 +822,7 @@ impl WinCfg {
 /// A window's default place, as a panel of the game: flat at the top in the middle, on the plane under the comms panel or the INFO panel
 /// ahead, or beside the side panel it is tied to.
 pub fn home(key: &str, w: &WinCfg, i: usize) -> Vec<Value> {
-    let top = [("status", 0.022), ("alert", 0.072), ("report", 0.115), ("banner", 0.27), ("sysmap", 0.012), ("xenoreport", 0.115), ("modecard", 0.115), ("inputs", 0.66), ("debrief", 0.115), ("pvp", 0.165), ("lookwarn", 0.215)];
+    let top = [("status", 0.022), ("alert", 0.072), ("report", 0.115), ("banner", 0.27), ("sysmap", 0.012), ("xenoreport", 0.115), ("modecard", 0.115), ("inputs", 0.66), ("debrief", 0.115), ("pvp", 0.165), ("lookwarn", 0.215), ("wpcompass", 0.56)];
     if let Some((_, t)) = top.iter().find(|(k, _)| *k == key) {
         return vec![json!("top"), json!(t)];
     }
@@ -842,7 +846,7 @@ pub fn home(key: &str, w: &WinCfg, i: usize) -> Vec<Value> {
     }
     let p = match key {
         "targets" | "thargoid" => "comms",
-        "target" | "feed" | "bounty" | "slingshot" => "info",
+        "target" | "feed" | "bounty" | "slingshot" | "waypoints" => "info",
         "fight" => "left",
         "speed" => "right",
         _ => "comms",

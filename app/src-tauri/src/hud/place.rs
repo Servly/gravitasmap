@@ -320,7 +320,11 @@ fn placed(tr: &I18n, m: &Value, xp: f64, yp: f64, col: &str, shape: (f64, i64, i
         let pic = picture_part(&cv.items, b, &dst, s, tr.font_fallback(), ground_a, cv.live_box()?)?;
         return Some(Placed { pic, vend, slant });
     }
-    let mut pic = picture_with(&cv.items, b, &dst, s, tr.font_fallback(), ground_a)?;
+    // (the Waypoints windows take the quick painter, see fast.rs: the same box and place, a tenth of the time)
+    let mut pic = match m.get("kind").and_then(|k| k.as_str()) {
+        Some(k) if super::fast::wanted(k) => super::fast::picture(&cv.items, b, &dst, s, tr.font_fallback(), ground_a)?,
+        _ => picture_with(&cv.items, b, &dst, s, tr.font_fallback(), ground_a)?,
+    };
     let mg = 6;
     let (iw, ih) = (pic.w as i32, pic.h as i32);
     if (iw as f64) < w - 12.0 { pic.x = pic.x.max(mg).min(w as i32 - mg - iw); }

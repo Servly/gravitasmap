@@ -45,9 +45,9 @@ After a Ctrl+L the ms of each player is coloured. The colours are kind on purpos
 
 Loss above 1 % is written next to the ms. Red uses Frontier's own limits from its support page *Network Options & Configuration* (ping above 500 ms is somewhat high, packet loss above 2 % is too high for online play). The other limits come from about 110 real Ctrl+L readings: a player's round trip stays within a few ms for tens of minutes, while in the first minute after a join it is still moving and too high, hence grey.
 
-## Names are never guessed
+## How names are matched
 
-A commander name is shown only when the logs make the match certain: the name in the Journal and the machine in the netLog must be each other's nearest in time, with a clear lead. Otherwise the row stays `Player N`. A wrong name is treated as worse than no name.
+A commander name is first matched only when the logs make it certain: the name in the Journal and the machine in the netLog must be each other's nearest in time, with a clear lead. When several people join at the same moment (an Operations lobby, or a wing that was already there when you joined) the logs cannot tell them apart. Then, and only when there are as many waiting names as machines, the names are given in the order they arrived. Checked on 476 of the game's own netLogs: it was right 23 times in 30 where the true name became known later (7 in 11 inside an operation, 16 in 19 outside), so two names can swap. A certain match always replaces it, and it is forgotten when you leave the wing. A row with no name stays `Player N`.
 
 ## How anyone can check this
 

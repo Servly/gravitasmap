@@ -540,6 +540,9 @@ pub fn draw(tr: &I18n, m: &Value, x: f64, y: f64, s: f64, col: &str, bg: bool) -
         Some("chip") => g_chip(&mut cv, m, x, y, s, col),
         Some("banner") => g_banner(&mut cv, m, x, y, s, col),
         Some("inputs") => super::pieces_db::g_inputs(&mut cv, m, x, y, s, col),
+        Some("wplist") => super::pieces_wp::g_wplist(&mut cv, m, x, y, s, col),
+        Some("wpcompass") => super::pieces_wp::g_wpcompass(&mut cv, m, x, y, s, col),
+        Some("wpmap") => super::pieces_wp::g_wpmap(&mut cv, m, x, y, s, col),
         _ => g_card(&mut cv, m, x, y, s, col),
     }
     cv.items
@@ -552,6 +555,9 @@ pub fn draw_canvas<'a>(tr: &'a I18n, m: &Value, x: f64, y: f64, s: f64, col: &st
         Some("chip") => g_chip(&mut cv, m, x, y, s, col),
         Some("banner") => g_banner(&mut cv, m, x, y, s, col),
         Some("inputs") => super::pieces_db::g_inputs(&mut cv, m, x, y, s, col),
+        Some("wplist") => super::pieces_wp::g_wplist(&mut cv, m, x, y, s, col),
+        Some("wpcompass") => super::pieces_wp::g_wpcompass(&mut cv, m, x, y, s, col),
+        Some("wpmap") => super::pieces_wp::g_wpmap(&mut cv, m, x, y, s, col),
         _ => g_card(&mut cv, m, x, y, s, col),
     }
     cv
