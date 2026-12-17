@@ -40,7 +40,7 @@ NOT_FOUND = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta 
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#04030a radial-gradient(ellipse at 50% 40%,#1a0f2e 0,#04030a 60%);color:#e9ddff;font:15px/1.5 Segoe UI,system-ui,sans-serif;text-align:center;padding:16px;box-sizing:border-box}
 h1{color:#ff6ad5;letter-spacing:.2em;font-size:18px;margin:14px 0 4px}p{margin:6px 0;color:#c9bfe0}a{display:inline-block;margin-top:12px;padding:8px 18px;border:1px solid #6ae8ff;border-radius:18px;color:#6ae8ff;text-decoration:none}a:hover{background:#6ae8ff22}
 .orb{animation:spin 14s linear infinite;transform-origin:80px 80px}@keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.orb{animation:none}}</style></head>
-<body><div><svg width="160" height="160" viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="56" fill="none" stroke="#6ae8ff" stroke-opacity=".35" stroke-dasharray="3 5"/>
+<div><svg width="160" height="160" viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="56" fill="none" stroke="#6ae8ff" stroke-opacity=".35" stroke-dasharray="3 5"/>
 <circle cx="80" cy="80" r="17" fill="#ffb347"/><circle cx="80" cy="80" r="24" fill="#ffb347" opacity=".12"/><g class="orb"><circle cx="136" cy="80" r="6" fill="#cfd6e4"/></g></svg>
 <h1>GRAVITAS</h1><p>Lost in the black: this page does not exist.</p><p>Every orbit is still where it should be.</p><a href="/">Open the map</a></div>
 """
@@ -108,8 +108,8 @@ def main():
         hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode() for _, body in inline)
         (SITE / "_headers").write_text(hdr.replace("{INLINE_SCRIPT_HASHES}", hashes), encoding="utf-8")
     (SITE / "404.html").write_text(NOT_FOUND, encoding="utf-8")       # a real "not found": without it Cloudflare answers every missing file with the main page
-    # (NOT_FOUND has no closing body and html tags on purpose, both optional in HTML: Cloudflare writes its Web Analytics script in front
-    #  of the closing body tag, and this page cannot carry no-transform by its path. PRIVACY.md says there is no analytics.)
+    # (NOT_FOUND has no body tags and no closing html tag on purpose, all optional in HTML: Cloudflare adds its Web Analytics script to a
+    #  body element it finds in the file, and this page cannot carry no-transform by its path. PRIVACY.md says there is no analytics.)
     (SITE / "robots.txt").write_text("User-agent: *\nAllow: /\nDisallow: /api/\n", encoding="utf-8")
     print(f"built site/: {len(parts)} parts -> {jsn} ({len(js_min) // 1024} KB, from {len(js) // 1024} KB), {cssn}, index.html")
 
