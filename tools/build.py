@@ -42,7 +42,7 @@ h1{color:#ff6ad5;letter-spacing:.2em;font-size:18px;margin:14px 0 4px}p{margin:6
 .orb{animation:spin 14s linear infinite;transform-origin:80px 80px}@keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.orb{animation:none}}</style></head>
 <body><div><svg width="160" height="160" viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="56" fill="none" stroke="#6ae8ff" stroke-opacity=".35" stroke-dasharray="3 5"/>
 <circle cx="80" cy="80" r="17" fill="#ffb347"/><circle cx="80" cy="80" r="24" fill="#ffb347" opacity=".12"/><g class="orb"><circle cx="136" cy="80" r="6" fill="#cfd6e4"/></g></svg>
-<h1>GRAVITAS</h1><p>Lost in the black: this page does not exist.</p><p>Every orbit is still where it should be.</p><a href="/">Open the map</a></div></body></html>
+<h1>GRAVITAS</h1><p>Lost in the black: this page does not exist.</p><p>Every orbit is still where it should be.</p><a href="/">Open the map</a></div>
 """
 
 
@@ -108,6 +108,8 @@ def main():
         hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode() for _, body in inline)
         (SITE / "_headers").write_text(hdr.replace("{INLINE_SCRIPT_HASHES}", hashes), encoding="utf-8")
     (SITE / "404.html").write_text(NOT_FOUND, encoding="utf-8")       # a real "not found": without it Cloudflare answers every missing file with the main page
+    # (NOT_FOUND has no closing body and html tags on purpose, both optional in HTML: Cloudflare writes its Web Analytics script in front
+    #  of the closing body tag, and this page cannot carry no-transform by its path. PRIVACY.md says there is no analytics.)
     (SITE / "robots.txt").write_text("User-agent: *\nAllow: /\nDisallow: /api/\n", encoding="utf-8")
     print(f"built site/: {len(parts)} parts -> {jsn} ({len(js_min) // 1024} KB, from {len(js) // 1024} KB), {cssn}, index.html")
 
