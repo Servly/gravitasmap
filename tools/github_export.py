@@ -45,7 +45,7 @@ PRIVATE_TOP = {"plugin", "backups", "inbox", "releases", "avtest", "research", "
                "atlas"}   # 8 Dec 2026: the code map is a work tool (it names private tools and notes/): private like notes/
 # never, wherever they are
 NEVER = re.compile(r"(app/src-tauri/target|/target/|\.private$|app_update_key|virustotal_key|report_mail\.json$|private_words\.txt$|\.env|node_modules|__pycache__|\.wrangler|"
-                   r"virustotal|problem-reports|coll-canonn-private|\.pyc$|\.log$|plugin/dist/|(^|/)(backups|inbox|releases|avtest|research)/|\.claude/|\.dev\.vars|"
+                   r"virustotal|problem-reports|coll-canonn-private|\.pyc$|\.log$|plugin/dist/|(^|/)(backups|inbox|releases|avtest|research)/|app/src-tauri/sounds/|\.claude/|\.dev\.vars|"
                    r"\.pfx$|\.p12$|\.pem$|\.bad-|\.bak|CLAUDE\.md$)", re.I)
 # exact files that stay private although their folder is public
 EXCLUDE = {"docs/GITHUB_SETUP.md"}

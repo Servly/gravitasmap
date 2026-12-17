@@ -108,9 +108,20 @@
   "wp.brg": "BRG",
   "wp.turn": "TURN",
   "wp.alt": "ALT",
+  "wp.dive": "DESCENT",
+  "wp.horizon": "BEYOND HORIZON",
+  "wp.overhead": "ABOVE TARGET",
   "wp.step": "GAME STEP {m}",
   "wp.map": "WAYPOINT MAP",
   "wp.map.head": "HEADING UP",
   "wp.map.north": "NORTH UP",
-  "wp.map.range": "RANGE {d}"
+  "wp.map.range": "RANGE {d}",
+  "sl.via": "BOOST JUMP",
+  "sl.via.copied": "Copied · target it, do not plot",
+  "sl.via.then": "Then {n} jumps to {name}",
+  "sl.via.then1": "Then 1 jump to {name}",
+  "sl.sc.first": "Targeted · supercharge first",
+  "sl.far": "Too far for one jump · plot the route",
+  "sl.far.boost": "Too far: target a system on the way",
+  "sl.noplot": "Do not follow the plot: target it"
 }

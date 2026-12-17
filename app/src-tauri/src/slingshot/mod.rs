@@ -6,13 +6,16 @@
 //!
 //! Rules (Burak, 13 Dec 2026): no key is ever pressed in the game, only the clipboard is written; the game's files are only read.
 //! What goes out: the one-time star list download from downloads.spansh.co.uk; the destination's name to spansh.co.uk when a route is
-//! planned (to know where it is); and, only with "find fuel stars" on and the fuel running low on a route, one point near the route
-//! (x, y, z) and a distance to spansh.co.uk, to ask for scoopable stars around it. Nothing about the player, the ship or the Journal.
+//! planned (to know where it is); only with "find fuel stars" on and the fuel running low on a route, one point near the route
+//! (x, y, z) and a distance to spansh.co.uk, to ask for scoopable stars around it; and at a neutron star whose next stop is beyond one
+//! supercharged jump, the same kind of question (a point on the way and a distance), to name a system to target (via.rs).
+//! Nothing about the player, the ship or the Journal.
 pub mod index;
 pub mod model;
 pub mod route;
 pub mod speedrun;
 pub mod steer;
+pub mod via;
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -141,6 +144,10 @@ pub struct State {
     pub scoop_to: Option<f64>,
     /// the game's targeted system
     target: u64,
+    /// the system to target for a supercharged jump that falls short of the next stop (via.rs; never saved)
+    pub via: Option<via::Via>,
+    /// this system (its id) is known to have a neutron star
+    at_star: u64,
     /// the Speedrun armed or running, and the finished ones (newest first)
     pub run: Option<speedrun::Run>,
     pub runs: Vec<speedrun::Run>,
@@ -266,9 +273,10 @@ fn changed() {
     }
 }
 
-/// The name that belongs on the clipboard now.
+/// The name that belongs on the clipboard now: the next stop, or the system to target on the way to it.
 fn wanted(st: &State) -> Option<String> {
-    st.route.as_ref().and_then(|r| r.stops.get(r.next)).map(|s| s.name.clone())
+    let next = st.route.as_ref().and_then(|r| r.stops.get(r.next));
+    next.map(|s| via::active(st.via.as_ref(), st.id64, Some(s)).map_or_else(|| s.name.clone(), |v| v.name.clone()))
 }
 
 /// Puts a stop's name on the clipboard. Called with the state's lock free: the clipboard may be busy for a moment.
@@ -389,9 +397,12 @@ pub fn feed(v: &Value, live: bool) {
             if ev == "FSDJump" {
                 learn(st, v);
             }
+            let mut left_via = false;
             if id != st.id64 {
                 st.boost = 0.0;
                 st.scoop_to = None;
+                st.at_star = 0;
+                left_via = st.via.take().is_some();
             }
             if id != st.id64 {
                 st.class = if st.next_class.0 == id { st.next_class.1.clone() } else { st.plotted.iter().find(|h| h.id64 == id).map(|h| h.class.clone()).unwrap_or_default() };
@@ -428,7 +439,7 @@ pub fn feed(v: &Value, live: bool) {
                     DONE_AT.store(now(), Relaxed);
                 } else {
                     look = wanted(st).is_some();
-                    look_copy = moved;
+                    look_copy = moved || left_via; // (the clipboard may still hold the system that was on the way)
                 }
             }
             tell = true;
@@ -440,7 +451,7 @@ pub fn feed(v: &Value, live: bool) {
                 save_it = true;
                 tell = true;
                 // supercharged somewhere that is not one of the route's stops: there may be a way on from here
-                look = st.route.as_ref().is_some_and(|r| r.next < r.stops.len() && !r.next.checked_sub(1).and_then(|i| r.stops.get(i)).is_some_and(|s| s.id64 == st.id64));
+                look = st.route.as_ref().is_some_and(|r| r.next < r.stops.len() && !r.next.checked_sub(1).and_then(|i| r.stops.get(i)).is_some_and(|s| s.id64 == st.id64)) || short_of(st);
             }
         }
         "FuelScoop" => {
@@ -677,6 +688,11 @@ fn look_soon(copy: bool) {
                 put(next_name());
                 changed();
             }
+            // (and only when the next stop is beyond a supercharged jump from here, a system on the way)
+            if find_via() {
+                put(next_name());
+                changed();
+            }
             if !AGAIN.load(Relaxed) {
                 break;
             }
@@ -705,7 +721,8 @@ fn snapshot() -> Option<(Look, index::Index)> {
         let g = STATE.lock().ok()?;
         let st = g.as_ref()?;
         let next = st.route.as_ref().and_then(|r| r.stops.get(r.next)).map(|s| s.id64).filter(|id| *id != 0);
-        let committed = next.is_some_and(|id| st.target == id || hops_ahead(st).last().is_some_and(|h| h.id64 == id));
+        let on_way = via::active(st.via.as_ref(), st.id64, st.route.as_ref().and_then(|r| r.stops.get(r.next))).map(|v| v.id64);
+        let committed = [next, on_way].into_iter().flatten().any(|id| st.target == id || hops_ahead(st).last().is_some_and(|h| h.id64 == id));
         (st.route.clone()?, st.ship.clone(), st.fuel?, st.pos?, st.id64, st.class.clone(), st.boost, st.scoop_to, committed)
     };
     if route.next >= route.stops.len() || !ship.drive.known() || route.stops[route.next..].iter().any(|s| s.pos.is_none()) {
@@ -804,6 +821,60 @@ fn find_fuel() -> bool {
     let Some(star) = steer::pick_fuel(&look.now, to, look.here, &stars) else { return false };
     let with = steer::with_fuel_stop(&look.now, stops, next, star, need.fill);
     take_over(&look.route, look.here, with, None)
+}
+
+/// The next stop is beyond one supercharged jump from here, and no system on the way is named yet.
+fn short_of(st: &State) -> bool {
+    let Some(r) = st.route.as_ref() else { return false };
+    let Some(stop) = r.stops.get(r.next) else { return false };
+    let reach = via::reach(&st.ship, st.fuel, if r.mult > 0.0 { r.mult } else { st.ship.mult });
+    let far = st.pos.zip(stop.pos).zip(reach).is_some_and(|((p, to), (_, boost))| route::dist(p, to) > boost * 1.002);
+    far && via::active(st.via.as_ref(), st.id64, Some(stop)).is_none()
+}
+
+/// At a neutron star with the next stop beyond one supercharged jump: a system to target for that jump is asked for (via.rs). True:
+/// one was found. A scoopable one, so the pilot can fill up there too.
+fn find_via() -> bool {
+    let Some((look, _)) = snapshot() else { return false };
+    let Some(stop) = look.route.stops.get(look.route.next) else { return false };
+    let Some(to) = stop.pos else { return false };
+    if !look.now.boost {
+        return false;
+    }
+    {
+        let Ok(mut g) = STATE.lock() else { return false };
+        let Some(st) = g.as_mut() else { return false };
+        if st.id64 != look.here {
+            return false;
+        }
+        st.at_star = look.here;
+        if !short_of(st) {
+            return false;
+        }
+    }
+    let at = via::aim_point(&look.now, to);
+    let mut found = None;
+    for around in via::AROUND {
+        match fuel_stars(at, around) {
+            Ok(stars) => found = via::pick(&look.now, to, look.here, stop.id64, &stars).cloned(),
+            Err(e) => {
+                crate::store::log(&format!("slingshot: a system on the way: {e}"));
+                break;
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let Some(s) = found else { return false };
+    let Ok(mut g) = STATE.lock() else { return false };
+    let Some(st) = g.as_mut() else { return false };
+    let next = st.route.as_ref().and_then(|r| r.stops.get(r.next));
+    if st.id64 != look.here || next != Some(stop) {
+        return false;
+    }
+    st.via = Some(via::Via { name: s.name, id64: s.id64, pos: s.pos, from: look.here, to: stop.id64, to_name: stop.name.clone() });
+    true
 }
 
 /// Scoopable arrival stars near a point: Spansh's public search (the point and the distance go out, nothing else).
@@ -1037,7 +1108,12 @@ pub fn card(tr: &crate::i18n::I18n, sample: bool) -> Option<Value> {
         }));
     }
     let g = STATE.lock().ok()?;
-    let st = g.as_ref()?;
+    card_of(tr, g.as_ref()?)
+}
+
+/// The card of a flight as it stands.
+fn card_of(tr: &crate::i18n::I18n, st: &State) -> Option<Value> {
+    let tx = |k: &str, v: &[(&str, String)]| crate::dbcard::tx(tr, k, v);
     let r = st.route.as_ref()?;
     if r.next >= r.stops.len() {
         if !armed() {
@@ -1051,8 +1127,33 @@ pub fn card(tr: &crate::i18n::I18n, sample: bool) -> Option<Value> {
         }
         return Some(card);
     }
-    let stop = &r.stops[r.next];
-    let left_ly: f64 = r.stops[r.next..].iter().map(|s| s.dist).sum();
+    let planned = &r.stops[r.next];
+    let reach = via::reach(&st.ship, st.fuel, if r.mult > 0.0 { r.mult } else { st.ship.mult });
+    let before = r.next.checked_sub(1).and_then(|i| r.stops.get(i));
+    let star = st.boost > 0.0 || st.id64 != 0 && (st.at_star == st.id64 || before.is_some_and(|s| s.neutron && s.id64 == st.id64));
+    let on_way = via::active(st.via.as_ref(), st.id64, Some(planned));
+    // the stop as it is from here: a system to target on the way takes its place; away from where the leg starts it is measured anew
+    let mut shown = planned.clone();
+    let mut then = None;
+    if let Some(v) = on_way {
+        shown = Stop { name: v.name.clone(), id64: v.id64, pos: Some(v.pos), jumps: 1, dist: st.pos.map_or(0.0, |p| route::dist(p, v.pos)), neutron: false, fill: 0.0 };
+        then = planned.pos.zip(reach).map(|(to, (plain, _))| (via::plain_jumps(v.pos, to, plain), route::dist(v.pos, to)));
+    } else if let (Some(p), Some(to), Some((plain, boost))) = (st.pos, planned.pos, reach) {
+        if before.and_then(|s| s.pos).or(r.from_pos).is_some_and(|o| route::dist(o, p) > 1.0) {
+            shown.dist = route::dist(p, to);
+            shown.jumps = route::jumps_for(shown.dist, if star { boost } else { plain }, plain * route::STRAIGHT);
+        }
+    }
+    // (the count on the card never says something else than the line under it)
+    if let (Some(d), Some((plain, boost))) = (st.pos.zip(shown.pos).map(|(a, b)| route::dist(a, b)), reach) {
+        match via::aim(Some(d), shown.jumps, reach, st.boost > 0.0, star) {
+            via::Aim::Jump | via::Aim::Supercharge => shown.jumps = 1,
+            _ if shown.jumps < 2 => shown.jumps = route::jumps_for(d, if star { boost } else { plain }, plain * route::STRAIGHT).max(2),
+            _ => {}
+        }
+    }
+    let stop = &shown;
+    let left_ly: f64 = stop.dist + then.map_or(0.0, |(_, ly)| ly) + r.stops[r.next + 1..].iter().map(|s| s.dist).sum::<f64>();
     let ahead = hops_ahead(st);
     let plotted_to = ahead.last().map(|h| h.id64);
     let wrong = !ahead.is_empty() && stop.id64 != 0 && plotted_to != Some(stop.id64);
@@ -1071,27 +1172,40 @@ pub fn card(tr: &crate::i18n::I18n, sample: bool) -> Option<Value> {
     }
     // (at full reach the galaxy map may not plot the jump, but it can be targeted)
     let targeted = stop.id64 != 0 && st.target == stop.id64;
-    let line = if wrong {
-        tx("sl.wrong", &[])
+    // "jump" only when the ship can; supercharged, a plot of several jumps would throw the supercharge away
+    let aim = via::aim(st.pos.zip(stop.pos).map(|(a, b)| route::dist(a, b)), stop.jumps, reach, st.boost > 0.0, star);
+    let (line, tone) = if wrong {
+        ("sl.wrong", "amber")
+    } else if st.boost > 0.0 && ahead.len() > 1 && aim == via::Aim::Jump {
+        ("sl.noplot", "amber")
+    } else if aim == via::Aim::Aside {
+        ("sl.far.boost", "amber")
     } else if !ahead.is_empty() {
-        tx("sl.plotted", &[])
+        ("sl.plotted", "green")
     } else if targeted {
-        tx("sl.targeted", &[])
+        match aim {
+            via::Aim::Supercharge => ("sl.sc.first", "amber"),
+            via::Aim::Plot => ("sl.far", "amber"),
+            _ => ("sl.targeted", "green"),
+        }
     } else if st.copied == stop.name {
-        tx("sl.copied", &[])
+        (if on_way.is_some() { "sl.via.copied" } else { "sl.copied" }, "green")
     } else {
-        tx("sl.notcopied", &[])
+        ("sl.notcopied", "")
     };
     let last = r.next + 1 == r.stops.len();
     let mut card = json!({
         "title": "SLINGSHOT", "fit": true,
-        "badge": [tx(if last { "sl.dest" } else if stop.fill > 0.0 { "sl.fuelstop" } else if stop.neutron { "sl.neutron" } else { "sl.stop" }, &[]), if stop.neutron { "green" } else { "amber" }],
+        "badge": [tx(if on_way.is_some() { "sl.via" } else if last { "sl.dest" } else if stop.fill > 0.0 { "sl.fuelstop" } else if stop.neutron { "sl.neutron" } else { "sl.stop" }, &[]), if stop.neutron { "green" } else { "amber" }],
         "head": stop.name,
         "head2": head2,
-        "line": line,
-        "lineTone": if wrong { "amber" } else if targeted || st.copied == stop.name || !ahead.is_empty() { "green" } else { "" },
+        "line": tx(line, &[]),
+        "lineTone": tone,
         "tiles": [[tx("sl.lyh", &[]), lyh], [tx("sl.jph", &[]), jph]],
     });
+    if let Some((n, _)) = then {
+        card["then"] = json!(tx(if n == 1 { "sl.via.then1" } else { "sl.via.then" }, &[("n", n.to_string()), ("name", planned.name.clone())]));
+    }
     if !ahead.is_empty() {
         let kind = |c: &str| if scoopable(c) { "fuel" } else if c.starts_with('N') { "ns" } else { "no" };
         card["strip"] = json!(ahead.iter().map(|h| json!([h.class, kind(&h.class)])).collect::<Vec<_>>());
@@ -1102,7 +1216,7 @@ pub fn card(tr: &crate::i18n::I18n, sample: bool) -> Option<Value> {
     if let Some(f) = filling {
         let pct = if st.ship.fuel_cap > 0.0 { f / st.ship.fuel_cap * 100.0 } else { 0.0 };
         card["warn"] = json!(tx("sl.fill", &[("t", nice(f)), ("p", nice(pct))]));
-    } else if stop.fill > 0.0 && !last {
+    } else if planned.fill > 0.0 && !last {
         card["warn"] = json!(tx("sl.fuelnext", &[]));
     } else if let Some(w) = warn {
         card["warn"] = json!(tx(w, &[("n", next_scoop.map(|n| n.to_string()).unwrap_or_default())]));
@@ -1204,8 +1318,17 @@ pub fn view() -> Value {
         })
     });
     let (pct, next_scoop, warn) = fuel_view(st);
+    // a system on the way to the next stop (via.rs): the clipboard holds it, so the page has to say so
+    let on_way = st.route.as_ref().and_then(|r| {
+        let next = r.stops.get(r.next)?;
+        let v = via::active(st.via.as_ref(), st.id64, Some(next))?;
+        let reach = via::reach(&st.ship, st.fuel, if r.mult > 0.0 { r.mult } else { st.ship.mult });
+        let jumps = next.pos.zip(reach).map(|(to, (plain, _))| via::plain_jumps(v.pos, to, plain));
+        Some(json!({"name": v.name, "jumps": jumps, "to": next.name}))
+    });
     json!({
         "data": data,
+        "via": on_way,
         "ship": {"kind": st.ship.kind, "range": st.ship.range, "mult": st.ship.mult, "live": st.ship.drive.known()},
         "fuel_pct": WARN_PCT.load(Relaxed), "find_fuel": FIND_FUEL.load(Relaxed),
         "here": st.system,
@@ -1630,6 +1753,15 @@ pub fn action(what: &str) {
     drop(g);
     put(copy);
     changed();
+    // (the stop skipped to may be beyond the jump from here: a system on the way is asked for)
+    if matches!(what, "skip" | "back") {
+        std::thread::spawn(|| {
+            if find_via() {
+                put(next_name());
+                changed();
+            }
+        });
+    }
 }
 
 #[cfg(test)]

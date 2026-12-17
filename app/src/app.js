@@ -107,14 +107,16 @@
   var RAIL_REST = ["foot"];
   function favs() {
     var o = store.get("favs", null); if (!Array.isArray(o)) return FAV_START.slice();
-    return o.filter(function (v, i) { return FAV.indexOf(v) >= 0 && o.indexOf(v) === i; });
+    return GVSep.tidy(o.filter(function (v, i) { return GVSep.is(v) || (FAV.indexOf(v) >= 0 && o.indexOf(v) === i); }));   // (a line may come many times: railsep.js)
   }
   try { localStorage.removeItem("gv_favoff"); } catch (e) {}   // (the test builds B and C kept the "not favourite" list under this name)
   function railFav() {
     var r = $("#rail"), sp = $(".sp", r), on = favs();
     var want = on.concat(FAV.filter(function (v) { return on.indexOf(v) < 0; }), RAIL_REST);
-    var now = $$(".nav", r).map(function (b) { return b.dataset.view; }).filter(function (v) { return want.indexOf(v) >= 0; });
-    if (now.join() !== want.join()) want.forEach(function (v) { var b = $('.nav[data-view="' + v + '"]', r); if (b) r.insertBefore(b, sp); });   // (moved only when the order changed: a moved button loses the focus)
+    var lines = GVSep.nodes(r, on.filter(GVSep.is).length, t), k = 0;
+    var els = want.map(function (v) { return GVSep.is(v) ? lines[k++] : $('.nav[data-view="' + v + '"]', r); }).filter(Boolean);
+    var now = Array.prototype.filter.call(r.children, function (e) { return els.indexOf(e) >= 0; });
+    if (now.length !== els.length || els.some(function (e, i) { return now[i] !== e; })) els.forEach(function (e) { r.insertBefore(e, sp); });   // (moved only when the order changed: a moved button loses the focus)
     want.forEach(function (v) {
       var b = $('.nav[data-view="' + v + '"]', r); if (!b) return;
       var out = on.indexOf(v) < 0;
@@ -132,7 +134,7 @@
     st.addEventListener("click", function (e) {
       e.stopPropagation();
       var o = favs(), k = o.indexOf(id); if (k >= 0) o.splice(k, 1); else o.push(id);
-      store.set("favs", o); paint(k < 0); railFav(); moveInd();
+      store.set("favs", GVSep.tidy(o)); paint(k < 0); railFav(); moveInd();
     });
     st.addEventListener("keydown", function (e) { e.stopPropagation(); });   // (Enter and Space press the star, not the card)
     return st;
@@ -142,12 +144,13 @@
   // the buttons glide to their new places (transform only, a handful of buttons, nothing runs between drags). The click after a drag opens nothing.
   (function () {
     var r = $("#rail"), d = null, eat = false, line = document.createElement("span");
+    var ITEMS = ".nav.fv, .fsep";   // (what has a place in the favourites: a button, or a line between them)
     line.className = "dropln"; line.setAttribute("aria-hidden", "true"); r.appendChild(line);
-    function save() { store.set("favs", $$(".nav.fv", r).map(function (b) { return b.dataset.view; })); }
+    function save() { store.set("favs", GVSep.tidy($$(ITEMS, r).map(function (b) { return b.classList.contains("fsep") ? GVSep.MARK : b.dataset.view; }))); }
     function across() { return r.clientWidth > r.clientHeight; }   // (a narrow window: the menu is a bar at the bottom)
     // every button glides from where it was to where it is after move() (FLIP: measured, moved, then eased back to no transform)
     function glide(move) {
-      var list = $$(".nav", r), was = list.map(function (b) { return b.getBoundingClientRect(); });
+      var list = $$(".nav, .fsep", r), was = list.map(function (b) { return b.getBoundingClientRect(); });
       move();
       list.forEach(function (b, i) {
         var o = was[i], n = b.getBoundingClientRect();
@@ -161,14 +164,14 @@
     function start() {
       if (!d || d.on) return;
       clearTimeout(d.t);
-      if ($$(".nav.fv", r).length < 2) { d = null; return; }   // (one favourite: nothing to move)
+      if ($$(ITEMS, r).length < 2) { d = null; return; }   // (one favourite: nothing to move)
       d.on = true; d.h = across();
       r.classList.toggle("across", d.h); r.classList.add("dragging"); d.b.classList.add("drag");
       place(d.px, d.py);
     }
     // the button follows the pointer, the line goes to the gap it would land in
     function place(x, y) {
-      var h = d.h, list = $$(".nav.fv", r), others = list.filter(function (o) { return o !== d.b; }), at = h ? x : y, before = null;
+      var h = d.h, list = $$(ITEMS, r), others = list.filter(function (o) { return o !== d.b; }), at = h ? x : y, before = null;
       d.b.style.setProperty("--dd", (h ? x - d.x : y - d.y) + "px");
       others.some(function (o) {
         var q = o.getBoundingClientRect();
@@ -183,8 +186,8 @@
       else line.style.transform = tf;
     }
     r.addEventListener("pointerdown", function (e) {
-      var b = e.target.closest && e.target.closest(".nav.fv");
-      if (!b || e.button !== 0) return;
+      var b = e.target.closest && e.target.closest(ITEMS);
+      if (!b || e.button !== 0 || e.target.closest(".fsx")) return;   // (a line's x only removes it)
       d = { b: b, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, on: false };
       d.t = setTimeout(start, 350);   // (held still for a moment: it lifts, ready to be dragged)
     });
@@ -198,7 +201,7 @@
       if (!d) return;
       clearTimeout(d.t);
       if (d.on) {
-        var b = d.b, before = d.before, others = $$(".nav.fv", r).filter(function (o) { return o !== b; });
+        var b = d.b, before = d.before, others = $$(ITEMS, r).filter(function (o) { return o !== b; });
         glide(function () {
           b.classList.remove("drag"); b.style.removeProperty("--dd"); r.classList.remove("dragging"); line.classList.remove("on");
           var ref = before || others[others.length - 1].nextSibling;
@@ -213,13 +216,14 @@
     document.addEventListener("pointercancel", end);
     r.addEventListener("click", function (e) { if (eat) { eat = false; e.stopPropagation(); e.preventDefault(); } }, true);
     r.addEventListener("keydown", function (e) {
-      var b = e.target.closest && e.target.closest(".nav.fv"); if (!b || !e.altKey) return;
+      var b = e.target.closest && e.target.closest(ITEMS); if (!b || !e.altKey) return;
       var back = e.key === "ArrowUp" || e.key === "ArrowLeft", fwd = e.key === "ArrowDown" || e.key === "ArrowRight"; if (!back && !fwd) return;
       e.preventDefault();
-      var list = $$(".nav.fv", r), i = list.indexOf(b), j = back ? i - 1 : i + 1; if (j < 0 || j >= list.length) return;
+      var list = $$(ITEMS, r), i = list.indexOf(b), j = back ? i - 1 : i + 1; if (j < 0 || j >= list.length) return;
       glide(function () { r.insertBefore(b, back ? list[j] : list[j].nextSibling); });
-      b.focus(); save(); moveInd();
+      b.focus(); save(); railFav(); moveInd();
     });
+    GVSep.init(r, { t: t, busy: function () { return !!(d && d.on); }, changed: function (move) { glide(move); save(); railFav(); moveInd(); } });
   })();
   // the left menu's size: S, M, L under About. The buttons, their icons and words grow or shrink, the window's first column (and the
   // line on its right) with them; the icons pop one after the other and the pill follows. Kept in localStorage gv_railsize. S is the size the menu always had (the default), M and L are bigger.
@@ -570,7 +574,7 @@
     fillPane("map-overview", ["mapoverlay"]);             fillPane("visits-main", ["visits"]);   // (Visits has its own page since 0.9.81)
     fillPane("slingshot-main", ["slingshot", "slwin"]);
     fillPane("waypoints-main", ["wplive", "wpmode", "wpwin", "kbwp"]);   // (0.9.85: the places, then the switches, the two windows and the three keys)
-    fillPane("instance-main", ["liwin", "liinfo"]);   // the two Local Instance windows: the same rows as in Combat > Windows
+    fillPane("instance-main", ["liwin", "lisound", "liinfo"]);   // the two Local Instance windows (the same rows as in Combat > Windows), the warning sound
     fillPane("thargoid-overview", ["thmode", "thwin", "thinfo"]); fillPane("thargoid-past", ["thpast"]);   // (0.9.81: the recordings with a folder button; the GRAVITAS menu keeps threc)
     fillPane("debrief-overview", ["dbmode", "dbwin", "dbbinds"]);   // (the Past debriefs list is not reachable from the UI for now: SEC.dbpast and the db_* commands stay)
     fillPane("pvp-overview", ["pvpapp", "pvpwin"]); fillPane("pvp-past", ["pvpfights"]); fillPane("pvp-cmp", ["pvpcompare"]);

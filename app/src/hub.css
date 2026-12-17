@@ -146,6 +146,35 @@
 #rail.across .dropln::before{top:2px}
 #rail.across .dropln::after{top:auto;bottom:2px}
 
+/* ---------- 0.9.86 separators between favourites (railsep.js): a short line to drag, its x on hover, and the "+" in a gap ---------- */
+#rail .fsep{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:var(--nw,68px);height:11px;border-radius:6px;cursor:grab;transition:transform .3s var(--spring),opacity .25s var(--ease),background .2s}
+#rail .fsep::before{content:"";width:36px;height:2px;border-radius:2px;background:var(--line-2);transition:background .2s,width .2s,height .2s}
+#rail .fsep:hover::before,#rail .fsep:focus-visible::before{width:42px;background:var(--accent)}
+#rail .fsep:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+#rail .fsx{position:absolute;right:1px;top:50%;width:13px;height:13px;margin-top:-6.5px;padding:0;border-radius:50%;font:700 11px/11px var(--font-ui);color:var(--dim);background:var(--win1);border:1px solid var(--line-2);opacity:0;transition:opacity .15s,color .15s,border-color .15s}
+#rail .fsep:hover .fsx,#rail .fsep:focus-within .fsx{opacity:1}
+#rail .fsx:hover{color:#fff;border-color:var(--accent)}
+#rail .fadd{position:absolute;z-index:5;width:20px;height:11px;padding:0;border-radius:99px;font:700 12px/9px var(--font-ui);color:#fff;background:rgb(var(--acc-rgb));border:1px solid var(--accent);box-shadow:0 0 10px rgba(var(--acc-rgb),.6);transform:translate(-50%,-50%);opacity:0;visibility:hidden;transition:opacity .12s,visibility 0s .12s}
+#rail .fadd.on{opacity:1;visibility:visible;transition:opacity .12s .1s,visibility 0s .1s}
+#rail .fadd::before,#rail .fadd::after{content:"";position:absolute;top:50%;width:14px;height:1px;background:var(--accent);opacity:.75}
+#rail .fadd::before{right:100%}
+#rail .fadd::after{left:100%}
+#rail.dragging .fsep:not(.drag){opacity:.32}
+#rail.dragging .fadd{display:none}
+#rail .fsep.drag{z-index:3;cursor:grabbing;background:rgba(var(--acc-rgb),.14);box-shadow:0 10px 26px rgba(0,0,0,.38),0 0 0 1px rgba(var(--acc-rgb),.4);transition:background .2s;transform:translateY(var(--dd,0px)) scale(1.08);animation:navlift .32s var(--spring)}
+#rail.across .fsep.drag{transform:translateX(var(--dd,0px)) scale(1.08);animation-name:navliftx}
+#rail .fsep.drag::before{background:var(--accent)}
+#rail .fsep.drag .fsx{opacity:0}
+@media (max-width:820px){
+  #rail .fsep{width:13px;height:auto;align-self:stretch}
+  #rail .fsep::before,#rail .fsep:hover::before,#rail .fsep:focus-visible::before{width:2px;height:34px}
+  #rail .fsx{right:0;top:0;margin:0}
+  #rail .fadd{width:11px;height:20px;line-height:18px}
+  #rail .fadd::before,#rail .fadd::after{left:50%;right:auto;width:1px;height:12px}
+  #rail .fadd::before{top:auto;bottom:100%}
+  #rail .fadd::after{top:100%}
+}
+
 /* ---------- 0.9.81 the left menu's size: S (as it always was), M, L. The window's first column, the buttons, icons and words ease to the
    new size together (registered properties, so they can be animated); the icons pop one after the other. Not in the narrow bottom bar. ---------- */
 @property --rw{syntax:"<length>";inherits:false;initial-value:88px}

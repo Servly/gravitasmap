@@ -47,6 +47,30 @@ pub fn aim(radius: f64, from: (f64, f64), heading: f64, to: (f64, f64)) -> Aim {
     Aim { dist, bearing: b, turn: turn(b, heading) }
 }
 
+/// The straight way to a place from a height: what the windows show while flying. `ground` is the distance along the ball, `alt` the height above
+/// it (the game's Altitude: above the terrain close to a body, above the mean radius higher up. The place's own height is not known, so it is taken
+/// to be level with that). `dist` is the shortest way that does not go through the ball: the straight line while the place is in sight, beyond the
+/// horizon the line to the horizon and then along the surface (no jump between the two). `down` is the angle below the local horizon to look at it,
+/// in degrees (beyond the horizon: the dip of the horizon).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sight { pub dist: f64, pub down: f64, pub seen: bool }
+
+pub fn sight(radius: f64, ground: f64, alt: f64) -> Sight {
+    let r = if radius.is_finite() && radius > 0.0 { radius } else { FALLBACK_RADIUS };
+    let g = if ground.is_finite() { ground.max(0.0) } else { 0.0 };
+    let h = if alt.is_finite() { alt.max(0.0) } else { 0.0 };
+    if h == 0.0 { return Sight { dist: g, down: 0.0, seen: g == 0.0 }; }
+    let th = (g / r).min(std::f64::consts::PI);
+    let dip = (r / (r + h)).min(1.0).acos();
+    if th <= dip {
+        // (the chord written with the half angle: the plain law of cosines loses the metres on a big ball)
+        let s2 = (th / 2.0).sin().powi(2);
+        Sight { dist: (h * h + 4.0 * r * (r + h) * s2).sqrt(), down: (h + 2.0 * r * s2).atan2(r * th.sin()).to_degrees(), seen: true }
+    } else {
+        Sight { dist: (h * (2.0 * r + h)).sqrt() + r * (th - dip), down: dip.to_degrees(), seen: false }
+    }
+}
+
 /// The straight-line metres of one degree of latitude on this ball (a step the game takes in degrees, told in metres).
 pub fn metres_per_degree(radius: f64) -> f64 {
     let r = if radius.is_finite() && radius > 0.0 { radius } else { FALLBACK_RADIUS };
@@ -105,6 +129,46 @@ mod tests {
     use super::*;
     const R: f64 = 1_036_862.4375; // Luchtaine A 1 c, as Status.json gave it
     fn near(a: f64, b: f64, e: f64) -> bool { (a - b).abs() <= e }
+
+    #[test]
+    fn on_the_ground_the_straight_way_is_the_ground_way() {
+        for g in [0.0, 5.0, 920.0, 50_000.0, 900_000.0] {
+            let s = sight(R, g, 0.0);
+            assert_eq!((s.dist, s.down), (g, 0.0));
+        }
+        assert_eq!(sight(R, 920.0, f64::NAN).dist, 920.0);
+        assert_eq!(sight(R, 920.0, -30.0).dist, 920.0);
+    }
+
+    #[test]
+    fn close_to_the_place_it_is_the_flat_triangle() {
+        let s = sight(R, 1000.0, 1000.0);
+        assert!(near(s.dist, 1000.0 * 2f64.sqrt(), 1.0) && near(s.down, 45.0, 0.05) && s.seen, "{s:?}");
+        let s = sight(R, 0.0, 2500.0);
+        assert!(near(s.dist, 2500.0, 0.001) && near(s.down, 90.0, 1e-6), "straight below: {s:?}");
+        // a descent Burak flew: 920 m along the ground at 1,955 m of height is 2.16 km away, not 920 m
+        let s = sight(R, 920.0, 1955.0);
+        assert!(near(s.dist, 2161.0, 3.0) && near(s.down, 64.8, 0.2), "{s:?}");
+    }
+
+    #[test]
+    fn far_off_the_ball_bends_and_there_is_no_jump_at_the_horizon() {
+        // from orbit: 70 km along the ground at 613 km of height (matches the law of cosines on the same numbers)
+        let (h, g) = (613_228.0, 69_750.0);
+        let s = sight(R, g, h);
+        let law = ((R + h).powi(2) + R * R - 2.0 * R * (R + h) * (g / R).cos()).sqrt();
+        assert!(near(s.dist, law, 0.01) && s.seen, "{s:?} {law}");
+        for h in [50.0, 3000.0, 100_000.0] {
+            let edge = R * (R / (R + h)).acos();
+            let (a, b) = (sight(R, edge - 0.01, h), sight(R, edge + 0.01, h));
+            assert!(a.seen && !b.seen, "{h}: {a:?} {b:?}");
+            assert!(near(a.dist, b.dist, 0.1) && near(a.down, b.down, 0.001), "{h}: {a:?} {b:?}");
+        }
+        // farther along the ground is never a shorter way (Nearest First stays right), and a ball of no radius does not give NaN
+        let mut last = -1.0;
+        for i in 0..400 { let d = sight(R, i as f64 * 8000.0, 5000.0).dist; assert!(d > last, "{i}"); last = d; }
+        assert!(sight(0.0, 920.0, 1955.0).dist.is_finite() && sight(f64::NAN, f64::INFINITY, 10.0).dist.is_finite());
+    }
 
     #[test]
     fn wrap_turns_into_minus_180_to_180() {

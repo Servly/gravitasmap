@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "gravitas"
-version = "0.9.85"
+version = "0.9.86"
 dependencies = [
  "ab_glyph",
  "ed25519-dalek",

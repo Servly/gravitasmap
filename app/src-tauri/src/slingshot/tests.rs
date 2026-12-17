@@ -518,3 +518,167 @@ fn the_real_name_lookup() {
         std::thread::sleep(std::time::Duration::from_millis(700));
     }
 }
+
+/// The flight of 17 Dec 2026 (Burak's two screenshots): at a neutron star, supercharged, the next stop beyond one jump.
+fn flight_of_17_dec(far: f64, jumps: u32) -> State {
+    let drive = model::Drive { max_range: 92.971107, unladen: 1183.650024, booster: 10.5, power: 2.5025, per_jump: 6.8 };
+    let mut st = State::default();
+    st.ship = Ship { kind: "explorer_nx".into(), range: 78.0, mult: 6.0, fuel_cap: 256.0, cargo: 0.0, drive, ..Ship::default() };
+    let stop = |n: &str, id, x: f64, jumps, dist| Stop { name: n.into(), id64: id, pos: Some([x, 0.0, 0.0]), jumps, dist, neutron: true, fill: 0.0 };
+    st.route = Some(Route {
+        from: "Here".into(), from_pos: Some([-470.0, 0.0, 0.0]), next: 1, range: 78.0, mult: 6.0,
+        stops: vec![stop("Neutron Here", 10, 0.0, 1, 470.0), stop("Eorld Pri DV-Y e503", 11, far, jumps, far), stop("Eorld Pri OS-T d3-308", 12, far + 462.0, 1, 462.0)],
+    });
+    st.id64 = 10;
+    st.system = "Neutron Here".into();
+    st.pos = Some([0.0, 0.0, 0.0]);
+    st.fuel = Some(218.0);
+    st.boost = 6.0;
+    st
+}
+
+fn via_of() -> via::Via {
+    via::Via { name: "Leamuae EC-U d3-8286".into(), id64: 30, pos: [479.6, 0.0, 0.0], from: 10, to: 11, to_name: "Eorld Pri DV-Y e503".into() }
+}
+
+fn says(m: &Value, k: &str) -> String {
+    m.get(k).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+#[test]
+fn a_stop_beyond_one_jump_is_never_called_a_jump() {
+    let tr = crate::i18n::I18n::new("en");
+    let word = |k: &str| crate::dbcard::tx(&tr, k, &[]);
+    for (far, jumps) in [(508.8, 2), (843.4, 6)] {
+        let mut st = flight_of_17_dec(far, jumps);
+        for target in [0, 11] {
+            st.target = target;
+            st.copied = "Eorld Pri DV-Y e503".into();
+            let m = card_of(&tr, &st).unwrap();
+            assert_eq!((says(&m, "line"), says(&m, "lineTone")), (word("sl.far.boost"), "amber".into()), "{far} target {target}");
+        }
+        // not supercharged yet: still a neutron star, still not "jump"
+        st.boost = 0.0;
+        assert_eq!(says(&card_of(&tr, &st).unwrap(), "line"), word("sl.far.boost"));
+        assert!(short_of(&st), "a system on the way is asked for");
+    }
+    // the usual stop, one jump: as before
+    let mut st = flight_of_17_dec(462.0, 1);
+    st.target = 11;
+    assert!(!short_of(&st));
+    assert_eq!(says(&card_of(&tr, &st).unwrap(), "line"), word("sl.targeted"));
+    st.boost = 0.0;
+    assert_eq!(says(&card_of(&tr, &st).unwrap(), "line"), word("sl.sc.first"));
+    // far, away from any neutron star: the game plots it
+    let mut st = flight_of_17_dec(508.8, 7);
+    (st.boost, st.id64, st.target) = (0.0, 99, 11);
+    let m = card_of(&tr, &st).unwrap();
+    assert_eq!((says(&m, "line"), says(&m, "head2")), (word("sl.far"), "7 jumps · 509 ly".to_string()));
+    // the count agrees with the line: within one jump it says 1, whatever was planned; a planned 1 that is too far does not
+    let st1 = { let mut s = flight_of_17_dec(470.0, 2); s.target = 11; s };
+    assert_eq!(says(&card_of(&tr, &st1).unwrap(), "head2"), "1 jump · 470 ly");
+    let mut st2 = flight_of_17_dec(508.8, 1);
+    st2.target = 11;
+    assert_eq!(says(&card_of(&tr, &st2).unwrap(), "head2"), "2 jumps · 509 ly");
+}
+
+#[test]
+fn the_system_on_the_way_takes_the_cards_place() {
+    let tr = crate::i18n::I18n::new("en");
+    let word = |k: &str| crate::dbcard::tx(&tr, k, &[]);
+    let mut st = flight_of_17_dec(843.4, 6);
+    st.via = Some(via_of());
+    assert_eq!(wanted(&st).as_deref(), Some("Leamuae EC-U d3-8286"));
+    assert!(!short_of(&st), "asked once");
+    st.copied = "Leamuae EC-U d3-8286".into();
+    let m = card_of(&tr, &st).unwrap();
+    assert_eq!(says(&m, "head"), "Leamuae EC-U d3-8286");
+    assert_eq!(says(&m, "head2"), "1 jump · 480 ly");
+    assert_eq!(says(&m, "line"), word("sl.via.copied"));
+    assert_eq!(says(&m, "then"), "Then 5 jumps to Eorld Pri DV-Y e503");
+    assert_eq!(m["badge"][0], json!(word("sl.via")));
+    // targeted: now it can be jumped
+    st.target = 30;
+    assert_eq!(says(&card_of(&tr, &st).unwrap(), "line"), word("sl.targeted"));
+    // plotted instead, the game without the supercharge: many short hops
+    st.plotted = std::iter::once(Hop { id64: 10, class: "N".into() }).chain((0..6).map(|i| Hop { id64: if i == 5 { 30 } else { 100 + i }, class: "K".into() })).collect();
+    let m = card_of(&tr, &st).unwrap();
+    assert_eq!((says(&m, "line"), says(&m, "lineTone")), (word("sl.noplot"), "amber".into()));
+    // there: the stop again, measured from here
+    (st.plotted, st.via, st.boost, st.id64, st.pos) = (Vec::new(), None, 0.0, 30, Some([479.6, 0.0, 0.0]));
+    st.system = "Leamuae EC-U d3-8286".into();
+    st.target = 0;
+    st.copied = "Eorld Pri DV-Y e503".into();
+    let m = card_of(&tr, &st).unwrap();
+    assert_eq!((says(&m, "head"), says(&m, "head2"), says(&m, "line")), ("Eorld Pri DV-Y e503".to_string(), "5 jumps · 364 ly".to_string(), word("sl.copied")));
+    assert_eq!(m.get("then"), None);
+}
+
+/// The two places of 17 Dec against the real star list and Spansh (only a point and a distance go out):
+/// GRAVITAS_STAR_LIST=<neutron.idx> cargo test --release slingshot_live_via -- --ignored --nocapture --test-threads=1
+#[test]
+#[ignore]
+fn slingshot_live_via() {
+    if std::env::var("GRAVITAS_STAR_LIST").is_err() {
+        return;
+    }
+    let cases: [(&str, [f64; 3], &str, [f64; 3], u32); 2] = [
+        ("Leamuae KI-J d9-5459", [420.28125, -857.625, 20239.21875], "Leamuae OS-T d3-5871", [415.09375, -969.53125, 19742.9375], 2),
+        ("Leamuae QD-S d4-7090", [415.21875, -885.78125, 19819.0], "Eorld Pri DV-Y e503", [-416.0, -820.0, 19689.0], 6),
+    ];
+    for (from, pos, to, to_pos, jumps) in cases {
+        let drive = model::Drive { max_range: 92.971107, unladen: 1183.650024, booster: 10.5, power: 2.5025, per_jump: 6.8 };
+        let mut st = State::default();
+        st.ship = Ship { range: 78.0, mult: 6.0, fuel_cap: 256.0, cargo: 0.0, drive, ..Ship::default() };
+        // (the system's own id: asked from the list, at its place)
+        let mut ix = index::Index::open(&index_path().unwrap()).unwrap();
+        let id = ix.cell(index::cell_of(pos[0]), index::cell_of(pos[1]), index::cell_of(pos[2])).unwrap().iter().find(|s| route::dist(s.pos(), pos) < 0.1).map(|s| s.id64).expect("a neutron star there");
+        st.route = Some(Route { from: from.into(), from_pos: Some(pos), next: 0, range: 78.0, mult: 6.0, stops: vec![Stop { name: to.into(), id64: 1, pos: Some(to_pos), jumps, dist: route::dist(pos, to_pos), neutron: true, fill: 0.0 }] });
+        (st.id64, st.system, st.pos, st.fuel) = (id, from.into(), Some(pos), Some(218.0));
+        *STATE.lock().unwrap() = Some(st);
+        let found = find_via();
+        let g = STATE.lock().unwrap();
+        let v = g.as_ref().unwrap().via.clone();
+        println!("{from} -> {to}: found {found}: {:?}", v.as_ref().map(|v| (v.name.clone(), route::dist(pos, v.pos).round(), route::dist(v.pos, to_pos).round())));
+        assert!(found && v.is_some());
+        let tr = crate::i18n::I18n::new("en");
+        let m = card_of(&tr, g.as_ref().unwrap()).unwrap();
+        println!("  card: {} | {} | {} | {}", says(&m, "head"), says(&m, "head2"), says(&m, "line"), says(&m, "then"));
+    }
+}
+
+/// Every new state of the card, in the six languages (PIC_OUT=<folder>, cargo test slingshot_via_pictures -- --ignored)
+#[test]
+#[ignore]
+fn slingshot_via_pictures() {
+    let Ok(dir) = std::env::var("PIC_OUT") else { return };
+    let z: f64 = std::env::var("PIC_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
+    for lang in ["en", "de", "es", "fr", "pt-br", "ru"] {
+        let tr = crate::i18n::I18n::new(lang);
+        let mut cards = Vec::new();
+        let mut a = flight_of_17_dec(843.4, 6);
+        a.target = 11;
+        a.supercharges = 30;
+        cards.push(card_of(&tr, &a).unwrap()); // too far, no system on the way
+        a.via = Some(via_of());
+        a.copied = "Leamuae EC-U d3-8286".into();
+        a.target = 0;
+        cards.push(card_of(&tr, &a).unwrap()); // the system on the way, copied
+        a.plotted = vec![Hop { id64: 10, class: "N".into() }, Hop { id64: 100, class: "K".into() }, Hop { id64: 101, class: "M".into() }, Hop { id64: 30, class: "F".into() }];
+        cards.push(card_of(&tr, &a).unwrap()); // plotted while supercharged
+        let mut b = flight_of_17_dec(462.0, 1);
+        (b.boost, b.target) = (0.0, 11);
+        cards.push(card_of(&tr, &b).unwrap()); // supercharge first
+        let s = &mut b.route.as_mut().unwrap().stops[1];
+        (s.pos, s.dist, s.jumps, b.id64) = (Some([508.8, 0.0, 0.0]), 508.8, 7, 99);
+        cards.push(card_of(&tr, &b).unwrap()); // too far, plot it
+        for (i, m) in cards.iter().enumerate() {
+            let cv = crate::hud::pieces::draw_canvas(&tr, m, 20.0, 20.0, z, "#ff7100", true);
+            let bx = cv.bbox(0).unwrap();
+            let pic = crate::hud::paint::picture(&cv.items, bx, &[(bx.0, bx.1), (bx.2, bx.1), (bx.2, bx.3), (bx.0, bx.3)], z, tr.font_fallback()).unwrap();
+            let pm = tiny_skia::Pixmap::from_vec(pic.rgba, tiny_skia::IntSize::from_wh(pic.w, pic.h).unwrap()).unwrap();
+            pm.save_png(Path::new(&dir).join(format!("via_{lang}_{i}.png"))).unwrap();
+        }
+    }
+}
+

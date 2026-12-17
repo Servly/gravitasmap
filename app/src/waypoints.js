@@ -26,13 +26,21 @@
   function hasPos(w) { return typeof w.lat === "number" && typeof w.lon === "number" && isFinite(w.lat) && isFinite(w.lon); }
   function fixed() { return LIVE && typeof LIVE.lat === "number" && typeof LIVE.lon === "number"; }
 
-  // ---- the maths: the great-circle distance (haversine), as geo.rs does it ----
+  // ---- the maths: the great-circle distance (haversine) and the straight way from a height, as geo.rs does them ----
+  // from a height the way to a place is the straight line, round the ball's edge when it is below the horizon
+  function straight(R, ground, alt) {
+    if (!(alt > 0)) return ground;
+    var th = Math.min(ground / R, Math.PI), dip = Math.acos(Math.min(1, R / (R + alt)));
+    if (th <= dip) { var s = Math.sin(th / 2); return Math.sqrt(alt * alt + 4 * R * (R + alt) * s * s); }
+    return Math.sqrt(alt * (2 * R + alt)) + R * (th - dip);
+  }
+  window.GVWpStraight = straight;
   function dist(w) {
     if (!fixed() || !hasPos(w) || !same(w.body, LIVE.body)) return null;
     var R = LIVE.radius > 0 ? LIVE.radius : FALLBACK_R, k = Math.PI / 180;
     var dl = (w.lat - LIVE.lat) * k, dn = (w.lon - LIVE.lon) * k;
     var a = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(LIVE.lat * k) * Math.cos(w.lat * k) * Math.sin(dn / 2) * Math.sin(dn / 2);
-    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    return straight(R, 2 * R * Math.asin(Math.min(1, Math.sqrt(a))), LIVE.fly ? LIVE.alt : 0);
   }
   function fmtD(m) {
     if (m < 1000) return num(m) + " m";
@@ -54,7 +62,7 @@
   }
   // what the page asked for after its own change: the list is already as Rust has it, only the live part is read again
   function live2() { return loadLive().then(function () { lastRev = LIVE.rev; lastRevDrawn = LIVE.rev; lastSig = sigOf(); strip(); distOnly(); }); }
-  function sigOf() { return [LIVE.rev, LIVE.lat, LIVE.lon, LIVE.body, LIVE.scope, LIVE.guide, LIVE.system, LIVE.radius].join("|"); }
+  function sigOf() { return [LIVE.rev, LIVE.lat, LIVE.lon, LIVE.body, LIVE.scope, LIVE.guide, LIVE.system, LIVE.radius, LIVE.alt, LIVE.fly].join("|"); }
   // every 0.4 s while the page shows (nothing else is running for it): the live part is read, the rest only when something moved
   function tick() {
     if (busy) return;

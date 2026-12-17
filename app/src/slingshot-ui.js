@@ -249,10 +249,13 @@
     if (last && last.to === dest) { el.clock.hidden = false; el.clock.textContent = last.time; }
     el.sum.textContent = tr("sl.ui.sum", { dest: dest, stops: num(stops.length), jumps: num(r.jumps) });
     el.now.textContent = "";
-    el.now.appendChild(h.mk("b", null, done ? tr("sl.arrived") : next.name));
-    el.now.appendChild(h.mk("span", null, done ? tr("sl.arrived.note") : tr(V.copied === next.name ? "sl.copied" : "sl.ui.notcopied")));
+    var via = !done && V.via;   // a system to target on the way to the next stop: it is what the clipboard holds
+    var name = via ? via.name : next && next.name;
+    el.now.appendChild(h.mk("b", null, done ? tr("sl.arrived") : name));
+    el.now.appendChild(h.mk("span", null, done ? tr("sl.arrived.note") : tr(V.copied !== name ? "sl.ui.notcopied" : via ? "sl.via.copied" : "sl.copied")));
+    if (via && via.jumps) el.now.appendChild(h.mk("span", null, tr(via.jumps === 1 ? "sl.via.then1" : "sl.via.then", { n: num(via.jumps), name: via.to })));
     el.now.appendChild(h.mk("span", "sl-left", done ? "" : tr("sl.ui.left", { jumps: num(r.left_jumps), ly: num(r.left_ly) })));
-    if (next && next.fill > 0) el.now.appendChild(h.mk("span", "sl-warn", tr("sl.ui.fuelstop", { t: num(next.fill) })));
+    if (next && next.fill > 0 && !via) el.now.appendChild(h.mk("span", "sl-warn", tr("sl.ui.fuelstop", { t: num(next.fill) })));
     else if (V.warn) el.now.appendChild(h.mk("span", "sl-warn", tr(V.warn)));
     // (the live route changes stops on the way: the list is drawn again when any of them does)
     var sig = r.from + "|" + stops.map(function (s) { return s.name + (s.fill > 0 ? "*" : ""); }).join("|");

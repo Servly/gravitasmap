@@ -448,6 +448,12 @@ impl Host {
         // (the two followers that start a timed window themselves are told how long it stays)
         self.th.report_s = self.set.secs("xenoreport");
         self.lk.warn_s = self.set.secs("lookwarn") as u64;
+        // LOOKOUT follows the game's netLog while one of its windows is on (once for both windows), also while the HUD is hidden (a menu, a map,
+        // on foot): the warning's sound is for exactly the times you are not looking
+        self.lk.menu = self.in_game == Some(false);
+        self.lk.on = self.lk.armed && self.set.win.iter().any(|(k, w)| (*k == "lookout" || *k == "lookwarn") && w.on);
+        if self.lk.on && !self.pv(crate::live::PV_LK) { self.lk.poll(); }
+        if self.lk.on && self.lk.take_ring() { crate::warnsound::ring(); }
         let want = if self.th_on && self.th.active() { Mode::Thargoid }
             else if self.combat_enabled && self.fight_on && !self.th.recent(now, 100.0) { Mode::Combat }
             else if self.foot_on && self.flags2 & 0x1 != 0 { Mode::Foot }
@@ -605,10 +611,6 @@ impl Host {
             report_left: if pc { combat::REPORT_DEMO_S } else { ((if shown { self.shown.as_ref().map(|x| x.1).unwrap_or(0.0) } else { self.report_until } - now).ceil() as i64).max(0) },
         };
         let asked = shown || (now < self.report_until && !self.report_auto);
-        // LOOKOUT follows the game's netLog while one of its windows is on (once for both windows)
-        self.lk.menu = self.in_game == Some(false);
-        self.lk.on = self.lk.armed && self.set.win.iter().any(|(k, w)| (*k == "lookout" || *k == "lookwarn") && w.on);
-        if self.lk.on && !self.pv(crate::live::PV_LK) { self.lk.poll(); }
         let chip_now = self.claims_chip.as_ref().is_some_and(|c| now < c.2);
         let mut items: Vec<Value> = Vec::new();
         let mut tied_n: HashMap<String, usize> = HashMap::new();
@@ -689,6 +691,7 @@ impl Host {
                 if w.on || editing {
                     let sample = editing || self.pv(crate::live::PV_LK);
                     let t = std::time::Instant::now();
+                    if *key == "lookwarn" && !sample { self.lk.chip_drawn(t); }
                     m = if *key == "lookwarn" { self.lk.warn_model(&self.tr, sample, t) } else { Some(self.lk.model(&self.tr, sample, t)) };
                 }
             } else if is_pvp {

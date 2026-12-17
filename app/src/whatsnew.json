@@ -1,6 +1,51 @@
 {
   "versions": [
 {
+      "v": "0.9.86",
+      "en": [
+        "New: Local Instance warning sound. When a commander comes into your empty instance, a deep cinematic sound plays with “You are not alone”, also while the game is behind another window. On the Local Instance page you can pick one of ten sounds, set the volume from 0 to 100, test it or switch it off.",
+        "Local Instance: no more warnings about your own wing in chained operations, or when GRAVITAS is opened while you are already in a wing. A commander who comes in while you are in a station menu, a map or on foot is now noticed at once.",
+        "Waypoints: the compass now shows your descent angle, and while you fly the distance to a place is the straight line, not only the way along the ground. Smooth Motion now smooths your height too.",
+        "Left menu: add separators between your Favourites to make groups of your own. Point between two buttons and click +, drag a line to move it, and remove it with × or the Delete key.",
+        "Slingshot: the card no longer says “jump” for a stop your ship cannot reach in one jump. At a neutron star with such a stop, it names a system to target for the supercharged jump and copies it, and tells you how many jumps follow."
+      ],
+      "de": [
+        "Neu: Warnton für Local Instance. Kommt ein Commander in deine leere Instanz, erklingt zu „Du bist nicht allein“ ein tiefer Kinoklang, auch wenn ein anderes Fenster vor dem Spiel liegt. Auf der Local-Instance-Seite wählst du einen von zehn Tönen, stellst die Lautstärke von 0 bis 100 ein, hörst ihn an oder schaltest ihn aus.",
+        "Local Instance: keine Warnungen mehr vor dem eigenen Geschwader in aufeinanderfolgenden Operationen oder wenn GRAVITAS geöffnet wird, während du schon in einem Geschwader bist. Wer kommt, während du in einem Stationsmenü, auf einer Karte oder zu Fuß bist, wird jetzt sofort bemerkt.",
+        "Waypoints: der Kompass zeigt jetzt deinen Sinkwinkel, und im Flug ist die Entfernung zu einem Ort die gerade Linie, nicht nur der Weg über den Boden. Die flüssige Bewegung glättet jetzt auch deine Höhe.",
+        "Linkes Menü: füg zwischen deinen Favoriten Trennlinien ein und bild eigene Gruppen. Zeig zwischen zwei Knöpfe und klick auf +, zieh eine Linie, um sie zu verschieben, und entferne sie mit × oder der Entf-Taste.",
+        "Slingshot: die Karte sagt nicht mehr „springen“ bei einem Stopp, den dein Schiff nicht in einem Sprung erreicht. An einem Neutronenstern mit so einem Stopp nennt sie ein System zum Anvisieren für den aufgeladenen Sprung, kopiert es und sagt, wie viele Sprünge folgen."
+      ],
+      "es": [
+        "Nuevo: sonido de aviso de Local Instance. Cuando un comandante entra en tu instancia vacía, suena un sonido grave de cine con «No estás solo», también con otra ventana delante del juego. En la página de Local Instance puedes elegir uno de diez sonidos, ajustar el volumen de 0 a 100, probarlo o apagarlo.",
+        "Local Instance: ya no avisa de tu propia escuadrilla en operaciones encadenadas ni al abrir GRAVITAS cuando ya estás en una. Si alguien entra mientras estás en un menú de estación, en un mapa o a pie, ahora se detecta al momento.",
+        "Waypoints: la brújula muestra ahora tu ángulo de descenso y, en vuelo, la distancia a un lugar es la línea recta, no solo el recorrido sobre el suelo. El Movimiento Fluido suaviza ahora también la altura.",
+        "Menú izquierdo: añade separadores entre tus Favoritos para crear tus propios grupos. Apunta entre dos botones y pulsa +, arrastra una línea para moverla y quítala con × o la tecla Supr.",
+        "Slingshot: la tarjeta ya no dice «salta» para una parada que tu nave no alcanza en un salto. En una estrella de neutrones con una parada así, indica un sistema al que fijar el salto sobrecargado, lo copia y dice cuántos saltos faltan después."
+      ],
+      "fr": [
+        "Nouveau : son d’alerte du Local Instance. Quand un commandant entre dans votre instance vide, un son grave de cinéma retentit avec « Vous n’êtes pas seul », même quand une autre fenêtre est devant le jeu. Sur la page Local Instance, choisissez l’un des dix sons, réglez le volume de 0 à 100, écoutez-le ou coupez-le.",
+        "Local Instance : plus d’alertes pour votre propre escadrille dans les opérations enchaînées, ni à l’ouverture de GRAVITAS quand vous êtes déjà en escadrille. Un commandant qui arrive pendant que vous êtes dans un menu de station, sur une carte ou à pied est désormais remarqué aussitôt.",
+        "Waypoints : la boussole indique maintenant votre angle de descente et, en vol, la distance d’un lieu est la ligne droite, pas seulement le trajet au sol. Le Mouvement Fluide lisse désormais aussi l’altitude.",
+        "Menu de gauche : ajoutez des séparateurs entre vos Favoris pour créer vos propres groupes. Pointez entre deux boutons et cliquez sur +, faites glisser une ligne pour la déplacer, retirez-la avec × ou la touche Suppr.",
+        "Slingshot : la carte ne dit plus « sautez » pour une étape que votre vaisseau ne peut pas atteindre en un saut. À une étoile à neutrons avec une telle étape, elle nomme un système à cibler pour le saut suralimenté, le copie et indique combien de sauts suivent."
+      ],
+      "pt-br": [
+        "Novo: som de alerta do Local Instance. Quando um comandante entra na sua instância vazia, toca um som grave de cinema com “Você não está sozinho”, também com outra janela na frente do jogo. Na página do Local Instance você escolhe um de dez sons, ajusta o volume de 0 a 100, testa ou desliga.",
+        "Local Instance: fim dos alertas sobre a sua própria ala em operações encadeadas ou quando o GRAVITAS é aberto com você já em uma ala. Quem chega enquanto você está num menu de estação, num mapa ou a pé agora é percebido na hora.",
+        "Waypoints: a bússola agora mostra o seu ângulo de descida e, em voo, a distância até um lugar é a linha reta, não só o caminho pelo chão. O Movimento Suave agora suaviza também a altura.",
+        "Menu esquerdo: coloque separadores entre os Favoritos para criar os seus próprios grupos. Aponte entre dois botões e clique em +, arraste uma linha para mover e remova com × ou a tecla Delete.",
+        "Slingshot: o cartão não diz mais “salte” para uma parada que a sua nave não alcança em um salto. Numa estrela de nêutrons com uma parada assim, ele indica um sistema para mirar no salto supercarregado, copia o nome e diz quantos saltos vêm depois."
+      ],
+      "ru": [
+        "Новое: звук предупреждения Local Instance. Когда командир входит в ваш пустой инстанс, вместе с «Вы не один» звучит низкий кинематографичный сигнал, даже если перед игрой открыто другое окно. На странице Local Instance можно выбрать один из десяти звуков, задать громкость от 0 до 100, прослушать или выключить.",
+        "Local Instance: больше нет предупреждений о своём крыле в цепочке операций и при запуске GRAVITAS, когда вы уже в крыле. Тот, кто входит, пока вы в меню станции, на карте или пешком, теперь замечается сразу.",
+        "Waypoints: компас показывает угол снижения, а в полёте расстояние до точки — это прямая линия, а не только путь по поверхности. Плавное движение теперь сглаживает и высоту.",
+        "Левое меню: добавляйте разделители между избранным и собирайте свои группы. Наведите между двумя кнопками и нажмите +, перетащите черту, чтобы переместить, и уберите её × или клавишей Delete.",
+        "Slingshot: карточка больше не пишет «прыгайте» про остановку, до которой кораблю не достать одним прыжком. У нейтронной звезды с такой остановкой она называет систему для прыжка с накачкой, копирует её имя и говорит, сколько прыжков будет дальше."
+      ]
+    },
+    {
       "v": "0.9.85",
       "en": [
         "New: Waypoints. Save places on planets and moons with their system, body, a note and a latitude and longitude. GRAVITAS shows where you are and which way each place lies, as windows over your game (a list, a compass and a Waypoint Map) and on the Waypoints page, which has a List tab and a Map tab. It only reads the game's Status.json and Journal and never writes to them.",

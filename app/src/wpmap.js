@@ -217,7 +217,10 @@
       var s = 1.25; g.save(); g.translate(x, y); g.rotate(ang); g.beginPath(); g.moveTo(0, -12 * s); g.lineTo(8 * s, 9 * s); g.lineTo(0, 4.5 * s); g.lineTo(-8 * s, 9 * s); g.closePath();
       g.fillStyle = col; g.strokeStyle = "rgba(0,0,0,.65)"; g.lineWidth = 2; g.lineJoin = "round"; g.stroke(); g.fill(); g.restore();
     }
-    function aimText(d, b) { return d <= arrivedAt() ? tr("wm.arrived") : tr("wm.dist.line", { d: fmtM(d), b: Math.round(b) }); }
+    // (d is along the ground: arrival goes by it, what is read out is the straight way from the height, as the compass shows it)
+    function altNow() { return onThis() && L.fly && typeof L.alt === "number" ? L.alt : 0; }
+    function far(d) { return window.GVWpStraight ? window.GVWpStraight(R(), d, altNow()) : d; }
+    function aimText(d, b) { return d <= arrivedAt() && !(altNow() > Math.max(arrivedAt(), 50)) ? tr("wm.arrived") : tr("wm.dist.line", { d: fmtM(far(d)), b: Math.round(b) }); }
     function noteOf(p) { return p.note && p.note.trim() ? p.note.trim() : tr("wp.nonote"); }
     function edgePointer(me, gp) {
       var a0 = scr(me[0], me[1]), b0 = scr(gp.lat, gp.lon); if (!a0) return;
@@ -346,7 +349,7 @@
       call("wp_live").then(function (r) {
         L = r || {}; setYou();
         if (typeof L.trail_on === "boolean") V.trail = L.trail_on;   // (the Trail switch is Rust's setting: the in-game map follows it too)
-        var sig = [L.rev, L.lat, L.lon, L.heading, L.body, L.guide, L.step, L.orient, L.alt, L.trail_on, L.trail && L.trail.join(",")].join("|");
+        var sig = [L.rev, L.lat, L.lon, L.heading, L.body, L.guide, L.step, L.orient, L.alt, L.fly, L.trail_on, L.trail && L.trail.join(",")].join("|");
         if (sig === lastSig) return null;
         lastSig = sig;
         var more = L.rev !== api.rev() ? api.reload() : null;
@@ -387,7 +390,7 @@
     function readout(m) {
       var q = geo(m[0], m[1]); if (!q) { el.read.textContent = ""; return; }
       var t = q[0].toFixed(4) + ", " + q[1].toFixed(4), me = pos();
-      if (me) t += "   " + tr("wm.dist.line", { d: fmtM(distance(R(), me[0], me[1], q[0], q[1])), b: Math.round(bearing(me[0], me[1], q[0], q[1])) });
+      if (me) t += "   " + tr("wm.dist.line", { d: fmtM(far(distance(R(), me[0], me[1], q[0], q[1]))), b: Math.round(bearing(me[0], me[1], q[0], q[1])) });
       el.read.textContent = t;
     }
     function showPop() {

@@ -64,6 +64,7 @@ mod controls;
 mod panelkeys;
 mod slingshot;
 mod waypoints;
+mod warnsound;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -875,10 +876,24 @@ fn combat_preview(on: bool, mode: Option<String>, hidden: Option<Vec<String>>, a
     live::PREVIEW.store(true, Relaxed);
 }
 
+/// Local Instance's warning sound (warnsound.rs): "on" (true or false), "pick" (a sound's id) or "volume" (0 to 100).
+#[tauri::command]
+fn li_sound_set(key: String, value: serde_json::Value) {
+    match key.as_str() {
+        "on" => { if let Some(v) = value.as_bool() { warnsound::ON.store(v, std::sync::atomic::Ordering::Relaxed); store::set(&[("li_sound", value)]); } }
+        "pick" => { if let Some(v) = value.as_str() { warnsound::set_pick(v); store::set(&[("li_sound_pick", serde_json::json!(warnsound::pick()))]); } }
+        "volume" => { if let Some(v) = value.as_u64() { warnsound::set_volume(v); store::set(&[("li_sound_volume", serde_json::json!(warnsound::volume()))]); } }
+        _ => {}
+    }
+}
+/// The page's Test button: the chosen sound at the chosen volume.
+#[tauri::command]
+fn li_sound_test() { warnsound::play() }
+
 #[tauri::command]
 fn combat_info() -> serde_json::Value {
     let i = live::info();
-    serde_json::json!({ "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints": waypoints::armed(), "waypoints_auto": waypoints::AUTO_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_rows": waypoints::rows(), "waypoints_heading_up": waypoints::map::HEADING_UP.load(std::sync::atomic::Ordering::Relaxed), "waypoints_smooth": waypoints::SMOOTH_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_online": waypoints::names::ONLINE_ON.load(std::sync::atomic::Ordering::Relaxed) })
+    serde_json::json!({ "li_sound": warnsound::info(), "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints": waypoints::armed(), "waypoints_auto": waypoints::AUTO_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_rows": waypoints::rows(), "waypoints_heading_up": waypoints::map::HEADING_UP.load(std::sync::atomic::Ordering::Relaxed), "waypoints_smooth": waypoints::SMOOTH_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_online": waypoints::names::ONLINE_ON.load(std::sync::atomic::Ordering::Relaxed) })
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -1026,6 +1041,12 @@ fn main() {
             live::PVP_ON.store(load_flag(&handle, "pvp_mode", false), std::sync::atomic::Ordering::Relaxed);
             live::LOOKOUT_ON.store(load_flag(&handle, "lookout_mode", false), std::sync::atomic::Ordering::Relaxed);
             live::LOOKOUT_ALWAYS.store(load_flag(&handle, "lookout_always", false), std::sync::atomic::Ordering::Relaxed);
+            {
+                let saved = read_settings(&handle);
+                warnsound::ON.store(saved.get("li_sound").and_then(|v| v.as_bool()).unwrap_or(true), std::sync::atomic::Ordering::Relaxed);
+                warnsound::set_pick(saved.get("li_sound_pick").and_then(|v| v.as_str()).unwrap_or(warnsound::DEFAULT_PICK));
+                warnsound::set_volume(saved.get("li_sound_volume").and_then(|v| v.as_u64()).unwrap_or(u64::from(warnsound::DEFAULT_VOLUME)));
+            }
             live::PVP_SHIELD.store(load_flag(&handle, "pvp_shield", false), std::sync::atomic::Ordering::Relaxed);
             live::PVP_BUILD.store(load_flag(&handle, "pvp_build", true), std::sync::atomic::Ordering::Relaxed);
             live::start();
@@ -1107,7 +1128,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, wp_trail, wp_trail_clear])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, li_sound_set, li_sound_test, wp_trail, wp_trail_clear])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

@@ -561,6 +561,32 @@
       // Online Name Suggestions: the System and Body boxes of the page also ask gravitasmap.com (the typed letters, or the system name, nothing else)
       c.appendChild(row(tr("wp.online"), sw(function () { return info.waypoints_online !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "online", value: n ? 1 : 0 }); }), tr("wp.online.d"), "tip.wp.online"));
     },
+    /** Local Instance's warning sound (warnsound.rs): on or off, which one, how loud (0 to 100 %) and a button to hear it. A build without the
+     *  sounds has no card. */
+    lisound: function (p) {
+      var c = card("li.snd.h", p);
+      function now() { return info.li_sound || {}; }
+      function send(key, value) { if (info.li_sound) info.li_sound[key] = value; if (invoke) invoke("li_sound_set", { key: key, value: value }); }
+      c.appendChild(row(tr("li.snd.on"), sw(function () { return now().on !== false; }, function (n) { send("on", n); }), tr("li.snd.on.d"), "tip.li.snd.on"));
+      var pick = tip(mk("select", "sel"), "tip.li.snd.pick"), test = tip(mk("button", "btn sm ghost", tr("li.snd.test")), "tip.li.snd.test"), two = mk("span", "cg"), filled = 0;
+      pick.onchange = function () { send("pick", pick.value); };
+      test.onclick = function () { if (invoke) invoke("li_sound_test"); };
+      two.appendChild(pick); two.appendChild(test);
+      c.appendChild(row(tr("li.snd.pick"), two, null, "tip.li.snd.pick"));
+      var vol = mk("div", "rng"), i = tip(document.createElement("input"), "tip.li.snd.vol"), b = mk("b");
+      i.type = "range"; i.min = 0; i.max = 100; i.step = 5;
+      i.oninput = function () { b.textContent = i.value + "%"; };
+      i.onchange = function () { send("volume", parseInt(i.value, 10)); };
+      vol.appendChild(i); vol.appendChild(b);
+      c.appendChild(row(tr("li.snd.vol"), vol, null, "tip.li.snd.vol"));
+      renders.push(function () {
+        var s = now(), list = s.list || [];
+        c.hidden = !list.length;
+        if (list.length !== filled) { filled = list.length; pick.textContent = ""; list.forEach(function (x) { var o = mk("option", null, x[1]); o.value = x[0]; pick.appendChild(o); }); }
+        if (document.activeElement !== pick && s.pick) pick.value = s.pick;
+        if (document.activeElement !== i && s.volume != null) { i.value = s.volume; b.textContent = s.volume + "%"; }
+      });
+    },
     /** 0.9.81 (Burak, 9 Dec): what Local Instance reads, as the Debrief and PVP pages say what they read (PRIVACY.md says it in full) */
     liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); c.appendChild(mk("p", "note", tr("li.info2"))); },
     /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today. The GRAVITAS menu's

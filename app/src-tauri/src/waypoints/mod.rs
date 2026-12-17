@@ -4,6 +4,7 @@
 //! What the game wrote is what is KEPT (the trail, Save Here, the observed step: `raw`). The game writes Status.json only every 1 to 3 seconds in
 //! flight, so what the windows SHOW between two writes is an estimate that glides to the next real one (est.rs, `fix`), unless Smooth Motion is
 //! off (Burak, 15 Dec: the compass was far too slow). The compass says how old the reading is and what step the game takes (`step_m`).
+pub mod alt;
 pub mod card;
 pub mod est;
 pub mod geo;
@@ -80,6 +81,8 @@ pub struct State {
     /// the game's last reading itself (what Save Here, the trail and the observed step use)
     pub raw: Fix,
     est: est::Est,
+    /// the height the windows use, moved on between readings like the position (alt.rs)
+    alt_est: alt::AltEst,
     pub smooth: bool,
     pub system: String,
     pub system_addr: u64,
@@ -104,7 +107,7 @@ fn same(a: &str, b: &str) -> bool { let (a, b) = (a.trim(), b.trim()); !a.is_emp
 
 impl State {
     pub fn new(dir: Option<PathBuf>, list: List) -> State {
-        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
+        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
     }
 
     pub fn scope(&self) -> Option<Scope> {
@@ -137,6 +140,13 @@ impl State {
         Some(geo::aim(self.fix.radius, from, self.fix.heading.unwrap_or(0.0), to))
     }
 
+    /// Flying the ship or a fighter (Status flags: main ship 24 or fighter 25), not docked (0) or landed (1). In the SRV (26) and on foot it is not.
+    pub fn flying(&self) -> bool { self.fix.flags & ((1 << 24) | (1 << 25)) != 0 && self.fix.flags & ((1 << 0) | (1 << 1) | (1 << 26)) == 0 }
+    /// The height that counts for the way to a place: the game's Altitude while flying, else 0 (on the ground the way is the ground way).
+    pub fn height(&self) -> f64 { if self.flying() { self.fix.alt.unwrap_or(0.0) } else { 0.0 } }
+    /// The straight way from where you are to a place this far along the ground (geo::sight).
+    pub fn sight_of(&self, ground: f64) -> geo::Sight { geo::sight(self.fix.radius, ground, self.height()) }
+
     /// The step the game takes between positions, as seen (the largest of the last few), metres; None before any was seen.
     pub fn step_m(&self) -> Option<f64> { self.steps.iter().copied().reduce(f64::max).filter(|s| *s > 0.0) }
 
@@ -165,6 +175,7 @@ impl State {
             // the game wrote the same numbers again (a fuel or pip change, say): for the estimate that is a ship that has not moved since the last write
             if fresh && self.smooth && nf.pos.is_some() {
                 self.est.observe(now, nf.radius, nf.pos, nf.heading, false);
+                self.alt_est.observe(now, nf.alt, false);
                 let moved = self.show_estimate(now);
                 if moved { bump(); }
                 return moved;
@@ -179,10 +190,12 @@ impl State {
                 self.last_change = Some(now);
             }
         } else if nf.pos.is_none() { self.steps.clear(); }
-        if self.raw.body != nf.body { self.est.clear(); }
+        if self.raw.body != nf.body { self.est.clear(); self.alt_est.clear(); }
         // (landed, docked, supercruise, SRV, fighter or ship: another way of moving, the old speed says nothing about it)
         let regime = (nf.flags ^ self.raw.flags) & MOTION_FLAGS != 0;
         self.est.observe(now, nf.radius, nf.pos, nf.heading, regime);
+        // (higher up the game measures the height from the mean radius, flag 29: the change between the two is not a climb)
+        self.alt_est.observe(now, nf.alt, regime || (nf.flags ^ self.raw.flags) & (1 << 29) != 0);
         self.raw = nf.clone();
         self.fix = nf;
         self.show_estimate(now);
@@ -192,17 +205,19 @@ impl State {
         true
     }
 
-    /// `fix` takes the estimate's position and heading (Smooth Motion on, a position given): returns true when they changed.
+    /// `fix` takes the estimate's position, heading and height (Smooth Motion on, a position given): returns true when they changed.
     fn show_estimate(&mut self, now: Instant) -> bool {
-        let (mut pos, mut hd) = (self.raw.pos, self.raw.heading);
+        let (mut pos, mut hd, mut alt) = (self.raw.pos, self.raw.heading, self.raw.alt);
         if self.smooth && self.raw.pos.is_some() {
             let (p, h) = self.est.shown(now);
             pos = p.or(pos);
             hd = h.or(hd);
+            alt = self.alt_est.shown(now).map(f64::round).or(alt); // (whole metres, as the game writes it)
         }
-        let changed = pos != self.fix.pos || hd != self.fix.heading;
+        let changed = pos != self.fix.pos || hd != self.fix.heading || alt != self.fix.alt;
         self.fix.pos = pos;
         self.fix.heading = hd;
+        self.fix.alt = alt;
         changed
     }
 
@@ -336,7 +351,7 @@ impl State {
         let sc = self.scope();
         json!({
             "mode": MODE_ON.load(Ordering::Relaxed), "auto": AUTO_ON.load(Ordering::Relaxed), "rev": self.rev, "system": self.system,
-            "body": f.body, "lat": f.pos.map(|p| p.0), "lon": f.pos.map(|p| p.1), "heading": f.heading, "alt": f.alt, "radius": f.radius,
+            "body": f.body, "lat": f.pos.map(|p| p.0), "lon": f.pos.map(|p| p.1), "heading": f.heading, "alt": f.alt, "fly": self.flying(), "radius": f.radius,
             "here": sc.as_ref().is_some_and(|s| s.here), "scope": sc.as_ref().map(|s| s.body.clone()), "guide": self.guide, "step": self.step_m(),
             "orient": if map::HEADING_UP.load(Ordering::Relaxed) { "heading" } else { "north" }, "trail_on": map::TRAIL_ON.load(Ordering::Relaxed), "trail": [self.trail.epoch, self.trail.seq],
             "smooth": self.smooth, "age": self.reading_age(Instant::now()), "raw": self.raw.pos.map(|p| json!([p.0, p.1, self.raw.heading])),
@@ -513,6 +528,24 @@ mod tests {
         l.add(wp(BODY, 4.6784, 23.6896, "beacon"));
         l.add(wp("Serra 3 c", 1.0, 2.0, "elsewhere"));
         State::new(None, l)
+    }
+
+    #[test]
+    fn coming_straight_down_the_height_glides_and_the_reading_is_kept() {
+        let mut s = State::new(None, List::new());
+        s.smooth = true;
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+        let down = |h: f64| { let mut v = status(BODY, 4.7, 23.8, 90.0); v["Altitude"] = json!(h); v };
+        let flying = (1u64 << 24) | HAS_LAT_LONG;
+        s.feed_at(&down(3000.0), flying, at(0), true);
+        s.feed_at(&down(2800.0), flying, at(1000), true);
+        assert!(s.tick(at(1700)), "the position stands still, the height moves: draw");
+        let shown = s.fix.alt.unwrap();
+        assert!(shown < 2750.0 && shown > 2550.0, "{shown}");
+        assert_eq!((s.height(), s.raw.alt), (shown, Some(2800.0)), "the way and the angle use what is shown, the reading is kept");
+        s.set_smooth(false);
+        assert_eq!(s.fix.alt, Some(2800.0));
     }
 
     #[test]

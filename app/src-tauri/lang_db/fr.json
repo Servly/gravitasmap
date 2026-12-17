@@ -108,9 +108,20 @@
   "wp.brg": "CAP",
   "wp.turn": "VIRAGE",
   "wp.alt": "ALT",
+  "wp.dive": "DESCENTE",
+  "wp.horizon": "DERRIÈRE L'HORIZON",
+  "wp.overhead": "AU-DESSUS DE L'OBJECTIF",
   "wp.step": "PAS DU JEU {m}",
   "wp.map": "CARTE DE POINTS",
   "wp.map.head": "CAP EN HAUT",
   "wp.map.north": "NORD EN HAUT",
-  "wp.map.range": "PORTÉE {d}"
+  "wp.map.range": "PORTÉE {d}",
+  "sl.via": "SAUT SURCHARGÉ",
+  "sl.via.copied": "Copié · ciblez, ne tracez pas",
+  "sl.via.then": "Puis {n} sauts vers {name}",
+  "sl.via.then1": "Puis 1 saut vers {name}",
+  "sl.sc.first": "Ciblé · suralimentez d’abord",
+  "sl.far": "Trop loin pour un saut · tracez la route",
+  "sl.far.boost": "Trop loin : ciblez un système en chemin",
+  "sl.noplot": "Ne suivez pas la route : ciblez"
 }

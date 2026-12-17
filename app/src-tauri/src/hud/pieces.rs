@@ -305,6 +305,13 @@ pub fn g_card(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         cv.g_text(x, cy, &t, z, fill, &c.glow, true, "nw", 0.0, false);
         cy += 21.0 * s;
     }
+    // SLINGSHOT: what follows a supercharged jump that falls short of the stop
+    let then = get_s(m, "then");
+    if !then.is_empty() {
+        let (t, z) = cv.clip(&upper(&then), 11.5 * s, false, w);
+        cv.g_text(x, cy, &t, z, &c.dim, &c.glow, false, "nw", 0.0, false);
+        cy += 19.0 * s;
+    }
     if let Some(strip) = m.get("strip").and_then(Value::as_array).filter(|a| !a.is_empty()) {
         let (side, gap) = (20.0 * s, 4.0 * s);
         let fits = (((w + gap) / (side + gap)).floor() as usize).max(2);

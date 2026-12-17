@@ -27,12 +27,12 @@ use std::time::{Duration, Instant};
 /// Two writes closer than this are one write (the game rewrites the file in two steps now and then).
 const SAME_WRITE: Duration = Duration::from_millis(300);
 /// A gap longer than this says nothing about how fast the ship goes, a shorter one is a rewrite.
-const MAX_GAP_S: f64 = 12.0;
-const MIN_GAP_S: f64 = 0.2;
+pub(super) const MAX_GAP_S: f64 = 12.0;
+pub(super) const MIN_GAP_S: f64 = 0.2;
 /// How far past the last reading the position goes, in gaps (the next reading is about one gap away), and the least and most in seconds.
-const POS_LEAD: f64 = 1.25;
-const POS_MIN_S: f64 = 1.0;
-const POS_MAX_S: f64 = 2.5;
+pub(super) const POS_LEAD: f64 = 1.25;
+pub(super) const POS_MIN_S: f64 = 1.0;
+pub(super) const POS_MAX_S: f64 = 2.5;
 /// The fastest a ship goes where the game still gives a position (m/s; low over a body in supercruise it is 10 to 90 km/s in the flights measured):
 /// a bigger "speed" is a jump (a new place), not movement.
 const MAX_SPEED: f64 = 300_000.0;
@@ -56,9 +56,9 @@ const HD_BIG_DEG: f64 = 8.0;
 /// The jump (metres) the picture does not slide over but shows at once.
 const MAX_GLIDE_M: f64 = 100_000.0;
 /// How fast the picture is going is looked at over two steps of this many milliseconds (for the speed to carry on from the reading).
-const PROBE: Duration = Duration::from_millis(5);
+pub(super) const PROBE: Duration = Duration::from_millis(5);
 /// After this many seconds without a new reading the picture stands still and needs no more drawing.
-const ACTIVE_S: f64 = 4.0;
+pub(super) const ACTIVE_S: f64 = 4.0;
 
 /// What is shown: the position and the heading (either can be missing).
 pub type Shown = (Option<(f64, f64)>, Option<f64>);
@@ -113,7 +113,7 @@ fn secs(a: Instant, b: Instant) -> f64 { a.saturating_duration_since(b).as_secs_
 /// A reading goes into a queue of three. A second write within SAME_WRITE is the same write (the game rewrites the file in two steps): the same value
 /// is nothing new, another value replaces the first. The same value in a LATER write is news: the ship has not moved (or turned) since, so the speed
 /// (or the turn rate) is nil and the estimate stops at once instead of running on past a ship that has stopped.
-fn push<T: Copy + PartialEq>(q: &mut VecDeque<(Instant, T)>, at: Instant, v: T) {
+pub(super) fn push<T: Copy + PartialEq>(q: &mut VecDeque<(Instant, T)>, at: Instant, v: T) {
     if let Some(&(t, last)) = q.back() {
         if at.saturating_duration_since(t) < SAME_WRITE {
             if last == v { return; }
@@ -139,7 +139,7 @@ impl Motion {
 }
 
 /// The critically damped follower: how far from the estimate the picture is `d` seconds after the reading, and how fast that is changing.
-fn follow(e0: f64, v0: f64, d: f64) -> (f64, f64) { follow_w(e0, v0, d, GLIDE_W) }
+pub(super) fn follow(e0: f64, v0: f64, d: f64) -> (f64, f64) { follow_w(e0, v0, d, GLIDE_W) }
 
 /// The same with another stiffness (the heading's, see `hd_glide_w`).
 fn follow_w(e0: f64, v0: f64, d: f64, w: f64) -> (f64, f64) {

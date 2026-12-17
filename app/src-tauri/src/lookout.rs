@@ -30,9 +30,9 @@ pub enum Ev {
     /// a packet from this machine
     Seen(u64),
     /// the game starts loading an operation (`[Operation <id>] Preparing to load into operation`)
-    OpStart,
-    /// the operation is cleared (`[Operation <id>]ClearCurrentOperation`)
-    OpEnd,
+    OpStart(u64),
+    /// an operation is cleared (`[Operation <id>]ClearCurrentOperation`): not always the running one
+    OpEnd(u64),
     /// I joined a wing session (a lobby, a wing): its session id
     IWing(String),
     /// v0.9.79: an invite is open (`[Wing] inviting User`, sent, or `[Wing] Wing - Received friend invite`): the game puts the other machine into the
@@ -58,11 +58,16 @@ pub fn line_time(line: &str) -> Option<u32> {
     Some(p(1)? * 3600 + p(4)? * 60 + p(7)?)
 }
 
+/// The operation's number in `[Operation <id>]` (0: none written).
+fn op_no(line: &str) -> u64 {
+    line.find("[Operation ").and_then(|i| digits(&line[i + 11..])).map_or(0, |d| d.0)
+}
+
 /// What one netLog line says, if it says anything this panel needs.
 pub fn parse(line: &str) -> Option<Ev> {
     if line.contains("[Operation") {
-        if line.contains("Preparing to load into operation") { return Some(Ev::OpStart); }
-        if line.contains("]ClearCurrentOperation") && !line.contains("ClearCurrentOperationData") { return Some(Ev::OpEnd); }
+        if line.contains("Preparing to load into operation") { return Some(Ev::OpStart(op_no(line))); }
+        if line.contains("]ClearCurrentOperation") && !line.contains("ClearCurrentOperationData") { return Some(Ev::OpEnd(op_no(line))); }
         return None;
     }
     if line.contains("[Wing]") {
@@ -167,6 +172,8 @@ fn scan_ms(now: Instant) -> u128 {
 
 const POLL: Duration = Duration::from_millis(1500);
 const FIND_EVERY: Duration = Duration::from_secs(15);
+/// a gap in the reading longer than this is a pause (the windows were off), not a busy moment: its warnings make no sound (a Preview is 60 s at most)
+const LATE: Duration = Duration::from_secs(70);
 const START_TAIL: u64 = 8 << 20;
 const READ_MAX: u64 = 4 << 20;
 /// after the operation starts, a join into an empty instance is no warning for this long (the wing list is still filling)
@@ -252,6 +259,8 @@ pub struct Lookout {
     cmdr: Option<String>,
     /// an operation is running (from the load screen to the clear): when it started
     op: Option<Instant>,
+    /// the running operation's number: only its own clear ends it
+    op_no: u64,
     /// the wing session's machines during an operation: they stay in it through every jump and drop
     wing: Vec<u64>,
     wing_sess: Option<String>,
@@ -279,6 +288,10 @@ pub struct Lookout {
     ord: HashMap<u64, u32>,
     /// the warning chip ("You are not alone") shows until this
     warn_until: Option<Instant>,
+    /// a warning was just raised and its sound is not asked for yet (take_ring)
+    ring: bool,
+    /// a warning was raised while the chip could not be shown (a menu, a map, on foot): it shows when the HUD is back, if they are still there
+    unseen: bool,
     /// how long it shows, seconds (0 = WARN_S)
     pub warn_s: u64,
     /// the Island I just left (a jump, a drop, a relog): the leave lines of the others that follow it are mine, not theirs
@@ -296,12 +309,18 @@ pub struct Lookout {
     bm_old: Option<PathBuf>,
     /// the Logs folder came from the running game (not only the usual Steam place)
     dir_sure: bool,
+    /// (tests only, use_dir: the folder stays, also while the game runs)
+    pinned: bool,
     /// the last line written to GRAVITAS's log by note() (each one once)
     last_note: Option<String>,
 }
 
 impl Lookout {
     pub fn new() -> Self { Self::default() }
+
+    /// (the host's sound test: read the netLog of a temporary folder)
+    #[cfg(test)]
+    pub fn use_dir(&mut self, dir: PathBuf) { self.dir = Some(dir); self.dir_sure = true; self.pinned = true; }
 
     fn clear_state(&mut self) {
         self.me = None;
@@ -312,6 +331,8 @@ impl Lookout {
         self.left.clear();
         self.ord.clear();
         self.warn_until = None;
+        self.ring = false;
+        self.unseen = false;
         self.ping.clear();
         self.names.clear();
         self.guessed.clear();
@@ -323,6 +344,20 @@ impl Lookout {
         self.wing_wait.clear();
         self.invite = false;
         self.epoch = None;
+    }
+
+    fn warn_len(&self) -> Duration { Duration::from_secs(if self.warn_s > 0 { self.warn_s } else { WARN_S }) }
+
+    /// in a lobby (a menu, a wing, no operation yet) I am not in the station's instance: the ones there are not shown, only my wing
+    fn in_lobby(&self) -> bool { self.menu && self.wing_sess.is_some() && self.op.is_none() }
+
+    /// Was a warning raised since the last look? Its sound plays once, never in a lobby.
+    pub fn take_ring(&mut self) -> bool { std::mem::take(&mut self.ring) && !self.in_lobby() }
+
+    /// The HUD is about to draw the warning chip. One raised while it could not be shown starts now, if somebody is still there.
+    pub fn chip_drawn(&mut self, now: Instant) {
+        if !std::mem::take(&mut self.unseen) || self.members.is_empty() || self.warn_until.is_some_and(|t| now < t) { return; }
+        self.warn_until = Some(now + self.warn_len());
     }
 
     /// One netLog event. (`t` is the line's time, the instant stands for when it was read.)
@@ -339,6 +374,7 @@ impl Lookout {
                 // steady while the game runs, so those stay)
                 self.members.clear();
                 self.left.clear();
+                self.unseen = false;
                 self.parted = None;
                 self.seen.clear(); // (the packets before it say nothing about now)
                 self.ping.clear();
@@ -366,7 +402,7 @@ impl Lookout {
                     if self.island.as_deref() == Some(sess.as_str()) && !self.members.contains(&id) {
                         // somebody comes into an instance that was empty: the warning (never from the past of a file, never for my own wing in an operation)
                         let own = self.wing.contains(&id) || self.op.is_some_and(|o| now < o + OP_QUIET);
-                        if self.members.is_empty() && !self.replay && !own { self.warn_until = Some(now + Duration::from_secs(if self.warn_s > 0 { self.warn_s } else { WARN_S })); }
+                        if self.members.is_empty() && !self.replay && !own { self.warn_until = Some(now + self.warn_len()); self.ring = true; self.unseen = true; }
                         self.members.push(id);
                         self.left.retain(|(l, _)| *l != id);
                         let n = self.ord.len() as u32 + 1;
@@ -411,8 +447,11 @@ impl Lookout {
                 self.invite = false;
             }
             Ev::WingInviteGone => { self.invite = false; self.wing_wait.clear(); }
-            Ev::OpStart => { self.op = Some(now); self.wing.clear(); self.wing_sess = None; self.guessed.clear(); }
-            Ev::OpEnd => { self.op = None; self.wing.clear(); self.wing_sess = None; self.unsure.clear(); self.unsure_m.clear(); self.guessed.clear(); }
+            Ev::OpStart(no) => { self.op = Some(now); self.op_no = no; self.wing.clear(); self.wing_sess = None; self.guessed.clear(); }
+            // The next operation is often started from inside the last one, and the game clears the OLD one a second or two after the new one began
+            // loading (30 of 78 operations in Burak's netLogs, 17 Dec 2026). That clear ends nothing: it warned about the player's own wing.
+            Ev::OpEnd(no) if self.op.is_some() && no != 0 && self.op_no != 0 && no != self.op_no => {}
+            Ev::OpEnd(_) => { self.op = None; self.wing.clear(); self.wing_sess = None; self.unsure.clear(); self.unsure_m.clear(); self.guessed.clear(); }
             Ev::Seen(id) => { if let Some(t) = t { self.seen.insert(id, t); } }
         }
         if let Some(t) = t { self.log_ref = Some((t, now)); }
@@ -620,13 +659,15 @@ impl Lookout {
     pub fn poll(&mut self) {
         let now = Instant::now();
         if self.last_poll.is_some_and(|t| now.duration_since(t) < POLL) { return; }
+        // (switched off for a while and on again: what happened meanwhile is old news, it must not ring now)
+        let late = self.last_poll.is_some_and(|t| now.duration_since(t) > LATE);
         self.last_poll = Some(now);
         if !self.pending.is_empty() { self.bind(now); } // (a machine that has settled in the wing, a name that waited for it)
         if self.dir.is_none() || self.file.is_none() || self.last_find.is_none_or(|t| now.duration_since(t) > FIND_EVERY) {
             self.last_find = Some(now);
             // v0.9.78: the folder is looked for again while it is only the usual Steam place or no instance is known yet (the app may have started
             // before the game, and the game may be somewhere else): the running game's own folder wins
-            if self.dir.is_none() || !self.dir_sure || self.island.is_none() {
+            if !self.pinned && (self.dir.is_none() || !self.dir_sure || self.island.is_none()) {
                 match Self::find_dir() {
                     Some((d, sure)) => {
                         // (only the running game's folder replaces one already chosen: never the usual Steam place over the game's own)
@@ -677,8 +718,15 @@ impl Lookout {
             if let Some(mut i) = text.rfind("IJoinSession:Island:") {
                 // an operation is running (its start is after its clear, or there is no clear): start from its load screen so the wing is known
                 if let Some(o) = text.rfind("Preparing to load into operation") {
-                    if text.rfind("]ClearCurrentOperation").is_none_or(|c| c < o) { i = i.min(o); }
+                    // (cleared = a clear of THIS operation after its start: an older one's clear can stand there too)
+                    let no = op_no(&text[text[..o].rfind('\n').map(|j| j + 1).unwrap_or(0)..o]);
+                    let has = |mark: &str| text[o..].contains(mark);
+                    let cleared = if no == 0 { has("]ClearCurrentOperation") } else { has(&format!("[Operation {no}]ClearCurrentOperation")) || has("[Operation]ClearCurrentOperation") };
+                    if !cleared { i = i.min(o); }
                 }
+                // my wing was set when I joined its session, which stays through every jump: start there, so its members are known (if I have left
+                // it since, reading on says so). Opened in a wing without this, 9 of 72 tried starts warned about the player's own wing (17 Dec 2026).
+                if let Some(w) = text.rfind("IJoinSession:WingSession:") { i = i.min(w); }
                 let b = text[..i].rfind('\n').map(|j| j + 1).unwrap_or(0);
                 text = text[b..].to_string();
             }
@@ -686,6 +734,7 @@ impl Lookout {
         self.replay = first;
         self.read(&text, now);
         self.replay = false;
+        if late { self.ring = false; }
         if first && self.island.is_none() { self.note(format!("no instance line yet in {} ({} bytes)", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), len)); }
         self.old_bookmark();
     }
@@ -727,8 +776,7 @@ impl Lookout {
                 None => format!("{} {}", tx(tr, "lk.player", &[]), self.ord.get(id).copied().unwrap_or(0)),
             }
         };
-        // in a lobby (a menu, a wing, no operation yet) I am not in the station's instance: the ones there are not shown, only my wing
-        let lobby = self.menu && self.wing_sess.is_some() && self.op.is_none();
+        let lobby = self.in_lobby();
         let mut rows: Vec<Value> = Vec::new();
         let mut grey = false; // (a ping that has not settled: the foot says Check again)
         for id in self.members.iter().filter(|_| !lobby).take(ROWS_MAX) {
@@ -777,7 +825,7 @@ impl Lookout {
 
     /// The chip at the top ("Watch out! You are not alone.") for 5 seconds after somebody came into an empty instance.
     pub fn warn_model(&self, tr: &I18n, sample: bool, now: Instant) -> Option<Value> {
-        if !sample && (!self.warn_until.is_some_and(|t| now < t) || (self.menu && self.wing_sess.is_some() && self.op.is_none())) { return None; }
+        if !sample && (!self.warn_until.is_some_and(|t| now < t) || self.in_lobby()) { return None; }
         Some(json!({"kind": "chip", "tone": "red", "text": tx(tr, "lk.warn", &[]), "sub": tx(tr, "lk.warn.sub", &[])}))
     }
 }
@@ -877,6 +925,120 @@ mod tests {
         // the operation is cleared: the wing is gone
         l.read("{22:59:00GMT 9360.000s} [Operation 1]ClearCurrentOperation", now);
         assert!(l.op.is_none() && l.wing.is_empty());
+    }
+
+    const JOIN_AFTER_J: &str = "{22:56:55GMT 9210.000s}  LeftSession(6): 0x00000acca5050333: 149186226814955 x 1";
+
+    #[test]
+    fn the_sound_is_asked_for_once_and_only_for_a_new_warning() {
+        let mut l = run(&[IJ, J1]);
+        assert!(l.take_ring(), "a commander comes into my empty instance");
+        assert!(!l.take_ring(), "once");
+        l.read(J2, Instant::now());
+        assert!(!l.take_ring(), "a second one in the same instance is no new warning");
+        // the past of a file never rings
+        let mut l = Lookout::new();
+        l.replay = true;
+        l.read(&[IJ, J1].join("\n"), Instant::now());
+        assert!(!l.take_ring() && !l.unseen);
+        // my own wing never rings
+        let mut l = run(&[IJ, MATE, J1]);
+        assert!(!l.take_ring() && l.warn_until.is_none());
+        // in a lobby nothing rings (the ones in the station's instance are not with me)
+        let mut l = Lookout::new();
+        l.menu = true;
+        l.wing_sess = Some("0x1".into());
+        l.read(&[IJ, J1].join("\n"), Instant::now());
+        assert!(!l.take_ring());
+    }
+
+    #[test]
+    fn a_warning_raised_while_hidden_shows_when_the_hud_is_back() {
+        let now = Instant::now();
+        let tr = I18n::new("en");
+        // raised, never drawn, its time is over: it starts again at the first drawing, once
+        let mut l = run(&[IJ, J1]);
+        let later = now + Duration::from_secs(60);
+        assert!(l.warn_model(&tr, false, later).is_none());
+        l.chip_drawn(later);
+        assert!(l.warn_model(&tr, false, later).is_some());
+        let much_later = later + Duration::from_secs(60);
+        l.chip_drawn(much_later);
+        assert!(l.warn_model(&tr, false, much_later).is_none(), "only once");
+        // drawn while it was fresh: nothing comes back
+        let mut l = run(&[IJ, J1]);
+        l.chip_drawn(Instant::now());
+        l.chip_drawn(later);
+        assert!(l.warn_model(&tr, false, later).is_none());
+        // they left again before I was back: nothing
+        let mut l = run(&[IJ, J1, JOIN_AFTER_J]);
+        l.chip_drawn(later);
+        assert!(l.warn_model(&tr, false, later).is_none());
+        // I jumped away before I was back: nothing
+        let mut l = run(&[IJ, J1]);
+        l.read("{23:00:00GMT 1.0s} IJoinSession:Island: 0x00000acca5050aff: 41956924446364 x 61 ThisMachine", now);
+        l.chip_drawn(later);
+        assert!(l.warn_model(&tr, false, later).is_none());
+    }
+
+    fn op_start(t: &str, no: u64) -> String { format!("{{{t}GMT 1.000s}} [Operation {no}] Preparing to load into operation") }
+    fn op_clear(t: &str, no: u64) -> String { format!("{{{t}GMT 1.000s}} [Operation {no}]ClearCurrentOperation") }
+    const MATE: &str = "{22:56:52GMT 9206.000s}  JoinSession:WingSession: 0x00000acca5050999: 149186226814955 x 10 [0/2]((10.0.0.1:56111))Name Unknown";
+
+    #[test]
+    fn the_old_operations_late_clear_does_not_end_the_new_one() {
+        // the next operation started from inside the last one; my wing mate is in my instance before the wing list is back
+        let mut l = run(&[&op_start("22:40:00", 7), &op_start("22:56:40", 8), &op_clear("22:56:42", 7), IJ, J1]);
+        assert!(l.warn_until.is_none(), "no warning for my own wing");
+        assert!(l.op.is_some(), "the new operation runs on");
+        l.read(MATE, Instant::now());
+        assert_eq!(l.wing, vec![149186226814955]);
+        l.read(&op_clear("23:10:00", 8), Instant::now()); // (its own clear ends it)
+        assert!(l.op.is_none() && l.wing.is_empty());
+        // a stranger a minute into a chained operation is still a warning
+        let mut l = run(&[&op_start("22:40:00", 7), &op_start("22:56:40", 8), &op_clear("22:56:42", 7), IJ]);
+        l.apply(parse(J2).unwrap(), line_time(J2), Instant::now() + Duration::from_secs(60));
+        assert!(l.warn_until.is_some(), "a stranger still warns");
+    }
+
+    #[test]
+    fn opened_inside_a_chained_operation_it_still_knows_the_wing() {
+        let dir = std::env::temp_dir().join(format!("gv_lookout_chain_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        // the wing was set before my last jump: only reading from the load screen on finds it
+        let text = [&op_start("22:56:40", 8), &op_clear("22:56:42", 7), MATE, IJ, ""].join("\n");
+        std::fs::write(dir.join("netLog.2026-12-06T000000.01.log"), text).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.poll();
+        assert!(l.op.is_some());
+        assert_eq!(l.wing, vec![149186226814955]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn opened_while_in_a_wing_it_knows_the_wing_of_before_my_last_jump() {
+        let dir = std::env::temp_dir().join(format!("gv_lookout_wing_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let iw = "{22:56:51GMT 9205.900s} IJoinSession:WingSession: 0x00000acca5050999: 41956924446364 x 47 ThisMachine Name Unknown";
+        // I joined the wing, the mate came into it, then I jumped (the last Island join) and only then was GRAVITAS opened
+        std::fs::write(dir.join("netLog.2026-12-06T000000.01.log"), format!("{iw}\n{MATE}\n{IJ}\n")).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.poll();
+        assert_eq!(l.wing, vec![149186226814955]);
+        l.apply(parse(J1).unwrap(), line_time(J1), Instant::now());
+        assert!(l.warn_until.is_none(), "my mate dropping in is no warning");
+        // I left that wing before the last jump: the mate is a commander like any other again
+        let left = "{22:56:53GMT 9208.000s} ILeftSession(3): 0x00000acca5050999: 41956924446364 x 2 ThisMachine Name Unknown";
+        std::fs::write(dir.join("netLog.2026-12-06T000000.01.log"), format!("{iw}\n{MATE}\n{left}\n{IJ}\n")).unwrap();
+        let mut l = Lookout::new();
+        l.dir = Some(dir.clone()); l.dir_sure = true;
+        l.poll();
+        assert!(l.wing.is_empty());
+        l.apply(parse(J1).unwrap(), line_time(J1), Instant::now());
+        assert!(l.warn_until.is_some(), "a real warning");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // a wing: machine 1 comes at 22:56:52, machine 2 at 22:57:20 (one by one); machines 3 and 4 come together at 22:58:00
@@ -1494,7 +1656,7 @@ Session 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members
         for (t, kind, line) in &ev {
             let now = base + Duration::from_secs((*t - from) as u64);
             if *kind == 0 {
-                if let Some(e) = parse(line) { let show = matches!(e, Ev::IJoin(..) | Ev::OpStart | Ev::OpEnd | Ev::ILeft(..) | Ev::WingOk | Ev::WingInvite) || matches!(&e, Ev::Join(ty, ..) if ty == "WingSession"); l.apply(e, Some(*t), now); l.bind(now); if show { let tr = I18n::new("en"); let m = l.model(&tr, false, now); println!("{:02}:{:02}:{:02} op {} wing {} rows {} warn {}", t / 3600, t / 60 % 60, t % 60, l.op.is_some(), l.wing.len(), m["rows"], l.warn_until.is_some_and(|w| now < w)); } continue; }
+                if let Some(e) = parse(line) { let show = matches!(e, Ev::IJoin(..) | Ev::OpStart(..) | Ev::OpEnd(..) | Ev::ILeft(..) | Ev::WingOk | Ev::WingInvite) || matches!(&e, Ev::Join(ty, ..) if ty == "WingSession"); l.apply(e, Some(*t), now); l.bind(now); if show { let tr = I18n::new("en"); let m = l.model(&tr, false, now); println!("{:02}:{:02}:{:02} op {} wing {} rows {} warn {}", t / 3600, t / 60 % 60, t % 60, l.op.is_some(), l.wing.len(), m["rows"], l.warn_until.is_some_and(|w| now < w)); } continue; }
             } else {
                 l.feed_journal(&serde_json::from_str::<Value>(line).unwrap(), now);
                 println!("{:02}:{:02}:{:02} journal {} -> names {:?} pending {:?}", t / 3600, t / 60 % 60, t % 60, line.split("\"event\":\"").nth(1).unwrap().split('"').next().unwrap(), l.names.values().collect::<Vec<_>>(), l.pending.iter().map(|p| p.0.clone()).collect::<Vec<_>>());
@@ -1502,6 +1664,89 @@ Session 0x00000acc90e5caf3 { x822 } 'Island' 0:0:3 members
         }
         println!("members {:?}", l.members.iter().map(|m| (m % 10000, l.names.get(m).cloned())).collect::<Vec<_>>());
         println!("names {:?}", l.names.iter().map(|(k, v)| (k % 10000, v.clone())).collect::<Vec<_>>());
+    }
+
+    /// 17 Dec 2026: every warning a netLog would have raised, with what the panel knew at that moment. LK_NETS: netLog files, ';' between (only read).
+    #[test]
+    #[ignore]
+    fn replay_warnings() {
+        for p in std::env::var("LK_NETS").unwrap_or_default().split(';').filter(|p| !p.is_empty()) {
+            let log = String::from_utf8_lossy(&std::fs::read(p).unwrap()).to_string();
+            let base = Instant::now();
+            let (mut l, mut t0, mut shown) = (Lookout::new(), None, None);
+            let (mut op_t, mut ever_wing, mut ij) = (None::<u32>, HashSet::<u64>::new(), 0u32);
+            println!("== {}", p.rsplit(['/', '\\']).next().unwrap_or(p));
+            for line in log.lines() {
+                let (Some(ev), Some(t)) = (parse(line), line_time(line)) else { continue };
+                let start = *t0.get_or_insert(t);
+                let now = base + Duration::from_secs(((t + 86400 - start) % 86400) as u64);
+                let hms = |t: u32| format!("{:02}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60);
+                match &ev {
+                    Ev::OpStart(..) => { op_t = Some(t); println!("{} operation starts", hms(t)); }
+                    Ev::OpEnd(no) => { if *no == l.op_no { op_t = None; println!("{} operation cleared", hms(t)); } }
+                    Ev::IJoin(..) => ij = t,
+                    Ev::Join(ty, _, id) if ty == "WingSession" => { ever_wing.insert(*id); }
+                    _ => {}
+                }
+                let who = match &ev { Ev::Join(ty, _, id) if ty == "Island" => Some(*id), _ => None };
+                l.apply(ev, Some(t), now);
+                if l.warn_until != shown {
+                    shown = l.warn_until;
+                    let id = who.unwrap_or(0);
+                    println!("{} WARNING for {:04}: {} s after my own join, operation {}, wing now {:?}, in a wing earlier in this log: {}",
+                        hms(t), id % 10000, (t + 86400 - ij) % 86400, op_t.map(|o| format!("{} s old", (t + 86400 - o) % 86400)).unwrap_or("no".into()),
+                        l.wing.iter().map(|w| w % 10000).collect::<Vec<_>>(), ever_wing.contains(&id));
+                }
+            }
+        }
+    }
+
+    /// 17 Dec 2026: opened while I am already in a wing, is my wing known? The netLog is cut after an Island join of mine made in a wing, the first
+    /// part is read as at a start (a copy in the temp folder), the rest comes line by line; compared with reading it all. LK_NETS as above.
+    #[test]
+    #[ignore]
+    fn replay_opened_midway() {
+        let dir = std::env::temp_dir().join(format!("gv_lookout_mid_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let (mut cuts, mut missed, mut extra, mut lost) = (0, 0, 0, 0);
+        for p in std::env::var("LK_NETS").unwrap_or_default().split(';').filter(|p| !p.is_empty()) {
+            let log = String::from_utf8_lossy(&std::fs::read(p).unwrap()).to_string();
+            let lines: Vec<&str> = log.lines().collect();
+            let ev: Vec<(usize, u32, Ev)> = lines.iter().enumerate().filter_map(|(i, l)| Some((i, line_time(l)?, parse(l)?))).collect();
+            let mut all = Lookout::new();
+            let mut at: Vec<(usize, u32)> = Vec::new(); // (my Island joins made while a wing is known)
+            for (i, t, e) in &ev {
+                all.apply(e.clone(), Some(*t), Instant::now());
+                if matches!(e, Ev::IJoin(..)) && !all.wing.is_empty() { at.push((*i, *t)); }
+            }
+            if at.is_empty() { continue; }
+            let pick: Vec<(usize, u32)> = (0..4).map(|k| at[k * at.len() / 4]).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            for (cut, tc) in pick {
+                std::fs::write(dir.join("netLog.2026-12-06T000000.01.log"), format!("{}\n", lines[..=cut].join("\n"))).unwrap();
+                let mut started = Lookout::new();
+                started.dir = Some(dir.clone()); started.dir_sure = true;
+                let now = Instant::now() + Duration::from_secs(100_000);
+                started.poll();
+                let poll_at = Instant::now();
+                let mut truth = Lookout::new();
+                let when = |t: u32, from: Instant| { let d = ((t + 86400 - tc + 43200) % 86400) as i64 - 43200; if d >= 0 { from + Duration::from_secs(d as u64) } else { from.checked_sub(Duration::from_secs((-d) as u64)).unwrap_or(from) } };
+                let _ = now;
+                for (i, t, e) in &ev { if *i <= cut { truth.apply(e.clone(), Some(*t), when(*t, poll_at)); } }
+                cuts += 1;
+                if truth.wing.iter().any(|w| !started.wing.contains(w)) { missed += 1; }
+                for (i, t, e) in &ev {
+                    if *i <= cut { continue; }
+                    let (a, b) = (truth.warn_until, started.warn_until);
+                    truth.apply(e.clone(), Some(*t), when(*t, poll_at));
+                    started.apply(e.clone(), Some(*t), when(*t, poll_at));
+                    let (ta, sb) = (truth.warn_until != a, started.warn_until != b);
+                    if sb && !ta { extra += 1; }
+                    if ta && !sb { lost += 1; }
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        println!("starts tried {cuts}: wing not fully known in {missed}, warnings only the started one raises {extra}, warnings only the whole read raises {lost}");
     }
 
     // ---- 15 Dec 2026: how often would "the i-th name to the i-th machine" be right inside a burst? (research only, set LK_NETS and LK_JRNS)

@@ -39,7 +39,7 @@ pub fn list(tr: &I18n, s: &State) -> Option<Value> {
         let note = if w.note.trim().is_empty() { tx(tr, "wp.nonote", &[]) } else { w.note.trim().replace('\n', " ") };
         let sub = w.pos().map(pos_text).unwrap_or_default();
         match a {
-            Some(a) if sc.here => json!([note, sub, dist_list(a.dist), arrow15(a.turn), Some(w.id) == s.guide]),
+            Some(a) if sc.here => json!([note, sub, dist_list(s.sight_of(a.dist).dist), arrow15(a.turn), Some(w.id) == s.guide]),
             _ => json!([note, sub, "", Value::Null, false]),
         }
     }).collect();
@@ -55,7 +55,8 @@ pub fn compass(tr: &I18n, s: &State) -> Option<Value> {
     let w = s.list.find(s.guide?)?;
     if !s.in_scope(w, &sc) { return None; }
     let a = s.aim_of(w)?;
-    let mut m = compass_model(tr, a, s.fix.heading.unwrap_or(0.0), s.fix.alt, &w.note, s.step_m());
+    let air = Air { alt: s.fix.alt, radius: s.fix.radius, flying: s.flying() };
+    let mut m = compass_model(tr, a, s.fix.heading.unwrap_or(0.0), air, &w.note, s.step_m());
     Some(m)
 }
 
@@ -63,26 +64,44 @@ pub fn compass(tr: &I18n, s: &State) -> Option<Value> {
 #[cfg(test)]
 pub fn word(tr: &I18n, key: &str) -> String { tx(tr, key, &[]) }
 
-/// The model from the numbers (also what the tests and the made-up card use).
-pub fn compass_model(tr: &I18n, a: geo::Aim, heading: f64, alt: Option<f64>, note: &str, step: Option<f64>) -> Value {
+/// What the compass needs to know about the height: the game's Altitude, the body's radius and whether the ship is flying.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Air { pub alt: Option<f64>, pub radius: f64, pub flying: bool }
+
+/// Lower than this the descent angle says nothing (hovering just over the ground).
+pub(super) const DIVE_MIN_ALT_M: f64 = 50.0;
+
+/// The model from the numbers (also what the tests and the made-up card use). `a.dist` is along the ground (arrival and the wedge go by it), the
+/// distance shown is the straight way from the height (geo::sight).
+pub fn compass_model(tr: &I18n, a: geo::Aim, heading: f64, air: Air, note: &str, step: Option<f64>) -> Value {
     let arrive = step.unwrap_or(0.0).max(ARRIVE_MIN_M);
     let arrived = a.dist <= arrive;
     // the wedge: how wide the game's coarse step makes the direction at this distance (none before a step was seen, none on arrival)
     let wedge = match step { Some(u) if !arrived && a.dist > 0.0 => (((u / a.dist).min(1.0)).asin().to_degrees()).ceil() as i64, _ => 0 };
     let turn = a.turn.round() as i64;
+    let h = air.alt.filter(|x| x.is_finite()).unwrap_or(0.0).max(0.0);
+    let sight = geo::sight(air.radius, a.dist, if air.flying { h } else { 0.0 });
+    // over the place but well above it: not there yet
+    let high = air.flying && h > arrive.max(DIVE_MIN_ALT_M);
     // (the ring and the arrow turn in tenths of a degree: whole degrees would move them in visible steps, 1.4 px at the ring's edge, while the estimate glides)
     let tenth = |x: f64| (x * 10.0).round() / 10.0;
-    let (state, tone) = if arrived { ("wp.ontarget", "green") }
+    let (state, tone) = if arrived && high { ("wp.overhead", "green") }
+        else if arrived { ("wp.ontarget", "green") }
         else if (turn.abs() as f64) <= (wedge as f64).max(6.0) { ("wp.onheading", "green") }
         else if turn.abs() > 120 { ("wp.around", "amber") }
         else if turn > 0 { ("wp.right", "amber") } else { ("wp.left", "amber") };
     let mut m = json!({
         "kind": "wpcompass", "title": tx(tr, "wp.compass", &[]), "badge": [tx(tr, state, &[]), tone],
         "turn": tenth(a.turn), "heading": tenth(heading).rem_euclid(360.0), "brg": a.bearing.round() as i64 % 360,
-        "dist": dist_text(a.dist), "arrived": arrived, "wedge": wedge, "note": note.trim().replace('\n', " "),
-        "labels": [tx(tr, "wp.brg", &[]), tx(tr, "wp.turn", &[]), tx(tr, "wp.alt", &[])],
+        "dist": dist_text(sight.dist), "arrived": arrived, "wedge": wedge, "note": note.trim().replace('\n', " "),
+        "labels": [tx(tr, "wp.brg", &[]), tx(tr, "wp.turn", &[]), tx(tr, "wp.alt", &[]), tx(tr, "wp.dive", &[])],
     });
-    if let Some(h) = alt { m["alt"] = json!(dist_text(h)); }
+    if air.alt.is_some() { m["alt"] = json!(dist_text(h)); }
+    // the way down, in whole degrees: only in flight and high enough to mean something
+    if air.flying && h >= DIVE_MIN_ALT_M {
+        if sight.seen { m["down"] = json!(sight.down.round() as i64); }
+        else { m["far"] = json!(tx(tr, "wp.horizon", &[])); }
+    }
     if let Some(u) = step { m["step"] = json!(tx(tr, "wp.step", &[("m", dist_text(u))])); }
     m
 }
@@ -95,7 +114,8 @@ pub fn sample_list(tr: &I18n) -> Value {
            "rows": rows.iter().map(|(a, b, c, d, e)| json!([a, b, c, d, e])).collect::<Vec<_>>()})
 }
 pub fn sample_compass(tr: &I18n) -> Value {
-    compass_model(tr, geo::Aim { dist: 86.0, bearing: 54.0, turn: -35.0 }, 89.0, Some(0.0), "Iridium, last mined 12:40", Some(9.0))
+    let air = Air { alt: Some(1400.0), radius: 1_036_862.4375, flying: true };
+    compass_model(tr, geo::Aim { dist: 2330.0, bearing: 54.0, turn: -35.0 }, 89.0, air, "Iridium, last mined 12:40", Some(60.0))
 }
 
 #[cfg(test)]
@@ -133,7 +153,7 @@ mod tests {
 
     #[test]
     fn the_compass_says_what_to_do() {
-        let state = |turn: f64, dist: f64, step: Option<f64>| { let m = compass_model(&tr(), geo::Aim { dist, bearing: 10.0, turn }, 0.0, None, "n", step); (m["badge"][0].as_str().unwrap().to_string(), m["arrived"].as_bool().unwrap(), m["wedge"].as_i64().unwrap()) };
+        let state = |turn: f64, dist: f64, step: Option<f64>| { let m = compass_model(&tr(), geo::Aim { dist, bearing: 10.0, turn }, 0.0, Air::default(), "n", step); (m["badge"][0].as_str().unwrap().to_string(), m["arrived"].as_bool().unwrap(), m["wedge"].as_i64().unwrap()) };
         assert_eq!(state(-35.0, 500.0, None).0, "TURN LEFT");
         assert_eq!(state(35.0, 500.0, None).0, "TURN RIGHT");
         assert_eq!(state(150.0, 500.0, None).0, "TURN AROUND");
@@ -149,11 +169,35 @@ mod tests {
 
     #[test]
     fn the_model_is_rounded_so_a_small_move_does_not_repaint() {
-        let a = |d: f64, t: f64| compass_model(&tr(), geo::Aim { dist: d, bearing: 100.2, turn: t }, 50.4, Some(1.2), "n", Some(9.0));
+        let a = |d: f64, t: f64| compass_model(&tr(), geo::Aim { dist: d, bearing: 100.2, turn: t }, 50.4, Air { alt: Some(1.2), radius: 1_036_862.4375, flying: true }, "n", Some(9.0));
         // (the distance in whole metres, the turn in tenths of a degree)
         assert_eq!(a(86.2, -35.20), a(86.4, -35.24));
         assert_ne!(a(86.2, -35.2), a(87.0, -35.2));
         assert_ne!(a(86.2, -35.2), a(86.2, -35.4), "a turn of 0.2 degrees moves the arrow");
+    }
+
+    #[test]
+    fn in_flight_the_distance_is_the_straight_way_and_the_compass_shows_the_way_down() {
+        let air = |alt: f64, flying: bool| Air { alt: Some(alt), radius: 1_036_862.4375, flying };
+        let m = |dist: f64, a: Air| compass_model(&tr(), geo::Aim { dist, bearing: 10.0, turn: 0.0 }, 0.0, a, "n", Some(300.0));
+        let v = m(920.0, air(1955.0, true));
+        assert_eq!((v["dist"].as_str().unwrap(), v["down"].as_i64().unwrap(), v["alt"].as_str().unwrap()), ("2.16 km", 65, "1.96 km"));
+        assert!(v.get("far").is_none());
+        // over the place (within the arrival circle) but 2 km up: not ON TARGET yet
+        let v = m(100.0, air(2000.0, true));
+        assert_eq!((v["badge"][0].as_str().unwrap(), v["arrived"].as_bool().unwrap()), ("ABOVE TARGET", true));
+        assert_eq!(m(100.0, air(200.0, true))["badge"][0], "ON TARGET", "lower than the arrival circle");
+        // landed or in the SRV, or too low to mean anything: no angle
+        for a in [air(1955.0, false), air(40.0, true), Air::default()] {
+            let v = m(920.0, a);
+            assert!(v.get("down").is_none() && v.get("far").is_none(), "{a:?} {v}");
+        }
+        // on the ground (SRV, landed, on foot) the height does not count: the ground way, as it was
+        assert_eq!(m(920.0, air(1955.0, false))["dist"], "920 m");
+        // beyond the horizon: no angle, it says so
+        let v = m(200_000.0, air(3000.0, true));
+        assert!(v.get("down").is_none());
+        assert_eq!(v["far"], "BEYOND HORIZON");
     }
 
     fn state_with(guide: bool) -> State {
@@ -166,6 +210,16 @@ mod tests {
         s
     }
     const ST: fn(f64, f64) -> Value = |la, lo| json!({"BodyName": "Luchtaine A 1 c", "PlanetRadius": 1_036_862.4375, "Latitude": la, "Longitude": lo, "Heading": 10, "Altitude": 0});
+
+    #[test]
+    fn the_height_counts_only_while_flying_the_ship_or_a_fighter() {
+        let st = |flags: u64| { let mut s = state_with(true); s.feed(&json!({"BodyName": "Luchtaine A 1 c", "PlanetRadius": 1_036_862.4375, "Latitude": 4.74, "Longitude": 23.82, "Heading": 10, "Altitude": 3000}), super::super::HAS_LAT_LONG | flags); (s.flying(), s.height(), s.live_json()["fly"].as_bool().unwrap()) };
+        assert_eq!(st(1 << 24), (true, 3000.0, true), "main ship");
+        assert_eq!(st(1 << 25), (true, 3000.0, true), "fighter");
+        for (flags, what) in [(1u64 << 26, "SRV"), ((1 << 24) | (1 << 1), "landed"), ((1 << 24) | 1, "docked"), (0, "on foot")] {
+            assert_eq!(st(flags), (false, 0.0, false), "{what}");
+        }
+    }
 
     #[test]
     fn no_body_no_card_and_a_targeted_body_shows_notes_only() {
@@ -222,7 +276,7 @@ mod tests {
     fn every_language_has_every_word() {
         for code in ["en", "de", "es", "fr", "pt-br", "ru"] {
             let t = I18n::new(code);
-            for k in ["wp.title", "wp.compass", "wp.targeted", "wp.nonote", "wp.ontarget", "wp.onheading", "wp.around", "wp.left", "wp.right", "wp.brg", "wp.turn", "wp.alt"] {
+            for k in ["wp.title", "wp.compass", "wp.targeted", "wp.nonote", "wp.ontarget", "wp.onheading", "wp.around", "wp.left", "wp.right", "wp.brg", "wp.turn", "wp.alt", "wp.dive", "wp.horizon", "wp.overhead"] {
                 assert_ne!(tx(&t, k, &[]), k, "{code} lacks {k}");
             }
             assert_ne!(tx(&t, "wp.more", &[("n", "3".into())]), "wp.more");

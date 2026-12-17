@@ -21,7 +21,7 @@
     fill("p-main", ["allwin", "showwhen", "profiles", "tests"]);   // (what counts for every mode; each mode's own switch is in its tab)
     fill("p-map", ["mapopen", "mapoverlay"]);   // (one card, one switch: two cards had the same one)
     fillCombat();
-    fill("p-instance", ["liwin", "liinfo"]);
+    fill("p-instance", ["liwin", "lisound", "liinfo"]);
     fill("p-slingshot", ["slwin"]);
     fill("p-debrief", ["dbmode", "dbwin"]);
     fill("p-pvp", ["pvpmode", "pvpwin"]);

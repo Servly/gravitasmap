@@ -147,8 +147,8 @@ fn model_full(tr: &I18n, s: &State, up: bool, show_trail: bool) -> Option<Value>
     });
     if let (Some(g), Some(a)) = (guided, ga) {
         let (x, y) = units(a.dist, a.bearing, rot, range);
-        m["gd"] = json!([x, y, g.note.trim().replace('\n', " "), super::card::dist_text(a.dist)]);
-        m["arrived"] = json!(a.dist <= arrive);
+        m["gd"] = json!([x, y, g.note.trim().replace('\n', " "), super::card::dist_text(s.sight_of(a.dist).dist)]);
+        m["arrived"] = json!(a.dist <= arrive && s.height() <= arrive.max(super::card::DIVE_MIN_ALT_M));
         m["arrive"] = json!((arrive / range * UNITS).round().max(3.0 * UNITS / 300.0) as i64);
     }
     Some(m)

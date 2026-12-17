@@ -108,9 +108,20 @@
   "wp.brg": "RUMO",
   "wp.turn": "GIRO",
   "wp.alt": "ALT",
+  "wp.dive": "DESCIDA",
+  "wp.horizon": "ALÉM DO HORIZONTE",
+  "wp.overhead": "ACIMA DO ALVO",
   "wp.step": "PASSO DO JOGO {m}",
   "wp.map": "MAPA DE PONTOS",
   "wp.map.head": "RUMO PARA CIMA",
   "wp.map.north": "NORTE PARA CIMA",
-  "wp.map.range": "ALCANCE {d}"
+  "wp.map.range": "ALCANCE {d}",
+  "sl.via": "SALTO COM CARGA",
+  "sl.via.copied": "Copiado · mire, não trace rota",
+  "sl.via.then": "Depois {n} saltos até {name}",
+  "sl.via.then1": "Depois 1 salto até {name}",
+  "sl.sc.first": "Na mira · supercarregue antes",
+  "sl.far": "Longe demais · trace a rota",
+  "sl.far.boost": "Longe demais: mire um sistema no caminho",
+  "sl.noplot": "Não siga a rota: apenas mire"
 }

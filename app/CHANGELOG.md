@@ -2,6 +2,13 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.86
+- New: Local Instance warning sound. When a commander comes into your empty instance, a deep cinematic sound plays with “You are not alone”, also while the game is behind another window. On the Local Instance page you can pick one of ten sounds, set the volume from 0 to 100, test it or switch it off.
+- Local Instance: no more warnings about your own wing in chained operations, or when GRAVITAS is opened while you are already in a wing. A commander who comes in while you are in a station menu, a map or on foot is now noticed at once.
+- Waypoints: the compass now shows your descent angle, and while you fly the distance to a place is the straight line, not only the way along the ground. Smooth Motion now smooths your height too.
+- Left menu: add separators between your Favourites to make groups of your own. Point between two buttons and click +, drag a line to move it, and remove it with × or the Delete key.
+- Slingshot: the card no longer says “jump” for a stop your ship cannot reach in one jump. At a neutron star with such a stop, it names a system to target for the supercharged jump and copies it, and tells you how many jumps follow.
+
 ## 0.9.85
 - New: Waypoints. Save places on planets and moons with their system, body, a note and a latitude and longitude. GRAVITAS shows where you are and which way each place lies, as windows over your game (a list, a compass and a Waypoint Map) and on the Waypoints page, which has a List tab and a Map tab. It only reads the game's Status.json and Journal and never writes to them.
 - The Map tab shows your places and your trail on the body you are on, flat (2D) or as a tilted ground with a horizon and a globe (3D), with a quick switch between them. Click a place to see it and guide to it, click an empty spot to add a new one. Follow Me, Fit Places, Whole Body, North Up, Heading Up and a Trail switch are there too, and the Trail switch also hides the trail in the in-game map.

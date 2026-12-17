@@ -400,6 +400,45 @@ fn the_hide_key_leaves_local_instance_alone() {
     assert!(seen_lk >= 4, "Local Instance was drawn in too few states: {seen_lk}");
 }
 
+/// The warning sound is asked for in the places where the HUD shows nothing (the lobby of a station, a map, on foot), without Always Show: that
+/// is when the player is not looking. The netLog is a temporary one.
+#[test]
+fn the_warning_sound_is_asked_for_while_the_hud_is_hidden() {
+    use std::sync::atomic::Ordering::Relaxed;
+    for (place, windows_on, sound_on) in [("cockpit", true, true), ("station menu", true, true), ("map", true, true), ("on foot", true, true), ("map", false, true), ("map", true, false)] {
+        let dir = std::env::temp_dir().join(format!("gravitas-ring-{}-{}-{windows_on}-{sound_on}", std::process::id(), place.replace(' ', "-")));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("netLog.2026-01-01T000000.01.log");
+        let mine = "{22:56:50GMT 9205.390s} IJoinSession:Island: 0x00000acca5050333: 41956924446364 x 46 ThisMachine Name Unknown\n";
+        std::fs::write(&log, mine).unwrap();
+        let now = 1_800_000_000.0;
+        let mut h = crate::host::Host::new(true).unwrap();
+        h.claims.start(None, None);
+        h.lk.armed = true;
+        h.lk.use_dir(dir.clone());
+        for (k, w) in h.set.win.iter_mut() { if *k == "lookout" || *k == "lookwarn" { w.on = windows_on; } }
+        h.set.hide_maps = true;
+        h.flags = if place == "on foot" { 0 } else { 0x0100_0000 };
+        h.flags2 = if place == "on foot" { 0x1 } else { 0 };
+        if place == "station menu" { h.gui = 5; }
+        if place == "map" { h.gui = 6; }
+        crate::warnsound::ON.store(sound_on, Relaxed);
+        let before = crate::warnsound::RUNG.load(Relaxed);
+        h.draw(now); // (the first read: the past, never a warning)
+        assert_eq!(crate::warnsound::RUNG.load(Relaxed), before, "{place}: the past rang");
+        std::thread::sleep(std::time::Duration::from_millis(1600)); // (the netLog is looked at every 1.5 s)
+        let join = "{22:56:53GMT 9208.331s}  JoinSession:Island: 0x00000acca5050333: 149186226814955 x 98 [0/2]((10.0.0.1:56111))Name Unknown\n";
+        std::fs::write(&log, format!("{mine}{join}")).unwrap();
+        h.draw(now + 2.0);
+        h.draw(now + 2.3);
+        let rang = crate::warnsound::RUNG.load(Relaxed) - before;
+        assert_eq!(rang, u32::from(windows_on && sound_on), "{place}, windows {windows_on}, sound {sound_on}");
+        crate::warnsound::ON.store(true, Relaxed);
+        let _ = std::fs::remove_file(&log);
+        let _ = std::fs::remove_dir(&dir);
+    }
+}
+
 /// 0.9.81 (Burak: "each mode its own preview"): a mode's Preview shows only that mode's windows, with every mode off (no mode is turned on
 /// for it); the every-window Preview (the GRAVITAS menu's Tests card) still shows the Combat windows and the others together.
 /// Burak: "only the panels he turned on": a window that is off never shows in a Preview (Local Instance's need its switch on too).

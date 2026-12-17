@@ -19,6 +19,12 @@ fn on_circle(cx: f64, cy: f64, r: f64, deg: f64) -> (f64, f64) { let a = deg.to_
 const ARROW: [(f64, f64); 7] = [(0.0, -80.0), (15.0, -47.0), (5.0, -52.0), (5.0, -27.0), (-5.0, -27.0), (-5.0, -52.0), (-15.0, -47.0)];
 const GREEN: &str = "#3ddc84";
 const RED: &str = "#ff4d5e";
+const AMBER: &str = "#ffb000";
+
+/// The descent angle's colour: flat plain, an easy way down green, steep amber, too steep red.
+fn dive_tone<'a>(down: f64, plain: &'a str) -> &'a str {
+    if down < 5.0 { plain } else if down <= 45.0 { GREEN } else if down <= 60.0 { AMBER } else { RED }
+}
 
 /// The compass: a ring that turns with the heading, the arrow that points at the place (relative to where the nose points), a wedge the width
 /// of the game's coarse step, the distance in the middle, the bearing, the turn and the height, the note, and the step the game takes.
@@ -79,6 +85,28 @@ pub fn g_wpcompass(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str
     let alt = text_of(m, "alt");
     if !alt.is_empty() { cv.g_text(x + w, ly, &format!("{} {}", lab(2), alt), 10.5 * s, &c.txt, &c.glow, true, "ne", 0.0, false); }
     let mut by = ly + 24.0 * s;
+    // the way down: a small side view (the horizon and the line to the place) with the angle, or why there is none
+    if let Some(down) = m.get("down").and_then(Value::as_f64) {
+        let a = down.clamp(0.0, 90.0);
+        // (straight over the place a steep way down is how you land: no warning colour then)
+        let tone = if arrived { c.txt.as_str() } else { dive_tone(a, &c.txt) };
+        let text = format!("{} {}{}\u{b0}", lab(3), if a.round() >= 1.0 { "-" } else { "" }, a.round() as i64);
+        let (arm, gap) = (18.0 * s, 9.0 * s);
+        let z = cv.fit(&text, 16.0 * s, true, w - arm - gap, false);
+        let left = x + (w - arm - gap - cv.measure(&text, z, true, false)) / 2.0;
+        let (sin, cos) = a.to_radians().sin_cos();
+        let top = by + 10.0 * s - arm * sin / 2.0; // (the little picture stays level with the middle of the words)
+        cv.g_line(left, top, left + arm, top, &c.dim, 1.2 * s);
+        cv.g_line(left, top, left + arm * cos, top + arm * sin, tone, 2.2 * s);
+        cv.g_text(left + arm + gap, by, &text, z, tone, &c.glow, true, "nw", 0.0, false);
+        by += 25.0 * s;
+    }
+    let far = text_of(m, "far");
+    if !far.is_empty() {
+        let (ft, fz) = cv.clip(&far, 11.0 * s, true, w);
+        cv.g_text(x + w / 2.0, by, &ft, fz, &c.dim, &c.glow, true, "n", 0.0, false);
+        by += 18.0 * s;
+    }
     let note = text_of(m, "note").to_uppercase();
     if !note.is_empty() {
         let (nt, nz) = cv.clip(&note, 14.0 * s, true, w);
@@ -292,6 +320,28 @@ mod tests {
     }
 
     #[test]
+    fn the_descent_line_and_the_horizon_line_fit_in_every_language() {
+        for code in ["en", "de", "es", "fr", "pt-br", "ru"] {
+            let tr = I18n::new(code);
+            let dive = format!("{} -90\u{b0}", crate::waypoints::card::word(&tr, "wp.dive"));
+            let far = crate::waypoints::card::word(&tr, "wp.horizon");
+            for s in [0.6, 1.0, 1.5, 2.0, 3.0] {
+                let cv = draw_canvas(&tr, &crate::waypoints::card::sample_compass(&tr), 0.0, 0.0, s, "#ff7100", false);
+                let w = (300.0 * s).round();
+                for (line, size, room) in [(&dive, 16.0, w - 27.0 * s), (&far, 11.0, w)] {
+                    let (shown, at) = cv.clip(line, size * s, true, room);
+                    assert!(!shown.ends_with('\u{2026}') && at >= size * s * 0.85, "{code} {s}: {shown} at {at}");
+                }
+                let mut m = crate::waypoints::card::sample_compass(&tr);
+                m.as_object_mut().unwrap().remove("down");
+                m["far"] = json!(far);
+                let b = draw_canvas(&tr, &m, 0.0, 0.0, s, "#ff7100", true).bbox_no_ground().expect("a box");
+                assert!(b.2 - b.0 < 330.0 * s * 1.3, "{code} {s}: {} wide", b.2 - b.0);
+            }
+        }
+    }
+
+    #[test]
     fn the_map_in_finer_units_is_drawn_where_the_coarse_one_was() {
         // the sample is in units of 1/300 of the range (no "un"): the same picture in 1/1200 (every number times 4, "un": 1200) must land on the same pixels
         let tr = I18n::new("en");
@@ -319,7 +369,7 @@ mod tests {
         let tr = I18n::new("en");
         for turn in [-180.0, -90.0, 0.0, 179.0, 180.0, 1e9, f64::NAN] {
             for wedge in [0.0, 1.0, 45.0, 89.0, 90.0, 180.0, -5.0] {
-                let m = json!({"kind": "wpcompass", "title": "T", "badge": ["X", "green"], "turn": turn, "heading": turn, "brg": 400, "dist": "1 m", "arrived": false, "wedge": wedge, "note": "", "labels": ["A", "B", "C"]});
+                let m = json!({"kind": "wpcompass", "title": "T", "badge": ["X", "green"], "turn": turn, "heading": turn, "brg": 400, "dist": "1 m", "arrived": false, "wedge": wedge, "note": "", "labels": ["A", "B", "C"], "down": turn, "far": "F"});
                 let _ = draw_canvas(&tr, &m, 0.0, 0.0, 1.0, "#ff7100", false);
             }
         }
