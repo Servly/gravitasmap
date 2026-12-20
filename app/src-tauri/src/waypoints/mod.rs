@@ -11,6 +11,7 @@ pub mod geo;
 pub mod list;
 pub mod map;
 pub mod names;
+pub mod site;
 pub mod trace;
 use list::{List, Wp};
 use serde_json::{json, Value};
@@ -62,6 +63,10 @@ pub struct Fix {
 /// Status.json Flags bits that change how the ship moves: Docked 0, Landed 1, Supercruise 4, InMainShip 24, InFighter 25, InSRV 26.
 const MOTION_FLAGS: u64 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 24) | (1 << 25) | (1 << 26);
 const HAS_LAT_LONG: u64 = 1 << 21;
+/// Status.json Flags: Docked 0, Landed 1, InMainShip 24 (the ones that say where the ship stands).
+const DOCKED: u64 = 1 << 0;
+const LANDED: u64 = 1 << 1;
+const IN_MAIN_SHIP: u64 = 1 << 24;
 /// A body is "arrived at" within this many metres even when no step was seen yet (and never closer than the game's own step).
 pub const ARRIVE_MIN_M: f64 = 10.0;
 
@@ -71,6 +76,17 @@ pub struct Scope {
     pub body: String,
     /// true: on or near it, with a position. false: only targeted (notes can show, no arrow yet).
     pub here: bool,
+}
+
+/// Where the player's ship stands while it is parked on a body (memory only, never written to a file, never sent anywhere). It comes from the Journal's
+/// Touchdown (also when the game flew the ship to you: the position is the touchdown's) and, while you sit in the landed ship, from Status.json, which is
+/// more exact and gives the nose heading too. A Liftoff, leaving the body, supercruise or a jump takes it away (the Journal), and so does flying it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ship {
+    pub body: String,
+    pub pos: (f64, f64),
+    /// where the nose points: known only from Status.json while you sit in the landed ship
+    pub heading: Option<f64>,
 }
 
 pub struct State {
@@ -101,13 +117,15 @@ pub struct State {
     pub rows: usize,
     /// the positions the game wrote on this body (memory only, map.rs)
     pub trail: map::Trail,
+    /// the parked ship (memory only)
+    pub ship: Option<Ship>,
 }
 
 fn same(a: &str, b: &str) -> bool { let (a, b) = (a.trim(), b.trim()); !a.is_empty() && a.eq_ignore_ascii_case(b) }
 
 impl State {
     pub fn new(dir: Option<PathBuf>, list: List) -> State {
-        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
+        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
     }
 
     pub fn scope(&self) -> Option<Scope> {
@@ -200,9 +218,42 @@ impl State {
         self.fix = nf;
         self.show_estimate(now);
         self.trail.follow(&self.raw.body, self.raw.pos);
+        self.follow_ship();
         self.follow_scope();
         bump();
         true
+    }
+
+    /// Sitting in the ship: landed, it is parked right here (the game's position and nose heading); flying it, docked or in space, it is not parked.
+    /// In the SRV or on foot the ship stays where it was.
+    fn follow_ship(&mut self) {
+        let r = &self.raw;
+        if r.flags & IN_MAIN_SHIP == 0 { return; }
+        if r.flags & LANDED != 0 && r.flags & DOCKED == 0 {
+            if let (Some(p), false) = (r.pos, r.body.is_empty()) {
+                let ship = Ship { body: r.body.clone(), pos: p, heading: r.heading };
+                if self.ship.as_ref() != Some(&ship) { self.ship = Some(ship); }
+            }
+        } else if self.ship.is_some() { self.ship = None; }
+    }
+
+    /// A Journal line that says where the ship is. Touchdown: it stands at that latitude and longitude (the old nose heading is kept when it is the same
+    /// spot, within 60 m). Liftoff, leaving the body, supercruise or a jump: it is not parked any more.
+    pub fn ship_event(&mut self, v: &Value) {
+        let ev = v.get("event").and_then(Value::as_str).unwrap_or("");
+        match ev {
+            "Touchdown" => {
+                if v.get("OnStation").and_then(Value::as_bool) == Some(true) || v.get("OnPlanet").and_then(Value::as_bool) == Some(false) { return; }
+                let num = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite());
+                let (Some(body), Some(la), Some(lo)) = (v.get("Body").and_then(Value::as_str).filter(|b| !b.trim().is_empty()), num("Latitude"), num("Longitude")) else { return };
+                if !geo::valid(la, lo) { return; }
+                let keep = self.ship.as_ref().filter(|o| same(&o.body, body) && geo::distance(self.raw.radius.max(1.0), o.pos.0, o.pos.1, la, lo) < 60.0).and_then(|o| o.heading);
+                self.ship = Some(Ship { body: body.to_string(), pos: (la, lo), heading: keep });
+                bump();
+            }
+            "Liftoff" | "LeaveBody" | "SupercruiseEntry" | "FSDJump" | "CarrierJump" => { if self.ship.take().is_some() { bump(); } }
+            _ => {}
+        }
     }
 
     /// `fix` takes the estimate's position, heading and height (Smooth Motion on, a position given): returns true when they changed.
@@ -223,10 +274,14 @@ impl State {
 
     /// The live loop asks, often while a position is being written: has what is shown moved by the estimate? (true: draw again)
     pub fn tick(&mut self, now: Instant) -> bool {
-        if !self.smooth || self.raw.pos.is_none() || !self.est.active(now) { return false; }
+        // (the map's zoom glides to its range over about a second, and a change that waits for its time is watched: both need a drawing at each step
+        // even when the ship stands still)
+        let zoom = self.trail.zoom_moving(now);
+        if zoom { bump(); }
+        if !self.smooth || self.raw.pos.is_none() || !self.est.active(now) { return zoom; }
         let changed = self.show_estimate(now);
         if changed { bump(); }
-        changed
+        changed || zoom
     }
 
     /// Smooth Motion switched: the shown position is the estimate again, or the reading.
@@ -355,6 +410,8 @@ impl State {
             "here": sc.as_ref().is_some_and(|s| s.here), "scope": sc.as_ref().map(|s| s.body.clone()), "guide": self.guide, "step": self.step_m(),
             "orient": if map::HEADING_UP.load(Ordering::Relaxed) { "heading" } else { "north" }, "trail_on": map::TRAIL_ON.load(Ordering::Relaxed), "trail": [self.trail.epoch, self.trail.seq],
             "smooth": self.smooth, "age": self.reading_age(Instant::now()), "raw": self.raw.pos.map(|p| json!([p.0, p.1, self.raw.heading])),
+            // the parked ship (memory only, never written): latitude, longitude, where its nose points (null: not known) and the body it stands on
+            "ship": self.ship.as_ref().map(|sh| json!([sh.pos.0, sh.pos.1, sh.heading, sh.body])),
         })
     }
 }
@@ -409,17 +466,18 @@ pub fn feed(v: &Value, flags: u64, fresh: bool) -> bool {
 /// The live loop, 10 to 25 times a second while a position is being written (live.rs paces it by what a drawing costs): true when what the windows
 /// show moved by the estimate.
 pub fn tick() -> bool {
-    if !armed() || !SMOOTH_ON.load(Ordering::Relaxed) { return false; }
-    with(|s| s.tick(Instant::now())).unwrap_or(false)
+    if !armed() { return false; }
+    with(|s| s.tick(Instant::now())).unwrap_or(false) // (the state itself knows when Smooth Motion is off: the zoom still glides)
 }
 
 /// The game is writing a position now (the last Status.json had one, and one was read in the last 20 s): the live loop looks often then, and
 /// only then (a game that is closed, or a ship in space, costs nothing).
 pub fn tracking() -> bool { armed() && TRACK.load(Ordering::Relaxed) && now_secs() - FED_AT.load(Ordering::Relaxed) < 20 }
 
-/// A Journal line: the system the player is in (and its address), for Save Here.
+/// A Journal line: the system the player is in (and its address), for Save Here, and where the ship was parked (ship_event).
 pub fn journal(v: &Value) {
     let ev = v.get("event").and_then(Value::as_str).unwrap_or("");
+    if matches!(ev, "Touchdown" | "Liftoff" | "LeaveBody" | "SupercruiseEntry" | "FSDJump" | "CarrierJump") { with(|s| s.ship_event(v)); }
     if !matches!(ev, "Location" | "FSDJump" | "CarrierJump") { return; }
     let (Some(name), addr) = (v.get("StarSystem").and_then(Value::as_str), v.get("SystemAddress").and_then(Value::as_u64).unwrap_or(0)) else { return };
     with(|s| { s.system = name.to_string(); s.system_addr = addr; });
@@ -429,6 +487,8 @@ pub fn view_all() -> Value {
     with(|s| json!({"items": s.list.items.iter().map(Wp::to_json).collect::<Vec<_>>(), "rev": s.rev})).unwrap_or_else(|| json!({"items": [], "rev": 0}))
 }
 pub fn live() -> Value { with(|s| s.live_json()).unwrap_or(Value::Null) }
+/// The Guardian site of a body for the page's map (none: null). It is the same for everybody and holds nothing of the player.
+pub fn site_for(body: &str) -> Value { site::for_body(body).map(|t| t.page_json()).unwrap_or(Value::Null) }
 pub fn rev() -> u64 { with(|s| s.rev).unwrap_or(0) }
 
 pub fn add_blank() -> Value {
@@ -834,5 +894,48 @@ mod tests {
         for v in [json!(null), json!([]), json!("x"), json!({"Latitude": "a", "Longitude": null, "BodyName": 5, "Destination": 3}), json!({"Destination": {"System": "x", "Body": "y", "Name": 4}})] {
             for fl in [0u64, FLAGS_SRV, u64::MAX] { s.feed(&v, fl); }
         }
+    }
+    // ---- the parked ship (0.9.87)
+    const LANDED_IN_SHIP: u64 = IN_MAIN_SHIP | LANDED | HAS_LAT_LONG;
+    fn touchdown(body: &str, la: f64, lo: f64) -> Value { json!({"event": "Touchdown", "PlayerControlled": false, "OnStation": false, "OnPlanet": true, "Body": body, "Latitude": la, "Longitude": lo}) }
+
+    #[test]
+    fn a_touchdown_parks_the_ship_and_a_liftoff_takes_it_away() {
+        let mut s = state();
+        s.ship_event(&touchdown(BODY, 4.75, 23.85));
+        assert_eq!(s.ship, Some(Ship { body: BODY.into(), pos: (4.75, 23.85), heading: None }));
+        // a landing on a station pad says nothing about the ground; a line without a position neither
+        let mut pad = touchdown(BODY, 1.0, 1.0); pad["OnStation"] = json!(true);
+        s.ship_event(&pad);
+        s.ship_event(&json!({"event": "Touchdown", "Body": BODY}));
+        assert_eq!(s.ship.as_ref().unwrap().pos, (4.75, 23.85));
+        for ev in ["Liftoff", "LeaveBody", "SupercruiseEntry", "FSDJump", "CarrierJump"] {
+            s.ship_event(&touchdown(BODY, 4.75, 23.85));
+            s.ship_event(&json!({"event": ev}));
+            assert!(s.ship.is_none(), "{ev}");
+        }
+    }
+
+    #[test]
+    fn sitting_in_the_landed_ship_gives_its_exact_place_and_nose_and_the_srv_leaves_it_there() {
+        let mut s = state();
+        s.ship_event(&touchdown(BODY, 4.7500, 23.8500));
+        // in the SRV (or on foot) the ship stays where the Journal put it
+        s.feed(&status(BODY, 4.7501, 23.8502, 10.0), FLAGS_SRV);
+        assert_eq!(s.ship.as_ref().unwrap().pos, (4.7500, 23.8500));
+        // sitting in it, landed: Status is more exact, and it has the heading
+        s.feed(&status(BODY, 4.7510, 23.8510, 133.0), LANDED_IN_SHIP);
+        assert_eq!(s.ship, Some(Ship { body: BODY.into(), pos: (4.7510, 23.8510), heading: Some(133.0) }));
+        // out in the SRV again: it stays, with its heading
+        s.feed(&status(BODY, 4.7520, 23.8520, 10.0), FLAGS_SRV);
+        assert_eq!(s.ship.as_ref().unwrap().heading, Some(133.0));
+        // a touchdown on the same spot keeps the heading, one somewhere else does not
+        s.ship_event(&touchdown(BODY, 4.75105, 23.85105));
+        assert_eq!(s.ship.as_ref().unwrap().heading, Some(133.0));
+        s.ship_event(&touchdown(BODY, 4.80, 23.90));
+        assert_eq!(s.ship.as_ref().unwrap().heading, None);
+        // flying it: it is not parked
+        s.feed(&status(BODY, 4.7530, 23.8530, 10.0), IN_MAIN_SHIP | HAS_LAT_LONG);
+        assert!(s.ship.is_none());
     }
 }

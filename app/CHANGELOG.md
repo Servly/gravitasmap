@@ -2,6 +2,11 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.88
+- New: Live in the Detailed Logbook. Switch Live on in the reading room and it follows the newest Journal while the game writes it, with the newest line on top, and moves on to the next Journal when the game starts one. The same Live button is in the library bar: a search then covers the newest Journal up to the last second, and the counts follow it within a second.
+- Waypoints: the map now draws a Guardian site, Bear on Synuefe EU-Q c21-10 A 3: its buildings, the things that lie about and your parked ship. You see it on the in-game Waypoint Map and on the Waypoints page, in 2D and 3D, and the map zooms in on the nearest thing as you come close.
+- Waypoints: Smooth Motion keeps up better while you slow down, and a click on an empty spot of the page map no longer adds a place.
+
 ## 0.9.86
 - New: Local Instance warning sound. When a commander comes into your empty instance, a deep cinematic sound plays with “You are not alone”, also while the game is behind another window. On the Local Instance page you can pick one of ten sounds, set the volume from 0 to 100, test it or switch it off.
 - Local Instance: no more warnings about your own wing in chained operations, or when GRAVITAS is opened while you are already in a wing. A commander who comes in while you are in a station menu, a map or on foot is now noticed at once.

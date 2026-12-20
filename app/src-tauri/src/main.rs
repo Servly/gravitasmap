@@ -281,7 +281,7 @@ fn logbook_set(on: bool) -> bool { logbook::set_on(on); on }
 /// The Detailed Logbook (jlib/): the Journal library. The directory of every Journal file (the first call starts a low-priority look at the folder), a question,
 /// one opened file's cards and rows. Every call only READS the game's files. Nothing is written, nothing is sent anywhere.
 #[tauri::command(async)]
-fn jlib_dir(rev: Option<u64>, force: Option<bool>) -> serde_json::Value { jlib::dir(rev, force) }
+fn jlib_dir(rev: Option<u64>, force: Option<bool>, live: Option<bool>) -> serde_json::Value { jlib::dir(rev, force, live) }
 #[tauri::command(async)]
 fn jlib_suggest(text: String, max: Option<u32>) -> serde_json::Value { jlib::suggest(&text, max) }
 #[tauri::command(async)]
@@ -292,6 +292,10 @@ fn jlib_poll(id: u64, from: Option<u64>) -> serde_json::Value { jlib::ask_poll(i
 fn jlib_stop(id: u64) -> bool { jlib::ask_stop(id) }
 #[tauri::command(async)]
 fn jlib_volume(name: String, fresh: Option<bool>) -> serde_json::Value { jlib::volume(&name, fresh) }
+#[tauri::command(async)]
+fn jlib_ask_tail(q: serde_json::Value, name: String, from: u64, ln: u64, tell: u64, snap: u64) -> serde_json::Value { jlib::ask_tail(&q, &name, from, ln, tell, snap) }
+#[tauri::command(async)]
+fn jlib_volume_since(name: String, have: u64, known: u64) -> serde_json::Value { jlib::volume_since(&name, have, known) }
 #[tauri::command(async)]
 fn jlib_lines(name: String, from: u64, count: u64) -> serde_json::Value { jlib::lines(&name, from, count) }
 #[tauri::command(async)]
@@ -570,6 +574,9 @@ fn wp_set_guide(id: Option<u64>) -> Result<(), String> { waypoints::set_guide(id
 fn wp_trail(since: u64, epoch: u64) -> serde_json::Value { waypoints::trail_json(since, epoch) }
 #[tauri::command]
 fn wp_trail_clear() { waypoints::trail_clear() }
+/// The Guardian site of a body (the page's map draws it), or null. Static data of the app, nothing of the player.
+#[tauri::command]
+fn wp_site(body: String) -> serde_json::Value { waypoints::site_for(&body) }
 #[tauri::command]
 fn wp_next() { waypoints::next() }
 #[tauri::command]
@@ -1128,7 +1135,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, li_sound_set, li_sound_test, wp_trail, wp_trail_clear])
+        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_volume_since, jlib_ask_tail, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, li_sound_set, li_sound_test, wp_trail, wp_trail_clear, wp_site])
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {

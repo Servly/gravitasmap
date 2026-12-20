@@ -8,7 +8,7 @@
 (function () {
   var D = window.JLD, U = D.U, T = D.T, CAL = window.JLCAL, ROOM = window.JLROOM, JL = window.JL = {};
   var $ = function (id) { return document.getElementById("jl" + id.charAt(0).toUpperCase() + id.slice(1)); }, REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var IDLE_AFTER = 120000, POLL_Q = 160, PULL_BUSY = 1000, PULL_CALM = 5000;
+  var IDLE_AFTER = 120000, POLL_Q = 160, PULL_BUSY = 1000, PULL_CALM = 5000, PULL_LIVE = 1000;   // (PULL_LIVE: while Live is on, the counts follow the newest Journal within a second)
   var el = {}, H = null, cur = "", tabOn = false, booted = false, inited = false, timer = 0, idleT = 0, pulling = false, pendingLib = null, hadData = false, firstShow = true, STILL = false;   // STILL: a refresh of what is already shown (the newest Journal grew): nothing slides or pops in again, it would look like a blink
   var DIR = { rev: 0, scanning: false, done: 0, total: 0, noFolder: false, bytes: 0, ms: 0, read: 0, err: "", got: false, enabled: null, folders: [], days: 0, older: 0 };
   var RANGES = [7, 30, 90, 182, 365, 0], RESET = false;   // how far back the library reads, in days (0: everything). RESET: another time was chosen, the page is made again as new once the look is over
@@ -33,6 +33,7 @@
   // the tab of the Logbook page (the app's tab buttons call this through their own click)
   JL.tab = function (which) { tabOn = which === "detail"; check(); };
   function shownNow() { return booted && cur === "logbook" && tabOn && !document.hidden; }
+  D.shown = shownNow;   // (the Live mode of the reading room asks nothing while this is false)
   function check() {
     if (!booted) return;
     if (shownNow()) {
@@ -41,6 +42,8 @@
       if (pendingLib) { var r = pendingLib; pendingLib = null; applyLib(r); }
       if (FILL && FILLD) fillEnd();
       pull(false);
+      if (ROOM.isOpen() && D.live) D.live.sync();   // (the page shows again: a Live room catches up at once)
+      if (D.qlive) D.qlive.resume();   // (and a Live question follows the newest Journal again)
     } else {
       clearTimeout(timer); timer = 0; toastOff(true);
       if (ROOM.isOpen() && !(cur === "logbook" && tabOn)) ROOM.close(true);
@@ -75,7 +78,7 @@
   var FAST = 0;   // after the player asked for a look (a folder added or removed, "Check for new files") the next few answers come quickly, so the change is on screen at once
   function pull(force) {
     if (pulling || !shownNow()) return; pulling = true; var t0 = performance.now(); if (force) FAST = 4;
-    D.invoke("jlib_dir", { rev: DIR.rev, force: !!force }).then(function (r) {
+    D.invoke("jlib_dir", { rev: DIR.rev, force: !!force, live: liveNow() }).then(function (r) {
       pulling = false; COST.rtt = performance.now() - t0; DIR.err = "";
       if (!r) return;
       var first = !DIR.got, fresh = !D.n;   // (fresh: nothing of the library was on the page before this answer)
@@ -88,6 +91,7 @@
       if (RESET && !DIR.scanning && !FILL && DIR.enabled && shownNow()) { RESET = false; dataChanged(false); if (hasQuery()) runQuery(); }
     }).catch(function (e) { pulling = false; DIR.err = String(e && e.message || e); fillStop(); progress(); again(); });
   }
+  function liveNow() { return !!(D.live && D.live.on && D.live.on()); }
   function again() {
     clearTimeout(timer); if (!shownNow()) return;
     var ms = PULL_CALM;
@@ -95,6 +99,7 @@
     else if (FILL) ms = performance.now() - FILLAT < 800 ? 120 : 500;   // (quick at first: a read that takes 0.2 s must be seen as over before the card would show)
     else if (ASKED && DIR.scanning) ms = 500;
     else if (DIR.scanning && DIR.total - DIR.done > 3) ms = PULL_BUSY;   // (not for a look that finds one file grown)
+    else if (liveNow()) ms = PULL_LIVE;
     timer = setTimeout(function () { pull(false); }, ms);
   }
   function applyLib(r) {
@@ -342,6 +347,7 @@
     chips.forEach(function (c) { (c.t === "kind" ? q.kinds : c.t === "system" ? q.systems : c.t === "station" ? q.stations : q.words).push(c.v); });
     LW.forEach(function (w) { if (q.words.indexOf(w) < 0) q.words.push(w); });
     if (VER > 0 && D.vers[VER]) q.vers.push(D.vers[VER]);
+    var sk = D.qlive && D.qlive.skip(); if (sk) q.skip = [sk];   // (Live: the newest Journal is followed on its own, see jl-qlive.js)
     return q;
   }
   function hasQuery() { return chips.length > 0 || LW.length > 0; }
@@ -369,6 +375,7 @@
     if (!hasQuery()) { SC = null; QV = { active: false }; CAL.setQuery(null); qStatus(); renderBelow(); updateCost(); return; }
     var tok = (SC ? SC.token : 0) + 1, t0 = performance.now();
     SC = { token: tok, id: 0, q: q, js: js, liveKey: LW.join("\u0001"), running: true, stopped: false, cand: 0, scanned: 0, total: D.n, ruled: {}, lines: 0, bytes: 0, ms: 0, counts: false, order: [], hits: [], sp: {}, forms: [], kinds: [], ver: 0, from: 0, timer: 0, t0: t0, lastList: 0, files: 0, err: "" };
+    if (D.qlive) D.qlive.attach(SC);
     QV = blankQV(); CAL.setQuery(QV); qStatus(); renderBelow();
     D.invoke("jlib_ask", { q: q }).then(function (r) {
       if (!SC || SC.token !== tok) { if (r && r.id) D.invoke("jlib_stop", { id: r.id }).catch(function () {}); return; }
@@ -395,6 +402,7 @@
     });
     SC.from = r.next != null ? r.next : SC.from; SC.cand = r.cand; SC.scanned = r.scanned; SC.total = r.total; SC.ruled = r.ruled || {}; SC.lines = r.lines; SC.bytes = r.bytes; SC.ms = r.ms; SC.counts = !!r.counts;
     SC.running = !!r.running; SC.stopped = !!r.stopped;
+    SC.base = { l: SC.lines, f: SC.forms, k: SC.kinds }; if (SC.tail && D.qlive) D.qlive.fold(SC);   // (Live: the newest Journal's part is added to what the whole-library read said)
     for (j = prev; j < SC.scanned && j < SC.order.length; j++) { i = D.byName[SC.order[j]]; if (i != null) { QV.pendFile[i] = 0; QV.pendDay[d2.of[i]]--; } }
     if (!SC.running) { COST.scanMs = SC.ms; COST.scanVols = SC.cand; COST.scanBytes = SC.bytes; COST.scanLines = SC.lines; COST.scanRuled = ruledSum(); }
     CAL.touch(); qStatus();
@@ -410,15 +418,15 @@
     if (SC.err) what = T("jl.q.err");
     else if (SC.stopped) what = T("jl.q.stopped", { a: B(U.n(SC.scanned)), b: B(U.n(SC.cand || SC.total)), l: B(U.n(SC.lines)) });   // (stopped before the first answer: the candidates are not known yet, so the whole library is the count)
     else if (SC.running) what = T("jl.q.looking", { c: B(U.n(SC.cand)), a: B(U.n(SC.scanned)) });
-    else what = T("jl.q.found", { l: B(U.n(SC.lines)), f: B(U.n(SC.files)) });
+    else what = T("jl.q.found", { l: B(U.n(SC.lines)), f: B(U.n(SC.files + (D.qlive ? D.qlive.files(SC) : 0))) });
     var parts = [];
     if (s.time) parts.push(T("jl.q.by.time", { n: U.n(s.time) }));
     if (s.ver) parts.push(T("jl.q.by.ver", { n: U.n(s.ver) }));
     if (s.kinds) parts.push(T("jl.q.by.kinds", { n: U.n(s.kinds) }));
     if (s.places) parts.push(T("jl.q.by.places", { n: U.n(s.places) }));
     var skip = T("jl.q.ruled", { n: B(U.n(out)), t: U.n(SC.total) }) + (parts.length ? " (" + parts.join(", ") + ")" : "") + ".";
-    var cost = SC.stopped ? T("jl.q.stopped.d") : SC.running ? T("jl.q.sofar", { l: U.n(SC.lines), f: U.n(SC.files), b: U.bytes(SC.bytes) }) : SC.counts ? T("jl.q.counts", { ms: U.ms(SC.ms) }) : T("jl.q.took", { ms: U.ms(SC.ms), b: U.bytes(SC.bytes) });
-    el.qLine.innerHTML = what + " " + skip + "<small>" + cost + "</small>";
+    var cost = SC.stopped ? T("jl.q.stopped.d") : SC.running ? T("jl.q.sofar", { l: U.n(SC.lines), f: U.n(SC.files), b: U.bytes(SC.bytes) }) : SC.counts ? T(SC.tail ? "jl.q.counts.live" : "jl.q.counts", { ms: U.ms(SC.ms) }) : T("jl.q.took", { ms: U.ms(SC.ms), b: U.bytes(SC.bytes) });
+    el.qLine.innerHTML = what + " " + skip + "<small>" + cost + (SC.tail && !SC.stopped && !SC.err ? " " + T("jl.q.live") : "") + "</small>";
   }
 
   /* ---------- below the shelves: highlights, day cards, results ---------- */
@@ -655,7 +663,7 @@
   function selectDays(days, title) { SEL = { days: days, title: title }; shown = 24; CAL.setSel({ days: days }); renderBelow(); }
   function texts() {
     if (!el.q) return;
-    rangeRows();
+    rangeRows(); if (D.live && D.live.paintMain) D.live.paintMain();
     el.q.placeholder = T("jl.ask.ph"); el.q.setAttribute("aria-label", T("jl.ask.ph"));
     Array.prototype.forEach.call(document.querySelectorAll("#v-logbook [data-i18n-aria], #jlRoom [data-i18n-aria]"), function (e) { e.setAttribute("aria-label", T(e.dataset.i18nAria)); });
     Array.prototype.forEach.call(document.querySelectorAll("#jlRoom [data-i18n-ph]"), function (e) { e.placeholder = T(e.dataset.i18nPh); });
@@ -747,5 +755,8 @@
     if (el.cmp.open) renderPatches();
     ROOM.relang(); CAL.touch(); CAL.drawRib();
   };
+  // what jl-qlive.js (Live on this page) reaches of this file
+  if (D.live && D.live.sub) D.live.sub(function () { if (shownNow() && DIR.enabled) { clearTimeout(timer); timer = setTimeout(function () { pull(false); }, 60); } });   // (Live was switched: the pace of the next look changes at once)
+  D.qhost = { sc: function () { return SC; }, qv: function () { return QV; }, DY: DY, hasQuery: hasQuery, rerun: runQuery, shown: shownNow, redraw: function () { qStatus(); renderBelow(); updateCost(); refreshSugg(); CAL.touch(); } };
   JL.debug = function () { return { D: D, SC: SC, QV: QV, DIR: DIR, CAL: CAL }; };
 })();

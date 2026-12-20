@@ -5,7 +5,7 @@
 use memchr::{memchr, memchr2, memmem};
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -16,10 +16,17 @@ pub const MAX_LINE: usize = 1 << 20;
 
 /// Calls `f(offset, line)` for every non-empty line of the file, oldest first. `f` returns false to stop. Returns the bytes read.
 /// A last line without a newline counts only when it ends with `}` (the game may be in the middle of writing it).
-pub fn for_each_line(path: &Path, mut f: impl FnMut(u64, &[u8]) -> bool) -> io::Result<u64> {
+pub fn for_each_line(path: &Path, f: impl FnMut(u64, &[u8]) -> bool) -> io::Result<u64> {
+    for_each_line_from(path, 0, f)
+}
+
+/// The same, starting at byte `start`, which must be the first byte of a line (the Live mode resumes at the start of the last line it knew).
+/// Offsets given to `f` and the number returned are positions in the whole file. With `start` 0 this is exactly `for_each_line`.
+pub fn for_each_line_from(path: &Path, start: u64, mut f: impl FnMut(u64, &[u8]) -> bool) -> io::Result<u64> {
     let mut file = File::open(path)?;
+    if start > 0 { file.seek(SeekFrom::Start(start))?; }
     let mut buf = vec![0u8; CHUNK];
-    let (mut filled, mut base, mut skipping) = (0usize, 0u64, false);
+    let (mut filled, mut base, mut skipping) = (0usize, start, false);
     loop {
         let n = file.read(&mut buf[filled..])?;
         if n == 0 {

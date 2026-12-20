@@ -14,7 +14,7 @@ mod vol;
 #[cfg(test)]
 mod tests;
 
-use dir::{scan_file, Lib};
+use dir::{scan_file, scan_from, Lib};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -28,6 +28,15 @@ const LOOK_EVERY: Duration = Duration::from_secs(4);
 const SEND_EVERY: Duration = Duration::from_millis(700);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// True when `at` is the first byte of a line of the file (the start, or the byte before it is an end of line).
+fn starts_a_line(path: &Path, at: u64) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    if at == 0 { return true; }
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let mut b = [0u8; 1];
+    f.seek(SeekFrom::Start(at - 1)).is_ok() && f.read_exact(&mut b).is_ok() && b[0] == b'\n'
+}
 
 /// The thread reads in the background: low CPU priority and low disk priority, so the game is never in its way.
 pub(crate) fn low_priority() {
@@ -74,6 +83,8 @@ pub(crate) struct Shared {
     persist: bool,
     /// how far back the library reads, in days (0: everything, the way it was before the choice existed)
     days: AtomicU32,
+    /// a Live look at the newest Journal is running (one at a time)
+    mini: AtomicBool,
 }
 
 /// the dev server and the tests never touch the player's settings file
@@ -84,7 +95,7 @@ impl Shared {
         Arc::new(Shared {
             lib: Mutex::new(Lib::new()), scanning: AtomicBool::new(false), rev: AtomicU64::new(1), prog: Mutex::new(Prog::default()), fixed,
             cache: Mutex::new(vol::Cache::default()), job: Mutex::new(None),
-            extra: Mutex::new(extra), paths: Mutex::new(HashMap::new()), enabled: AtomicBool::new(enabled), persist, days: AtomicU32::new(0),
+            extra: Mutex::new(extra), paths: Mutex::new(HashMap::new()), enabled: AtomicBool::new(enabled), persist, days: AtomicU32::new(0), mini: AtomicBool::new(false),
         })
     }
 
@@ -276,20 +287,64 @@ impl Shared {
         }
         for (name, _, mt, path) in todo {
             if !self.enabled.load(Ordering::SeqCst) || self.days.load(Ordering::SeqCst) != days { break; }   // closed, or another time chosen, while reading
-            if let Ok(s) = scan_file(&path) {
-                let bytes = s.bytes;
-                if self.enabled.load(Ordering::SeqCst) { lock(&self.lib).put(&name, bytes, mt, s); }
-                lock(&self.cache).drop_name(&name);
-                lock(&self.prog).read += bytes;
-            }
+            if let Some(bytes) = self.read_one(&name, &path, mt) { lock(&self.prog).read += bytes; }
             lock(&self.prog).done += 1;
             self.rev.fetch_add(1, Ordering::SeqCst);
         }
         lock(&self.prog).ms = t.elapsed().as_secs_f64() * 1000.0;
     }
 
+    /// Brings the directory's record of one file up to date and gives the bytes read. A file that only grew is read from the start of the last line its
+    /// record counted (the Live mode of the window asks for this every second, and a Journal can be tens of MB); anything else is read whole.
+    fn read_one(&self, name: &str, path: &Path, mt: u64) -> Option<u64> {
+        let resume = lock(&self.lib).resume_of(name);
+        if let Some((was_size, was_last)) = resume {
+            if let Some(read) = self.read_grown(name, path, mt, was_size, was_last) { return Some(read); }
+        }
+        let s = scan_file(path).ok()?;
+        let bytes = s.bytes;
+        if self.enabled.load(Ordering::SeqCst) { lock(&self.lib).put(name, bytes, mt, s); }
+        lock(&self.cache).drop_name(name);
+        Some(bytes)
+    }
+
+    /// The read of a file that only grew (None: it did not, or the record does not fit: the caller reads the whole file). The opened volume in the cache
+    /// stays: the file's first part is the same, and `volume_since` extends it.
+    fn read_grown(&self, name: &str, path: &Path, mt: u64, was_size: u64, was_last: u64) -> Option<u64> {
+        let len = std::fs::metadata(path).ok()?.len();
+        if len <= was_size || !starts_a_line(path, was_last) { return None; }
+        let s = scan_from(path, was_last).ok()?;
+        let end = s.bytes;
+        if !self.enabled.load(Ordering::SeqCst) { return Some(end.saturating_sub(was_last)); }
+        if lock(&self.lib).extend(name, end, mt, s, was_size, was_last) { Some(end.saturating_sub(was_last)) } else { None }
+    }
+
+    /// Live: a quick look at the NEWEST Journal alone (the only one the game writes), without walking the folders: when it grew, its record is brought up
+    /// to date from the new bytes only and the directory's number moves, so the window's counts follow within a second. True when something changed.
+    /// Nothing is done while a whole look runs, or for a file that did not simply grow (the whole look decides about those).
+    pub fn look_newest(&self) -> bool {
+        if !self.enabled.load(Ordering::SeqCst) || self.scanning.load(Ordering::SeqCst) || self.mini.swap(true, Ordering::SeqCst) { return false; }
+        let changed = self.look_newest_once();
+        self.mini.store(false, Ordering::SeqCst);
+        changed
+    }
+    fn look_newest_once(&self) -> bool {
+        let Some(name) = lock(&self.lib).files.last().map(|f| f.name.clone()) else { return false };
+        let Some(path) = lock(&self.paths).get(&name).cloned() else { return false };
+        let Ok(md) = std::fs::metadata(&path) else { return false };
+        let Some((was_size, was_last)) = lock(&self.lib).resume_of(&name) else { return false };
+        if md.len() <= was_size || md.len() > crate::journal::MAX_JOURNAL_BYTES { return false; }
+        let mt = md.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+        if self.read_grown(&name, &path, mt, was_size, was_last).is_none() { return false; }
+        self.rev.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+
     /// The window's poll: progress always, the whole directory when it has changed since the number the window has (`rev`).
-    pub fn dir_json(self: &Arc<Self>, client_rev: Option<u64>, force: bool) -> Value {
+    pub fn dir_json(self: &Arc<Self>, client_rev: Option<u64>, force: bool) -> Value { self.dir_json_with(client_rev, force, false) }
+
+    /// The same; `live` is the window saying that Live is on: between two whole looks the newest Journal is looked at on its own (`look_newest`).
+    pub fn dir_json_with(self: &Arc<Self>, client_rev: Option<u64>, force: bool, live: bool) -> Value {
         if !self.enabled.load(Ordering::SeqCst) {
             // not started: nothing is read, the window shows its start card with the folders
             return json!({ "rev": self.rev.load(Ordering::SeqCst), "enabled": false, "scanning": false, "done": 0, "total": 0, "no_folder": false, "ms": 0, "read": 0, "folders": self.folders_json(), "days": self.days.load(Ordering::SeqCst), "older": 0 });
@@ -300,7 +355,7 @@ impl Shared {
             let first = !p.started;
             p.started = true;
             drop(p);
-            if first || force || due { self.refresh(); }
+            if first || force || due { self.refresh(); } else if live { self.look_newest(); }
         }
         let folders = self.folders_json();
         let rev = self.rev.load(Ordering::SeqCst);
@@ -346,6 +401,32 @@ impl Shared {
             Ok(v) => json!({ "ok": true, "name": v.name, "n": v.n(), "t0": v.t0, "size": v.size, "trunc": v.trunc, "kt": v.kt, "k": v.kind, "t": v.ts, "ms": t.elapsed().as_secs_f64() * 1000.0, "cached": lock(&self.cache).count(), "cache_bytes": lock(&self.cache).bytes }),
             Err(e) => json!({ "ok": false, "error": e }),
         }
+    }
+
+    /// What came after the cards a window already has (the Live mode of the reading room). `have` = how many cards the window holds, `known` = the file
+    /// size those cards were made at. The answer is `{ok, same}` when nothing changed (one metadata call, nothing else), `{ok, reset}` when the file is
+    /// smaller than what the window holds (it was replaced: the window reads it afresh), else the cards from the window's LAST card on (`from`; that one
+    /// may have been half written), the new size and the whole kind list. Only the new bytes of the file are read: the cached volume is extended.
+    /// Never assumes the cache holds the window's number of cards: `lines_at` may have rebuilt a longer volume in between.
+    pub fn volume_since(&self, name: &str, have: usize, known: u64) -> Value {
+        let t = Instant::now();
+        let Some(path) = self.path_of(name) else { return json!({ "ok": false, "error": "this Journal is not in the library" }) };
+        let size = match std::fs::metadata(&path) { Ok(m) => m.len(), Err(e) => return json!({ "ok": false, "error": e.to_string() }) };
+        let cached = lock(&self.cache).get(name);
+        let v = match cached {
+            Some(v) if v.trunc || v.size == size => v,
+            Some(v) if v.size > size => return json!({ "ok": true, "reset": true }),
+            Some(v) => match v.extended(&path) {
+                Ok(nv) => { let nv = Arc::new(nv); lock(&self.cache).put(Arc::clone(&nv)); nv }
+                Err(_) => match self.vol(name, true) { Ok(v) => v, Err(e) => return json!({ "ok": false, "error": e }) },   // (not by a cheap extension: a whole new volume)
+            },
+            None => match self.vol(name, false) { Ok(v) => v, Err(e) => return json!({ "ok": false, "error": e }) },
+        };
+        let n = v.n();
+        if have > n { return json!({ "ok": true, "reset": true }); }
+        if have == n && v.size == known { return json!({ "ok": true, "same": true }); }
+        let from = have.saturating_sub(1);
+        json!({ "ok": true, "from": from, "n": n, "size": v.size, "trunc": v.trunc, "t0": v.t0, "kt": v.kt, "k": &v.kind[from..], "t": &v.ts[from..], "ms": t.elapsed().as_secs_f64() * 1000.0, "cached": lock(&self.cache).count(), "cache_bytes": lock(&self.cache).bytes })
     }
 
     pub fn lines(&self, name: &str, from: usize, count: usize) -> Value {
@@ -402,6 +483,11 @@ impl Shared {
         let mut slot = lock(&self.job);
         if let Some(old) = slot.replace(job) { old.stop.store(true, Ordering::SeqCst); }
         first
+    }
+
+    /// Live: what one Journal has gained since the last answer, for a question (ask::tail).
+    pub fn ask_tail(&self, q: &ask::Query, name: &str, from: u64, ln: u64, tell: u64, snap: u64) -> Value {
+        ask::tail(self, q, name, from, ln.min(u32::MAX as u64) as u32, tell as usize, snap as usize)
     }
 
     pub fn poll(&self, id: u64, from: usize) -> Value {
@@ -483,12 +569,14 @@ static SHARED: OnceLock<Arc<Shared>> = OnceLock::new();
 fn shared() -> &'static Arc<Shared> { SHARED.get_or_init(Shared::app) }
 
 /// The directory (see Shared::dir_json). The first call starts the look at the Journal folder.
-pub fn dir(rev: Option<u64>, force: Option<bool>) -> Value { shared().dir_json(rev, force.unwrap_or(false)) }
+pub fn dir(rev: Option<u64>, force: Option<bool>, live: Option<bool>) -> Value { shared().dir_json_with(rev, force.unwrap_or(false), live.unwrap_or(false)) }
 pub fn suggest(text: &str, max: Option<u32>) -> Value { ask::suggest(&lock(&shared().lib), text, max.unwrap_or(10) as usize) }
 pub fn ask_start(q: &Value) -> Value { shared().ask(ask::Query::from_json(q)) }
 pub fn ask_poll(id: u64, from: Option<u64>) -> Value { shared().poll(id, from.unwrap_or(0) as usize) }
 pub fn ask_stop(id: u64) -> bool { shared().stop(id) }
+pub fn ask_tail(q: &Value, name: &str, from: u64, ln: u64, tell: u64, snap: u64) -> Value { shared().ask_tail(&ask::Query::from_json(q), name, from, ln, tell, snap) }
 pub fn volume(name: &str, fresh: Option<bool>) -> Value { shared().volume(name, fresh.unwrap_or(false)) }
+pub fn volume_since(name: &str, have: u64, known: u64) -> Value { shared().volume_since(name, have as usize, known) }
 pub fn lines(name: &str, from: u64, count: u64) -> Value { shared().lines(name, from as usize, count as usize) }
 pub fn line(name: &str, n: u64) -> Value { shared().line(name, n as usize) }
 pub fn lines_at(name: &str, ns: &[u64]) -> Value { shared().lines_at(name, ns) }

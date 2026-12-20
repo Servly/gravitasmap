@@ -53,7 +53,8 @@
     }
 
     // ---- what wpmap.js asks ----
-    function scr(la, lo) { var P = ground(la, lo, 0); if (!seen(P)) return null; var p = proj(P); return p ? [p[0], p[1]] : null; }
+    // (h: metres above the ground, optional; the answer has the depth in metres as its third number: the Guardian site's solids use both)
+    function scr(la, lo, h) { if (!seen(ground(la, lo, 0))) return null; var p = proj(ground(la, lo, h || 0)); return p ? [p[0], p[1], p[2]] : null; }
     function geo(px, py) { var p = pick(cm, px, py); return p && p.hit ? [p.lat, p.lon] : null; }
     // a drag keeps the camera it began with: the ground under a pixel as that camera saw it
     function snap() { return camera(k.S()); }
@@ -138,6 +139,7 @@
       var COL = o.COL, W = cm.W, H = cm.H, me = o.me, gp = o.guided, i, j;
       limb(g);
       var st = o.grid ? graticule(g, cm.mpx) : null;
+      if (o.layer) o.layer(g, scr, "under", { f: cm.f });   // (the Guardian site: wpsite.js, through the same projection; { f }: the camera's focal length in pixels, it tells the drawer this is 3D)
       if (o.showTrail && me && o.trail.length > 1) {
         var n = o.trail.length, bands = 5; g.lineCap = "round"; g.strokeStyle = COL.acc; g.lineWidth = 2.2;
         for (i = 0; i < bands; i++) { g.globalAlpha = 0.2 + 0.8 * (i + 1) / bands; g.beginPath(); strokeLine(g, o.trail.slice(Math.floor(n * i / bands), Math.min(n, Math.floor(n * (i + 1) / bands) + 1)), 0); g.stroke(); }
@@ -192,6 +194,7 @@
           var w2 = g.measureText(txt2).width + 14; o.pill(txt2, ex - dx * (w2 / 2 + 20), ey - dy * 22, COL.cy, "c");
         }
       }
+      if (o.layer) o.layer(g, scr, "over", { f: cm.f });   // (the name of the thing under the pointer, the legend)
       // YOU: a stem down to the ground when you are above it, the arrow at the top turned by where the nose points
       if (me) {
         var P0 = ground(me[0], me[1], 0), b0 = seen(P0) ? proj(P0) : null;

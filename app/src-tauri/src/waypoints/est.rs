@@ -206,7 +206,7 @@ impl Est {
         let d1 = q1.0.hypot(q1.1);
         let speed = d1 / dt1;
         if d1 < 0.5 || speed > MAX_SPEED { return None; }
-        let v = (-q1.0 / dt1, -q1.1 / dt1);
+        let mut v = (-q1.0 / dt1, -q1.1 / dt1);
         let (mut a, mut stop) = ((0.0, 0.0), f64::INFINITY);
         if n >= 3 {
             let (t0, p0) = self.pos[n - 3];
@@ -220,7 +220,18 @@ impl Est {
                 if an > cap { a = (a.0 * cap / an, a.1 * cap / an); }
                 // slowing down: it comes to a stop and stays there, it never turns round
                 let av = a.0 * v.0 + a.1 * v.1;
-                if av < 0.0 { stop = speed * speed / -av; }
+                if av < 0.0 {
+                    // (19 Dec 2026) `v` is the mean speed of the last gap, the speed AT the reading is lower by half a gap of the slowing. At the end of a planetary
+                    // glide a ship goes from 3 km/s to 0.4 km/s in 3 s and the picture ran on at the old speed. So the picture starts from the speed at the reading: the
+                    // SAME way, only shorter (the sideways part of the change is not touched: adding the whole change turned the way and made new slides).
+                    // Measured on three flights (609 readings): median error 22.4 to 18.3 m, p90 263 to 236 m, the worst glide end 919 to 769 m ahead and 549 to 377 m,
+                    // but the picture is also a little more BEHIND after a glide end (250 to 376 m and 82 to 110 m), and 3 slides of over 40 m got bigger (77 s, 252 s, 253 s).
+                    // The drive in the Guardian site (57 min, SRV) is the same as before. Only while slowing: a ship that speeds up keeps the old numbers.
+                    let dec = -av / speed;                                      // the slowing along the way it goes, m/s/s
+                    let sp = (speed - dec * dt1 / 2.0).max(0.0);
+                    v = (v.0 * sp / speed, v.1 * sp / speed);
+                    stop = sp / dec;                                           // seconds to a stop from the speed at the reading
+                }
             }
         }
         Some(Motion { v, a, lead: (POS_LEAD * dt1).clamp(POS_MIN_S, POS_MAX_S), stop })
@@ -329,6 +340,24 @@ mod tests {
         assert_eq!(a, b, "after the reach it stands still");
         let d = geo::distance(R, north(400.0), 0.0, a.0, a.1);
         assert!((d - 500.0).abs() < 1.0, "{d}");
+    }
+
+    #[test]
+    fn a_ship_that_is_slowing_starts_from_the_speed_at_the_reading_not_the_mean_of_the_last_gap() {
+        let t0 = Instant::now();
+        let mut e = Est::default();
+        // 300 m, then 200 m in a second each: the mean speed of the last gap is 200 m/s and it is slowing by 100 m/s every second, so AT the third reading
+        // it goes 150 m/s (the second of the glide's end: the picture ran ahead by 940 m before this)
+        for (k, n) in [0.0, 300.0, 500.0].iter().enumerate() { e.observe(s(k as f64, t0), R, Some((north(*n), 0.0)), Some(0.0), false); }
+        let p = e.raw(s(2.5, t0)).0.unwrap();
+        let d = geo::distance(R, north(500.0), 0.0, p.0, p.1);
+        assert!((d - 62.5).abs() < 0.5, "150 m/s slowing by 100: 62.5 m in half a second, not 87.5: {d}");
+        // and a ship speeding up keeps the old numbers (the mean of the last gap)
+        let mut u = Est::default();
+        for (k, n) in [0.0, 100.0, 300.0].iter().enumerate() { u.observe(s(k as f64, t0), R, Some((north(*n), 0.0)), Some(0.0), false); }
+        let q = u.raw(s(2.5, t0)).0.unwrap();
+        let dq = geo::distance(R, north(300.0), 0.0, q.0, q.1);
+        assert!((dq - (200.0 * 0.5 + 0.5 * 100.0 * 0.25)).abs() < 0.5, "{dq}");
     }
 
     #[test]
@@ -550,7 +579,11 @@ mod tests {
                     let d_held = geo::distance(rad, lp.0, lp.1, p.0, p.1);
                     if d_held < 20_000.0 && arr - last_t < 12.0 {
                         let (sp, _) = e.shown(now);
-                        if let Some(sp) = sp { held.push(d_held); est.push(geo::distance(rad, sp.0, sp.1, p.0, p.1)); }
+                        if let Some(sp) = sp {
+                            held.push(d_held); est.push(geo::distance(rad, sp.0, sp.1, p.0, p.1));
+                            // WP_LIST: the readings the picture had to slide more than 150 m to, with the speed, and the glide flag of the game
+                            if std::env::var("WP_LIST").is_ok() && geo::distance(rad, sp.0, sp.1, p.0, p.1) > 150.0 { println!("  slide {:.0} m (the last reading was {:.0} m back) at {:.0}s alt {:.0} m glide {}", geo::distance(rad, sp.0, sp.1, p.0, p.1), d_held, arr - rows[0]["arr"].as_f64().unwrap(), r["alt"].as_f64().unwrap_or(0.0), r["fl2"].as_u64().unwrap_or(0) & 4096 != 0); }
+                        }
                     }
                 }
             }

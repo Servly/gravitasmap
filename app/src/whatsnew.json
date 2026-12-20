@@ -1,6 +1,39 @@
 {
   "versions": [
 {
+      "v": "0.9.88",
+      "en": [
+        "New: Live in the Detailed Logbook. Switch Live on in the reading room and it follows the newest Journal while the game writes it, with the newest line on top, and moves on to the next Journal when the game starts one. The same Live button is in the library bar: a search then covers the newest Journal up to the last second, and the counts follow it within a second.",
+        "Waypoints: the map now draws a Guardian site, Bear on Synuefe EU-Q c21-10 A 3: its buildings, the things that lie about and your parked ship. You see it on the in-game Waypoint Map and on the Waypoints page, in 2D and 3D, and the map zooms in on the nearest thing as you come close.",
+        "Waypoints: Smooth Motion keeps up better while you slow down, and a click on an empty spot of the page map no longer adds a place."
+      ],
+      "de": [
+        "Neu: Live im Detaillierten Logbook. Schalte Live im Lesesaal ein, und er folgt dem neuesten Journal, während das Spiel es schreibt, mit der neuesten Zeile oben, und wechselt zum nächsten Journal, sobald das Spiel eines beginnt. Derselbe Live-Knopf sitzt in der Leiste der Bibliothek: Eine Suche deckt dann das neueste Journal bis zur letzten Sekunde ab, und die Zahlen folgen ihm innerhalb einer Sekunde.",
+        "Waypoints: Die Karte zeichnet jetzt eine Guardian-Stätte, Bear auf Synuefe EU-Q c21-10 A 3: ihre Gebäude, die Dinge, die dort liegen, und dein geparktes Schiff. Du siehst sie auf der Waypoint-Karte im Spiel und auf der Waypoints-Seite, in 2D und 3D, und die Karte zoomt auf das nächste Ding, wenn du näher kommst.",
+        "Waypoints: Die flüssige Bewegung hält beim Abbremsen besser mit, und ein Klick auf eine leere Stelle der Seitenkarte fügt keinen Ort mehr hinzu."
+      ],
+      "es": [
+        "Nuevo: En vivo en el Logbook detallado. Activa En vivo en la sala de lectura y sigue el Journal más reciente mientras el juego lo escribe, con la línea más nueva arriba, y pasa al siguiente Journal cuando el juego inicia uno. El mismo botón En vivo está en la barra de la biblioteca: una búsqueda cubre entonces el Journal más reciente hasta el último segundo, y los recuentos lo siguen en un segundo.",
+        "Waypoints: el mapa ahora dibuja un sitio Guardian, Bear en Synuefe EU-Q c21-10 A 3: sus edificios, las cosas que hay por allí y tu nave aparcada. Lo ves en el mapa de Waypoints del juego y en la página de Waypoints, en 2D y 3D, y el mapa se acerca a lo más cercano cuando te aproximas.",
+        "Waypoints: el Movimiento Fluido sigue mejor cuando frenas, y un clic en un punto vacío del mapa de la página ya no añade un lugar."
+      ],
+      "fr": [
+        "Nouveau : En direct dans le Logbook détaillé. Activez En direct dans la salle de lecture : elle suit le Journal le plus récent pendant que le jeu l'écrit, avec la ligne la plus récente en haut, et passe au Journal suivant quand le jeu en commence un. Le même bouton En direct se trouve dans la barre de la bibliothèque : une recherche couvre alors le Journal le plus récent jusqu'à la dernière seconde, et les chiffres le suivent en une seconde.",
+        "Waypoints : la carte dessine maintenant un site Guardian, Bear sur Synuefe EU-Q c21-10 A 3 : ses bâtiments, les objets qui s'y trouvent et votre vaisseau garé. Vous le voyez sur la carte Waypoints du jeu et sur la page Waypoints, en 2D et en 3D, et la carte zoome sur l'élément le plus proche quand vous approchez.",
+        "Waypoints : le Mouvement Fluide suit mieux quand vous ralentissez, et un clic sur un endroit vide de la carte de la page n'ajoute plus de lieu."
+      ],
+      "pt-br": [
+        "Novo: Ao vivo no Logbook detalhado. Ligue o Ao vivo na sala de leitura e ela acompanha o Journal mais recente enquanto o jogo o escreve, com a linha mais nova no topo, e passa para o próximo Journal quando o jogo começa um. O mesmo botão Ao vivo está na barra da biblioteca: uma busca então cobre o Journal mais recente até o último segundo, e as contagens o acompanham em um segundo.",
+        "Waypoints: o mapa agora desenha um sítio Guardian, Bear em Synuefe EU-Q c21-10 A 3: seus edifícios, as coisas que estão por lá e a sua nave estacionada. Você o vê no mapa de Waypoints do jogo e na página de Waypoints, em 2D e 3D, e o mapa aproxima a coisa mais próxima quando você chega perto.",
+        "Waypoints: o Movimento Suave acompanha melhor quando você desacelera, e um clique em um ponto vazio do mapa da página não adiciona mais um lugar."
+      ],
+      "ru": [
+        "Новое: Онлайн в подробном Logbook. Включите «Онлайн» в читальном зале, и он следует за самым новым Journal, пока игра его пишет, с самой новой строкой сверху, и переходит к следующему Journal, когда игра начинает его. Та же кнопка «Онлайн» есть в панели библиотеки: тогда поиск охватывает самый новый Journal до последней секунды, а счётчики следуют за ним в течение секунды.",
+        "Waypoints: карта теперь рисует место Guardian, Bear на Synuefe EU-Q c21-10 A 3: его здания, лежащие вокруг объекты и ваш припаркованный корабль. Вы видите его на карте Waypoints в игре и на странице Waypoints, в 2D и 3D, а карта приближается к ближайшему объекту, когда вы подходите.",
+        "Waypoints: плавное движение лучше успевает при торможении, а щелчок по пустому месту карты на странице больше не добавляет место."
+      ]
+    },
+{
       "v": "0.9.86",
       "en": [
         "New: Local Instance warning sound. When a commander comes into your empty instance, a deep cinematic sound plays with “You are not alone”, also while the game is behind another window. On the Local Instance page you can pick one of ten sounds, set the volume from 0 to 100, test it or switch it off.",

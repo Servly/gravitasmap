@@ -3,7 +3,7 @@
 //! stay in the game's file: the window asks for the few it shows (`read_lines`) and reads one whole when it is opened (`read_line`).
 //! Built volumes are kept in a small cache (CACHE_CAP bytes, the oldest leave first, all of it is dropped by `Cache::clear`). The file is opened for
 //! reading each time and closed again: no handle is held on a Journal, so the game is never in its way.
-use super::lines::{for_each_line, kind_of, time_of};
+use super::lines::{for_each_line, for_each_line_from, kind_of, time_of};
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -42,6 +42,49 @@ impl Vol {
         let mut ids: HashMap<Vec<u8>, u16> = HashMap::new();
         let mut last_t = 0u32;
         let read = for_each_line(path, |off, line| {
+            if v.off.len() >= MAX_LINES { v.trunc = true; return false; }
+            let k = kind_of(line).unwrap_or(b"");
+            let id = match ids.get(k) {
+                Some(i) => *i,
+                None => {
+                    let i = v.kt.len() as u16;
+                    v.kt.push(String::from_utf8_lossy(k).into_owned());
+                    ids.insert(k.to_vec(), i);
+                    i
+                }
+            };
+            if let Some(t) = time_of(line) {
+                if v.t0 == 0 { v.t0 = t; }
+                last_t = (t - v.t0).max(0) as u32;
+            }
+            v.off.push(off as u32);
+            v.len.push(line.len() as u32);
+            v.kind.push(id);
+            v.ts.push(last_t);
+            true
+        })?;
+        v.size = read;
+        v.off.shrink_to_fit(); v.len.shrink_to_fit(); v.kind.shrink_to_fit(); v.ts.shrink_to_fit();
+        Ok(v)
+    }
+
+    /// This volume after the file has grown (the Live mode of the reading room). The cards of every line before the LAST card are kept, and the file is
+    /// read again from the start of the last card: the game may have been in the middle of writing it, or it was counted without its newline and has
+    /// since grown. The result is exactly what `Vol::build` gives for the file as it is now (a test cuts a file at every byte and compares).
+    /// Only the new bytes are read. A volume that was cut at MAX_LINES is never extended, and a file smaller than the volume is an error ("the file changed").
+    /// (The loop below repeats `build`'s, on purpose: `build` stays as it was, and that test is what keeps the two equal. Event names are ASCII.)
+    pub fn extended(&self, path: &Path) -> io::Result<Vol> {
+        if self.trunc { return Err(io::Error::new(io::ErrorKind::Unsupported, "a cut volume is not extended")); }
+        if std::fs::metadata(path)?.len() < self.size { return Err(io::Error::new(io::ErrorKind::InvalidData, "the file changed")); }
+        let keep = self.n().saturating_sub(1);
+        let start = if self.n() > 0 { self.off[keep] as u64 } else { 0 };
+        let mut v = Vol { name: self.name.clone(), t0: if keep > 0 { self.t0 } else { 0 }, size: 0, off: self.off[..keep].to_vec(), len: self.len[..keep].to_vec(), kind: self.kind[..keep].to_vec(), ts: self.ts[..keep].to_vec(), kt: Vec::new(), trunc: false };
+        // the kinds the kept cards use, in the order they first appeared (an entry only the dropped card brought goes too: a fresh build would not have it)
+        let used = v.kind.iter().copied().max().map_or(0, |m| m as usize + 1);
+        v.kt = self.kt[..used.min(self.kt.len())].to_vec();
+        let mut ids: HashMap<Vec<u8>, u16> = v.kt.iter().enumerate().map(|(i, s)| (s.as_bytes().to_vec(), i as u16)).collect();
+        let mut last_t = if keep > 0 { self.ts[keep - 1] } else { 0 };
+        let read = for_each_line_from(path, start, |off, line| {
             if v.off.len() >= MAX_LINES { v.trunc = true; return false; }
             let k = kind_of(line).unwrap_or(b"");
             let id = match ids.get(k) {

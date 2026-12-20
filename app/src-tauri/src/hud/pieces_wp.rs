@@ -148,6 +148,8 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
     cv.g_line(n1.0, n1.1, n2.0, n2.1, &c.hi, 2.0 * s);
     let nl = on_circle(cx, cc, pr - 24.0 * s, north);
     cv.g_text(nl.0, nl.1, "N", 11.0 * s, &c.hi, &c.glow, true, "center", 0.0, false);
+    // a Guardian site under everything else (its buildings, the things lying about, the small ones): see waypoints/site.rs
+    if let Some(site) = m.get("site") { g_site(cv, site, &c, (cx, cc), pr, k, s); }
     // the trail: the older, the fainter; only what lies inside the ring
     let tail = m.get("tr").and_then(Value::as_array).cloned().unwrap_or_default();
     let inside = |p: (f64, f64)| (p.0 - cx).hypot(p.1 - cc) <= pr * 1.02;
@@ -167,6 +169,25 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         if u.get(2).and_then(Value::as_i64) == Some(1) { guide = Some(p); continue; }
         cv.poly(turned(&DIA, 0.0, p.0, p.1, 0.85 * s), "", &c.dim, 1.2 * s, false);
     }
+    // the parked ship (amber): drawn where it stands, or as an arrow on the ring when it is farther than the map reaches
+    if let Some(sh) = m.get("ship").and_then(Value::as_array).filter(|a| a.len() >= 4) {
+        if let (Some(x), Some(y)) = (sh[0].as_f64(), sh[1].as_f64()) {
+            let p = (cx + x * k, cc - y * k);
+            if sh[3].as_i64() == Some(1) {
+                cv.poly(turned(&TRI, x.atan2(y).to_degrees(), p.0, p.1, 1.1 * s), SHIP_COL, "", 1.0, false);
+            } else {
+                let known = sh[2].as_f64();
+                let ang = known.unwrap_or_else(|| num_of(m, "north"));
+                let range = num_of(m, "range").max(1.0);
+                let ks = (pr / range).max(0.9 * s);
+                let hull = if known.is_some() { SHIP_COL.to_string() } else { mix(SHIP_COL, "#000000", 0.4) };
+                let pts: Vec<(f64, f64)> = SHIP_HULL.iter().map(|q| (q.0, -q.1)).collect();
+                cv.poly(turned(&pts, ang, p.0, p.1, ks), &hull, &mix(&hull, "#ffffff", 0.5), 1.0, false);
+                let can: Vec<(f64, f64)> = SHIP_CANOPY.iter().map(|q| (q.0, -q.1)).collect();
+                cv.poly(turned(&can, ang, p.0, p.1, ks), "#8cc8ff", "", 1.0, false);
+            }
+        }
+    }
     if let Some(g) = m.get("gd").and_then(|g| at(g)).or(guide) {
         // the line to it, dashed
         let (dx, dy) = (g.0 - cx, g.1 - cc);
@@ -182,7 +203,7 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         }
         // the arrival circle round it (the game's step: it cannot say closer than that) and the place itself
         let ar = num_of(m, "arrive").max(3.0 * un / 300.0) * k;
-        cv.poly(ring_at(g, ar, 28), "", ink, 1.5 * s, false);
+        if m.get("gedge").and_then(Value::as_bool) != Some(true) { cv.poly(ring_at(g, ar, 28), "", ink, 1.5 * s, false); }
         cv.poly(turned(&DIA, 0.0, g.0, g.1, 1.2 * s), ink, ink, 1.0, false);
         let d = m.get("gd").and_then(|g| g.get(3)).and_then(Value::as_str).unwrap_or("");
         if !d.is_empty() {
@@ -207,8 +228,108 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         cv.g_text(x + w / 2.0, by, &nt, nz, &c.hi, &c.glow, true, "n", 0.0, false);
         by += 22.0 * s;
     }
+    // the site's and the ship's words (nearest thing or how far the site is, how far the ship is)
+    for (i, line) in m.get("info").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).enumerate() {
+        let (t, z) = cv.clip(line, 12.0 * s, true, w);
+        cv.g_text(x + w / 2.0, by, &t, z, if line_is_ship(m, i) { SHIP_COL } else { &c.txt }, &c.glow, true, "n", 0.0, false);
+        by += 18.0 * s;
+    }
     cv.g_line(x, by + 2.0 * s, x + w * 0.35, by + 2.0 * s, &c.faint, 1.0);
     cv.g_ground(first, s, &c.line, &c.faint);
+}
+
+/// Is line `i` of the model's "info" the ship's? (The ship's line is last, and there is a ship.)
+fn line_is_ship(m: &Value, i: usize) -> bool { m.get("ship").is_some() && m.get("info").and_then(Value::as_array).is_some_and(|a| i + 1 == a.len()) }
+
+const SHIP_COL: &str = "#ffb84d";
+const TRI: [(f64, f64); 3] = [(0.0, -7.0), (5.5, 5.0), (-5.5, 5.0)];
+/// The ship from above in metres (right, forward), nose first: a hull about 26 m long and the canopy.
+const SHIP_HULL: [(f64, f64); 13] = [(0.0, 13.0), (3.0, 8.0), (4.0, 2.0), (13.0, -6.0), (13.0, -9.0), (5.0, -9.0), (4.0, -12.0), (-4.0, -12.0), (-5.0, -9.0), (-13.0, -9.0), (-13.0, -6.0), (-4.0, 2.0), (-3.0, 8.0)];
+const SHIP_CANOPY: [(f64, f64); 5] = [(0.0, 7.5), (1.8, 5.0), (1.8, 2.0), (-1.8, 2.0), (-1.8, 5.0)];
+/// How the things of a site look, by kind (site.rs KINDS): colour, and the shape (0 triangle, 1 diamond, 2 square, 3 circle, 4 tall bar, 5 hexagon, 6 ring,
+/// 7 triangle outline, 8 star, 9 small circle).
+const ITEMS: [(&str, u8); 12] = [("#5ae1eb", 0), ("#3a9bff", 1), ("#3cbe78", 2), ("#bfe1f0", 3), ("#7378f0", 4), ("#be64c8", 5), ("#ff8c32", 3), ("#3ce646", 7), ("#ffd700", 6), ("#ffe27a", 8), ("#6ff0d0", 5), ("#ffb84d", 9)];
+
+/// The part of the segment p-q that lies inside the circle (c, r), if any.
+fn clip_seg(p: (f64, f64), q: (f64, f64), c: (f64, f64), r: f64) -> Option<((f64, f64), (f64, f64))> {
+    let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+    let (fx, fy) = (p.0 - c.0, p.1 - c.1);
+    let a = dx * dx + dy * dy;
+    if a < 1e-9 { return if fx.hypot(fy) <= r { Some((p, q)) } else { None }; }
+    let b = 2.0 * (fx * dx + fy * dy);
+    let cc = fx * fx + fy * fy - r * r;
+    let disc = b * b - 4.0 * a * cc;
+    if disc < 0.0 { return None; }
+    let sq = disc.sqrt();
+    let (lo, hi) = (((-b - sq) / (2.0 * a)).max(0.0), ((-b + sq) / (2.0 * a)).min(1.0));
+    if lo >= hi { return None; }
+    Some(((p.0 + dx * lo, p.1 + dy * lo), (p.0 + dx * hi, p.1 + dy * hi)))
+}
+
+/// A regular polygon of `n` corners and radius `r` round `p`, as a flat list.
+fn ngon(p: (f64, f64), r: f64, n: usize) -> Vec<f64> { (0..n).flat_map(|i| { let a = i as f64 * std::f64::consts::TAU / n as f64; [p.0 + r * a.cos(), p.1 + r * a.sin()] }).collect() }
+
+/// One thing of a site at `p`, in its colour faded to `a` (0 to 1) from the window's own faint tone.
+fn g_thing(cv: &mut Canvas, kind: usize, p: (f64, f64), s: f64, c: &super::pieces::Colours, a: f64) {
+    // (it comes in small and grows to its size as the map zooms in, so a crowd of them is never a blob)
+    let s = s * (0.5 + 0.5 * a);
+    let (col, shape) = ITEMS.get(kind).copied().unwrap_or(("#ffffff", 3));
+    let ink = mix(&c.faint, col, a);
+    let q = |pts: &[(f64, f64)]| turned(pts, 0.0, p.0, p.1, s);
+    match shape {
+        0 => cv.poly(q(&[(0.0, -6.5), (5.5, 4.5), (-5.5, 4.5)]), &ink, "", 1.0, false),
+        1 => cv.poly(q(&[(0.0, -6.5), (4.5, 0.0), (0.0, 6.5), (-4.5, 0.0)]), &ink, "", 1.0, false),
+        2 => cv.poly(q(&[(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)]), &ink, "", 1.0, false),
+        3 => cv.poly(ngon(p, 4.2 * s, 10), &ink, "", 1.0, false),
+        4 => cv.poly(q(&[(-3.0, -5.5), (3.0, -5.5), (3.0, 5.5), (-3.0, 5.5)]), &ink, "", 1.0, false),
+        5 => cv.poly(ngon(p, 4.8 * s, 6), &ink, "", 1.0, false),
+        6 => cv.poly(ngon(p, 3.4 * s, 10), "", &ink, 1.3 * s, false),
+        7 => cv.poly(q(&[(0.0, -6.0), (5.5, 4.5), (-5.5, 4.5)]), "", &ink, 1.3 * s, false),
+        8 => cv.poly((0..10).flat_map(|i| { let a = -std::f64::consts::FRAC_PI_2 + i as f64 * std::f64::consts::PI / 5.0; let r = if i % 2 == 1 { 3.0 } else { 7.0 } * s; [p.0 + r * a.cos(), p.1 + r * a.sin()] }).collect(), &ink, "", 1.0, false),
+        _ => cv.poly(ngon(p, 2.8 * s, 8), &ink, "", 1.0, false),
+    }
+}
+
+/// The Guardian site of the model (waypoints/site.rs `layer`): outlines of the buildings, the things, the obelisks and the puddles, each group faded in by how
+/// far the map is zoomed in. Everything is kept inside the ring: an edge that leaves it is cut where it crosses, a point outside is left out.
+fn g_site(cv: &mut Canvas, site: &Value, c: &super::pieces::Colours, (cx, cc): (f64, f64), pr: f64, k: f64, s: f64) {
+    let pct = |key: &str| site.get(key).and_then(Value::as_f64).unwrap_or(0.0) / 100.0;
+    let (ab, ai, ao) = (pct("ab"), pct("ai"), pct("ao"));
+    let pt = |x: f64, y: f64| (cx + x * k, cc - y * k);
+    let inside = |p: (f64, f64)| (p.0 - cx).hypot(p.1 - cc) <= pr * 0.985;
+    let list = |key: &str| site.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    // the small ones first, so the rest lies over them
+    if ao > 0.0 {
+        let ink = mix(&c.faint, "#5a82b8", ao);
+        for u in list("o") { if let Some(a) = u.as_array() { if let (Some(x), Some(y)) = (a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)) { let p = pt(x, y); if inside(p) { cv.poly(turned(&[(0.0, -2.4), (1.9, 1.8), (-1.9, 1.8)], 0.0, p.0, p.1, s), &ink, "", 1.0, false); } } } }
+        let ring = mix(&c.faint, "#8a93a3", ao);
+        for u in list("p") { if let Some(a) = u.as_array() { if let (Some(x), Some(y)) = (a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)) { let p = pt(x, y); if inside(p) { cv.poly(ngon(p, 2.4 * s, 8), "", &ring, 1.0, false); } } } }
+    }
+    // the buildings: a closed outline when it lies inside the ring, else every edge cut at the ring
+    for row in list("b") {
+        let Some(a) = row.as_array() else { continue };
+        let kind = a.first().and_then(Value::as_i64).unwrap_or(0);
+        let pts: Vec<(f64, f64)> = a.iter().skip(1).filter_map(Value::as_f64).collect::<Vec<f64>>().chunks(2).filter(|ch| ch.len() == 2).map(|ch| pt(ch[0], ch[1])).collect();
+        if pts.len() < 3 { continue; }
+        // (the floors of the yards and the plain yards are fainter than a building)
+        let ink = mix(&c.faint, if kind == 0 { &c.txt } else { &c.dim }, ab * if kind == 0 { 0.85 } else { 0.7 });
+        if pts.iter().all(|p| inside(*p)) {
+            cv.poly(pts.iter().flat_map(|p| [p.0, p.1]).collect(), "", &ink, s.max(1.0), false);
+        } else {
+            for i in 0..pts.len() {
+                if let Some((p, q)) = clip_seg(pts[i], pts[(i + 1) % pts.len()], (cx, cc), pr * 0.985) { cv.g_line(p.0, p.1, q.0, q.1, &ink, s.max(1.0)); }
+            }
+        }
+    }
+    if ai > 0.0 {
+        for row in list("i") {
+            let Some(a) = row.as_array() else { continue };
+            if let (Some(kind), Some(x), Some(y)) = (a.first().and_then(Value::as_i64), a.get(1).and_then(Value::as_f64), a.get(2).and_then(Value::as_f64)) {
+                let p = pt(x, y);
+                if inside(p) { g_thing(cv, kind.max(0) as usize, p, s, c, ai); }
+            }
+        }
+    }
 }
 
 /// A circle of `n` points round `p`.
@@ -428,5 +549,69 @@ mod tests {
             }
         }
         canvas.save_png(out.join("waypoints_windows.png")).unwrap();
+    }
+    #[test]
+    fn a_segment_is_cut_where_it_crosses_the_ring() {
+        let c = (0.0, 0.0);
+        assert_eq!(clip_seg((-1.0, 0.0), (1.0, 0.0), c, 5.0), Some(((-1.0, 0.0), (1.0, 0.0))), "inside stays whole");
+        let (a, b) = clip_seg((0.0, 0.0), (10.0, 0.0), c, 5.0).unwrap();
+        assert!((a.0).abs() < 1e-9 && (b.0 - 5.0).abs() < 1e-9, "{a:?} {b:?}");
+        let (a, b) = clip_seg((-10.0, 0.0), (10.0, 0.0), c, 5.0).unwrap();
+        assert!((a.0 + 5.0).abs() < 1e-9 && (b.0 - 5.0).abs() < 1e-9, "through the ring");
+        assert!(clip_seg((6.0, 0.0), (10.0, 0.0), c, 5.0).is_none(), "outside");
+        assert!(clip_seg((-10.0, 6.0), (10.0, 6.0), c, 5.0).is_none(), "passes by");
+        assert!(clip_seg((9.0, 9.0), (9.0, 9.0), c, 5.0).is_none(), "a dot outside");
+    }
+
+    #[test]
+    fn the_guardian_site_map_is_drawn_at_every_distance_and_timed() {
+        use crate::waypoints::{list::{List, Wp}, site, Ship, State};
+        let out = crate::host::parity::golden_dir().join("../out");
+        let _ = std::fs::create_dir_all(&out);
+        let (w, h) = (2560.0, 1440.0);
+        let tr = I18n::new("en");
+        let t = site::for_body("Synuefe EU-Q c21-10 A 3").unwrap();
+        let (clat, clon) = t.centre_latlon();
+        let body = "Synuefe EU-Q c21-10 A 3";
+        // (east, north from the origin, heading, ship east and north or none): far, on the way in, nearer, in the middle, at the ship
+        let tower = t.items.iter().find(|i| i.kind == 7).expect("a component tower");
+        let spots: [(&str, (f64, f64), f64, Option<(f64, f64)>); 6] = [
+            ("far 2.4 km", (t.centre.0, t.centre.1 - 2400.0), 0.0, Some((410.0, 430.0))),
+            ("800 m", (t.centre.0 + 100.0, t.centre.1 - 790.0), 0.0, Some((410.0, 430.0))),
+            ("400 m", (t.centre.0 - 150.0, t.centre.1 - 370.0), 20.0, Some((410.0, 430.0))),
+            ("inside", (-60.0, 90.0), 300.0, Some((410.0, 430.0))),
+            ("at the ship", (150.0, -120.0), 45.0, Some((110.0, -140.0))),
+            ("10 m from a tower", (tower.e + 6.0, tower.n - 8.0), 120.0, Some((tower.e + 60.0, tower.n - 30.0))),
+        ];
+        let mut canvas = tiny_skia::Pixmap::new(3090, 700).unwrap();
+        canvas.fill(tiny_skia::Color::from_rgba8(30, 40, 60, 255));
+        for (i, (name, (e, n), hd, ship)) in spots.iter().enumerate() {
+            let mut l = List::new();
+            let mut wp = Wp::blank(0); (wp.body, wp.lat, wp.lon, wp.note) = (body.into(), Some(clat), Some(clon), "Bear".into()); l.add(wp);
+            let mut st = State::new(None, l);
+            let (la, lo) = t.latlon(*e, *n);
+            // (two readings so that there is a trail behind)
+            let (la0, lo0) = t.latlon(*e - 8.0, *n - 12.0);
+            for (a, o, d) in [(la0, lo0, *hd), (la, lo, *hd)] {
+                st.feed(&json!({"BodyName": body, "PlanetRadius": 1_777_674.5, "Latitude": a, "Longitude": o, "Heading": d, "Altitude": 0}), (1 << 21) | (1 << 26));
+            }
+            st.guide = Some(st.list.items[0].id);
+            st.ship = ship.map(|(se, sn)| Ship { body: body.into(), pos: t.latlon(se, sn), heading: if i == 4 { Some(70.0) } else { None } });
+            let m = crate::waypoints::map::model(&tr, &st).expect("a map");
+            let s = crate::hud::pieces::scale(h, 1.0);
+            let pv: Vec<Value> = vec![json!("top"), json!(0.10)];
+            let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
+            let t0 = std::time::Instant::now();
+            let n_paint = 5;
+            let mut last = None;
+            for _ in 0..n_paint { last = crate::hud::place::paint(&tr, &m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190); }
+            let ms = t0.elapsed().as_secs_f64() * 1000.0 / n_paint as f64;
+            let p = last.expect("no picture");
+            let items = m.get("site").map(|l| l["b"].as_array().map(|a| a.len()).unwrap_or(0) + l["i"].as_array().map(|a| a.len()).unwrap_or(0) + l["o"].as_array().map(|a| a.len()).unwrap_or(0) + l["p"].as_array().map(|a| a.len()).unwrap_or(0)).unwrap_or(0);
+            eprintln!("waypoints site map {name}: {ms:.1} ms a painting, {} drawn site pieces, {}x{} px, range {}, info {}", items, p.pic.w, p.pic.h, m["range"], m["info"]);
+            let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();
+            canvas.draw_pixmap(i as i32 * 508 + 4, 4, src, &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+        }
+        canvas.save_png(out.join("waypoints_site.png")).unwrap();
     }
 }

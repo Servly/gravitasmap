@@ -5,10 +5,12 @@
 //! hits per file (and where in the file they are) is kept, never a line. A new question stops the old one.
 //! Kinds of one question are alternatives (any of them), so are its systems and its stations; the different groups and every word must all hold.
 use super::dir::{FileRec, Lib};
-use super::lines::{ci_contains, find_ci, for_each_line, kind_of, snippet, time_of, word_around, Mode};
+use super::lines::{ci_contains, find_ci, for_each_line, for_each_line_from, kind_of, snippet, time_of, word_around, Mode};
+use super::vol::MAX_LINES;
 use super::Shared;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -25,6 +27,8 @@ pub struct Query {
     pub words: Vec<String>,
     pub from: Option<i64>,
     pub to: Option<i64>,
+    /// volumes this question does not read (Live: the newest Journal is followed on its own, see `tail`)
+    pub skip: Vec<String>,
 }
 
 impl Query {
@@ -33,7 +37,7 @@ impl Query {
             v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default()
         };
         Query { kinds: list("kinds"), systems: list("systems"), stations: list("stations"), vers: list("vers"), words: list("words"),
-            from: v.get("from").and_then(Value::as_i64), to: v.get("to").and_then(Value::as_i64) }
+            from: v.get("from").and_then(Value::as_i64), to: v.get("to").and_then(Value::as_i64), skip: list("skip") }
     }
     /// something only a line's text can answer (a name or a word)
     pub fn needs_text(&self) -> bool { !self.systems.is_empty() || !self.stations.is_empty() || !self.words.is_empty() }
@@ -114,6 +118,7 @@ pub fn plan(lib: &Lib, q: &Query) -> Plan {
     let st_ids: Vec<u32> = q.stations.iter().filter_map(|s| lib.stations.get(s)).collect();
     let mut p = Plan { cand: Vec::new(), ruled: Ruled::default(), total: lib.files.len() };
     for (i, f) in lib.files.iter().enumerate().rev() {
+        if q.skip.iter().any(|s| *s == f.name) { continue; }   // (not a candidate and not ruled out: someone else answers for it)
         if q.from.map_or(false, |a| f.t1 != 0 && f.t1 < a) || q.to.map_or(false, |b| f.t0 > b) { p.ruled.time += 1; continue; }
         if !q.vers.is_empty() && !ver_ids.contains(&f.ver) { p.ruled.ver += 1; continue; }
         if !q.kinds.is_empty() && !kind_ids.iter().any(|k| f.count_of(*k) > 0) { p.ruled.kinds += 1; continue; }
@@ -154,6 +159,12 @@ const SNAPSHOT: &[&[u8]] = &[b"Materials", b"Statistics", b"Loadout", b"ShipLock
     b"Rank", b"Progress", b"Reputation", b"EngineerProgress", b"Commander", b"LoadGame", b"Fileheader", b"Powerplay", b"SquadronStartup", b"NavRoute", b"Music"];
 /// the words the match sat in, over the whole library, are counted up to this many different ones
 const FORMS_CAP: usize = 3000;
+/// how many of the words and kinds an answer lists (the window shows about ten: the rest are there so that Live can add the newest Journal's own counts to them exactly enough)
+const TOP_FORMS: usize = 40;
+const TOP_KINDS: usize = 40;
+/// Live: where the hits of the newest Journal are is told in blocks of 64 bytes (a Journal line is longer), so the window can make the little picture of the volume
+/// (24 places along the file) from them as exactly as a read of the whole file does. jl-qlive.js uses the same size.
+const TAIL_BLOCK: u32 = 6;
 
 #[derive(Default)]
 pub struct JobState {
@@ -307,8 +318,96 @@ pub fn poll(job: &Job, from: usize) -> Value {
         "id": job.id, "running": s.running, "stopped": s.stopped, "cand": s.cand, "scanned": s.scanned, "total": s.total,
         "ruled": { "time": s.ruled.time, "ver": s.ruled.ver, "kinds": s.ruled.kinds, "places": s.ruled.places },
         "lines": s.lines, "bytes": s.bytes, "ms": s.ms, "counts": s.from_counts, "next": s.hits.len(), "hits": hits,
-        "forms": top(s.forms.values().map(|(c, d)| (d.clone(), *c)).collect(), 12),
-        "kinds": top(s.kind_counts.iter().map(|(k, c)| (k.clone(), *c)).collect(), 16),
+        "forms": top(s.forms.values().map(|(c, d)| (d.clone(), *c)).collect(), TOP_FORMS),
+        "kinds": top(s.kind_counts.iter().map(|(k, c)| (k.clone(), *c)).collect(), TOP_KINDS),
+    })
+}
+
+/// The end of the last whole line of a file in [from, size): the byte after its last "\n" (`from` when there is none).
+fn complete_end(path: &std::path::Path, from: u64, size: u64) -> std::io::Result<u64> {
+    let mut f = std::fs::File::open(path)?;
+    let mut buf = vec![0u8; 65536];
+    let mut end = size;
+    while end > from {
+        let start = end.saturating_sub(buf.len() as u64).max(from);
+        let n = (end - start) as usize;
+        f.seek(SeekFrom::Start(start))?;
+        f.read_exact(&mut buf[..n])?;
+        if let Some(i) = buf[..n].iter().rposition(|b| *b == b'\n') { return Ok(start + i as u64 + 1); }
+        end = start;
+    }
+    Ok(from)
+}
+
+/// Live: what the game has written to ONE Journal since the last answer, for the question on the window's screen. Only the newest Journal grows, so the
+/// window keeps the finished answer for every other volume (the question is asked with `skip` for the newest) and asks this about the newest one, about
+/// once a second. Nothing is kept here between two answers: the window hands back where the last one ended (`from`, the first byte of a line, and `ln`, the
+/// number of lines before it, the numbers the reading room uses) and gets the hits after it. A last line that has no end of line yet may be half written:
+/// it is not counted, the answer ends before it and the next one starts there. The places and counts the directory keeps for this file are NOT used to
+/// rule it out (they are a few seconds behind a file that is being written), the version and the time are.
+pub fn tail(sh: &Shared, q: &Query, name: &str, from: u64, ln: u32, have_tell: usize, have_snap: usize) -> Value {
+    let t0 = Instant::now();
+    let path = {
+        let lib = lock(&sh.lib);
+        let Some(i) = lib.index_of(name) else { return json!({ "ok": false, "error": "this Journal is not in the library" }) };
+        let f = &lib.files[i];
+        let ver_ids: Vec<u32> = q.vers.iter().filter_map(|v| lib.vers.get(v)).collect();
+        if (!q.vers.is_empty() && !ver_ids.contains(&f.ver)) || q.to.map_or(false, |b| f.t0 > b) || q.from.map_or(false, |a| f.t1 != 0 && f.t1 < a) {
+            return json!({ "ok": true, "ruled": true });
+        }
+        sh.path_of_name(name)
+    };
+    let size = match std::fs::metadata(&path) { Ok(m) => m.len(), Err(e) => return json!({ "ok": false, "error": e.to_string() }) };
+    // a file shorter than what was read, or one whose byte before `from` is not an end of line, is not the file that was read: start again
+    if from > size { return json!({ "ok": true, "reset": true, "size": size }); }
+    if from > 0 {
+        let mut b = [0u8; 1];
+        let before = std::fs::File::open(&path).and_then(|mut f| { f.seek(SeekFrom::Start(from - 1))?; f.read_exact(&mut b) });
+        match before { Ok(()) if b[0] == b'\n' => {} Ok(()) => return json!({ "ok": true, "reset": true, "size": size }), Err(e) => return json!({ "ok": false, "error": e.to_string() }) }
+    }
+    let cut = match complete_end(&path, from, size) { Ok(c) => c, Err(e) => return json!({ "ok": false, "error": e.to_string() }) };
+    let m = Matcher::new(q);
+    let (mut n, mut ln_now, mut next, mut capped) = (0u32, ln, cut, false);
+    let mut blk: BTreeMap<u64, u32> = BTreeMap::new();
+    let mut kinds: HashMap<Vec<u8>, u32> = HashMap::new();
+    let mut forms: HashMap<String, (u32, String)> = HashMap::new();
+    let (mut sn, mut sn_snap): (Vec<Snip>, Vec<Snip>) = (Vec::new(), Vec::new());
+    if cut > from {
+        let r = for_each_line_from(&path, from, |off, line| {
+            if off >= cut { return false; }
+            if ln_now as usize >= MAX_LINES { next = off; capped = true; return false; }   // (like the reading room: lines past the limit are not in the volume)
+            if m.hit(line) {
+                n += 1;
+                *blk.entry(off >> TAIL_BLOCK).or_insert(0) += 1;
+                let kind = kind_of(line).unwrap_or(b"");
+                match kinds.get_mut(kind) { Some(c) => *c += 1, None => { kinds.insert(kind.to_vec(), 1); } }
+                if let Some((at, len)) = m.anchor(line) {
+                    let (ws, we) = word_around(line, at, len);
+                    if we - ws <= 40 && (forms.len() < 400 || forms.contains_key(&String::from_utf8_lossy(&line[ws..we]).to_lowercase())) {
+                        let w = String::from_utf8_lossy(&line[ws..we]);
+                        let e = forms.entry(w.to_lowercase()).or_insert_with(|| (0, w.to_string()));
+                        e.0 += 1;
+                        if !e.1.chars().any(char::is_uppercase) && w.chars().any(char::is_uppercase) { e.1 = w.to_string(); }
+                    }
+                    let (slot, have) = if SNAPSHOT.contains(&kind) { (&mut sn_snap, have_snap) } else { (&mut sn, have_tell) };
+                    if have + slot.len() < SNIPS {
+                        slot.push(Snip { n: ln_now, kind: String::from_utf8_lossy(kind).into_owned(), t: time_of(line).unwrap_or(0), text: snippet(line, at, len, 56, 84) });
+                    }
+                }
+            }
+            ln_now += 1;
+            true
+        });
+        if let Err(e) = r { return json!({ "ok": false, "error": e.to_string() }); }
+    }
+    let sn_json = |v: &Vec<Snip>| -> Vec<Value> { v.iter().map(|x| json!([x.n, x.kind, x.t, x.text])).collect() };
+    json!({
+        "ok": true, "size": size, "from": next, "ln": ln_now, "n": n, "capped": capped,
+        "kinds": kinds.iter().map(|(k, c)| json!([String::from_utf8_lossy(k), c])).collect::<Vec<_>>(),
+        "forms": forms.iter().map(|(k, (c, d))| json!([k, d, c])).collect::<Vec<_>>(),
+        "tell": sn_json(&sn), "snap": sn_json(&sn_snap),
+        "blk": blk.iter().map(|(k, c)| json!([k, c])).collect::<Vec<_>>(),
+        "ms": t0.elapsed().as_secs_f64() * 1000.0,
     })
 }
 

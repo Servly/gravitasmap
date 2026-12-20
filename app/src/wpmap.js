@@ -55,6 +55,7 @@
     var V = { mode: "local", follow: true, c: { lat: 0, lon: 0 }, mpp: 10, b: { lat: 0, lon: 0, ppd: 2 }, grid: true, trail: true, ring: true, dim: 2, yaw: 0, pitch: PITCH0, pitchLocal: PITCH0 };   // (the whole body is looked at from straight above, the tilt is the local view's)
     // (the radius of each body seen with a position: a moment without one must not change the scale of the map; touched: the player has moved the view, it is never fitted by itself again)
     var radii = {}, touched = false, fittedPos = false, M3 = null;
+    var sites = {}, hoverSite = null;   // (the Guardian site of each body, asked for once: Rust `wp_site`, null = none; the thing under the pointer)
     var el = {}, W = 0, H = 0, DPR = 1, g = null, cv = null, queued = false, timer = 0, visible = false, busy = false, lastSig = "";
     var COL = { acc: "#ff6ad5", cy: "#6ae8ff", text: "#e9ddff", dim: "#9d8cc0" };
 
@@ -110,6 +111,54 @@
     function setBody(k) { key = k; selId = null; hoverId = null; pend = null; el.pop.hidden = true; fittedFor = ""; rebuildCur(); }
     function rebuildCur() { cur = api.data().filter(function (w) { return same(w.body, key) && hasPos(w); }); }
 
+    // ---- the Guardian site and the parked ship (wpsite.js draws them, in 2D and in 3D) ----
+    function siteNow() { return key && sites[key] ? sites[key] : null; }
+    // Near a Guardian site (wpsite.js reachFrom: within 3000 m of its middle) a view that nobody has touched zooms by itself, gently, like the in-game map:
+    // it goes where a fit would put it, only for a change of 1.5 times or more, in after 1 s and out after 6 s, glides critically damped and never faster than 2 octaves a second.
+    // Any touch of the view (drag, wheel, buttons, Follow Me) stops it until Fit Places. Away from a site this does nothing at all.
+    var auto = { goal: 0, mpp: 0, since: 0, dir: 0, v: 0, last: 0, raf: 0 };
+    function siteNear() { var s = siteNow(), me = pos(); return !!(s && me && window.GVWpSite && window.GVWpSite.reachFrom(s, distance, R(), me) > 0); }
+    function autoWant() {   // metres a pixel would have after a fit now (the fit is tried on a copy of the view and put back)
+      if (W < 60 || H < 60) return 0;
+      var sv = { mode: V.mode, mpp: V.mpp, c: V.c, b: V.b, follow: V.follow }, w;
+      fitView(); w = V.mode === "local" ? V.mpp : 0;
+      V.mode = sv.mode; V.mpp = sv.mpp; V.c = sv.c; V.b = sv.b; V.follow = sv.follow;
+      return w;
+    }
+    function autoStep() {
+      if (touched || V.mode !== "local" || !V.follow || !onThis() || !siteNear()) { auto.goal = 0; auto.since = 0; auto.dir = 0; return; }
+      if (!auto.goal || V.mpp !== auto.mpp) { auto.goal = V.mpp; auto.mpp = V.mpp; auto.v = 0; }   // (someone else moved the view: start from there)
+      var w = autoWant(); if (!w) return;
+      var r = w / auto.goal, dir = r < 1 / 1.5 ? -1 : r > 1.5 ? 1 : 0, now = performance.now();
+      if (!dir) { auto.dir = 0; auto.since = 0; }
+      else if (dir !== auto.dir) { auto.dir = dir; auto.since = now; }
+      else if (now - auto.since >= (dir < 0 ? 1000 : 6000)) { auto.goal = w; auto.dir = 0; auto.since = 0; }
+      if (auto.goal !== V.mpp && !auto.raf) { auto.last = 0; auto.raf = requestAnimationFrame(autoGlide); }
+    }
+    function autoGlide(ts) {
+      auto.raf = 0;
+      if (touched || V.mode !== "local" || !auto.goal || V.mpp !== auto.mpp) { auto.v = 0; return; }
+      var dt = auto.last ? Math.min(0.05, (ts - auto.last) / 1000) : 0, lm = Math.log2(V.mpp), d = Math.log2(auto.goal) - lm, wn = 6;
+      auto.last = ts;
+      auto.v += (wn * wn * d - 2 * wn * auto.v) * dt; auto.v = Math.max(-2, Math.min(2, auto.v));
+      if (Math.abs(d) < 0.003 && Math.abs(auto.v) < 0.02) { V.mpp = auto.goal; auto.mpp = V.mpp; auto.v = 0; need(); return; }
+      V.mpp = Math.pow(2, lm + auto.v * dt); auto.mpp = V.mpp; need();
+      auto.raf = requestAnimationFrame(autoGlide);
+    }
+    function siteArgs() {
+      return { site: siteNow(), ship: Array.isArray(L.ship) && same(L.ship[3], key) ? L.ship : null, me: pos(), mpx: mpxNow(), W: W, H: H, R: R(), COL: COL, hover: hoverSite,
+        font: font, pill: pill, tr: tr, fmtM: fmtM, dest: dest, distance: distance };
+    }
+    function siteDraw(gg, sf, phase, cam) { if (window.GVWpSite) { try { var a = siteArgs(); if (a.site || a.ship) { if (!a.site) a.site = { parts: [], items: [], obelisks: [], puddles: [], kinds: [] }; window.GVWpSite.draw(gg, sf, a, phase, cam); } } catch (x) { if (window.console) console.error("site layer", x); } } }
+    function ensureSite() {
+      var k = key; if (!k || k in sites) return;
+      sites[k] = null;
+      call("wp_site", { body: k }).then(function (r) {
+        sites[k] = r && r.items ? r : null;
+        if (sites[k] && k === key) { if (!touched && onThis()) { size(); fit(); syncUi(); } need(); }
+      }).catch(function () { sites[k] = null; });
+    }
+
     // ---- 3D (wpmap3d.js): the same view, seen from a camera ----
     function is3() { return V.dim === 3 && !!M3; }
     function mpxNow() { return V.mode === "local" ? V.mpp : (R() * RAD) / V.b.ppd; }
@@ -119,6 +168,7 @@
       var me = pos();
       return { me: me, hd: you ? you.hd : 0, alt: you && typeof L.alt === "number" ? L.alt : 0, trail: trail, places: cur, guided: guided(), selId: selId, hoverId: hoverId, pend: pend,
         grid: V.grid, showTrail: V.trail, ring: V.ring, step: step(), mode: V.mode, COL: COL, font: font, pill: pill, noteOf: noteOf, aimText: aimText, fmtM: fmtM, tr: tr, nice: nice,
+        layer: siteDraw,
         dest: dest, gcPoint: gcPoint, distance: function (Rr, a, b, c, d) { return distance(Rr, a, b, c, d); }, bearing: bearing };
     }
     function shift3(dlat, dlon) {
@@ -155,11 +205,12 @@
     function centroid(ps) { var x = 0, y = 0, z = 0; ps.forEach(function (p) { var v = vec(p.lat, p.lon); x += v[0]; y += v[1]; z += v[2]; }); return [Math.atan2(z, Math.hypot(x, y)) / RAD, Math.atan2(y, x) / RAD]; }
     function fit() { fitView(); touched = false; V.yaw = 0; V.pitchLocal = PITCH0; V.pitch = V.mode === "body" ? 0 : PITCH0; }   // (3D: the camera goes back too)
     function fitView() {
-      var on = cur.filter(function (p) { return p.on; }), me = pos();
+      var on = cur.filter(function (p) { return p.on; }), me = pos(), sr = siteNow() && me ? window.GVWpSite.reachFrom(siteNow(), distance, R(), me) : 0;
       if (!onThis() && V.mode === "local") V.mode = "body";
-      if (!on.length) { if (me) { V.mode = "local"; V.mpp = 1; V.follow = true; } else { V.mode = "body"; V.b = { lat: 0, lon: 0, ppd: ppdMin() }; V.follow = false; } return; }
+      if (!on.length) { if (me) { V.mode = "local"; V.mpp = sr ? Math.max(0.5, sr * 1.25 / (Math.min(W, H) / 2)) : 1; V.follow = true; } else { V.mode = "body"; V.b = { lat: 0, lon: 0, ppd: ppdMin() }; V.follow = false; } return; }
       var c = me || centroid(on), ds = on.map(function (p) { return distance(R(), c[0], c[1], p.lat, p.lon); }).sort(function (a, b) { return a - b; });
       var med = ds[Math.floor(ds.length / 2)], far = 0; ds.forEach(function (d) { if (d <= Math.max(3 * med, 200)) far = Math.max(far, d); });
+      far = Math.max(far, sr);   // (a Guardian site you are near: all of it in the picture)
       if (!onThis() || far > Math.PI * R() * 0.3) { V.mode = "body"; V.b = { lat: me ? me[0] : c[0], lon: me ? me[1] : c[1], ppd: ppdMin() }; if (far <= Math.PI * R() * 0.3 && !me) { V.b.ppd = Math.max(ppdMin(), Math.min(3e7 / R() * 40, 0.5 * Math.min(W, H) / Math.max(0.5, far / (R() * RAD) * 1.3))); } V.follow = false; }
       else { V.mode = "local"; V.mpp = Math.max(0.5, far * 1.25 / (Math.min(W, H) / 2)); V.c = { lat: clampLat(c[0]), lon: c[1] }; V.follow = true; }
     }
@@ -243,6 +294,7 @@
         catch (x) { if (window.console) console.error("3D map", x); V.dim = 2; syncUi(); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = bg; g.fillRect(0, 0, W, H); }   // (it fails: the flat map goes on)
       }
       var gridStep = V.grid ? drawGrid() : null, me = pos(), gp = guided(), col = COL.acc;
+      siteDraw(g, scr, "under");
       if (V.trail && me && trail.length > 1) {
         polyline(trail, col, 2, function (f) { return .15 + .85 * f; });
         g.fillStyle = col; var lastq = null;
@@ -276,6 +328,7 @@
         pill(txt, q4[0] + 12, q4[1] - 14, id === gid ? COL.cy : COL.text, "l");
       });
       if (me && gp && gp.on) edgePointer(me, gp);
+      siteDraw(g, scr, "over");
       if (me) {
         var q5 = scr(me[0], me[1]);
         if (q5) {
@@ -344,16 +397,18 @@
       });
     }
     function poll() {
-      if (busy || !shown()) return;
+      if (!shown()) return;
+      try { autoStep(); } catch (x) { if (window.console) console.error("auto zoom", x); }
+      if (busy) return;
       busy = true;
       call("wp_live").then(function (r) {
         L = r || {}; setYou();
         if (typeof L.trail_on === "boolean") V.trail = L.trail_on;   // (the Trail switch is Rust's setting: the in-game map follows it too)
-        var sig = [L.rev, L.lat, L.lon, L.heading, L.body, L.guide, L.step, L.orient, L.alt, L.fly, L.trail_on, L.trail && L.trail.join(",")].join("|");
+        var sig = [L.rev, L.lat, L.lon, L.heading, L.body, L.guide, L.step, L.orient, L.alt, L.fly, L.trail_on, L.trail && L.trail.join(","), L.ship && L.ship.join(",")].join("|");
         if (sig === lastSig) return null;
         lastSig = sig;
         var more = L.rev !== api.rev() ? api.reload() : null;
-        return Promise.resolve(more).then(fetchTrail).then(function () { syncBodies(); rebuildCur(); wasOn = onThis(); if (fittedFor !== key) { fittedFor = key; fittedPos = onThis(); size(); fit(); } else if (onThis() && !fittedPos && !touched) { fittedPos = true; size(); fit(); } if (!el.typing()) side(); syncUi(); need(); });
+        return Promise.resolve(more).then(fetchTrail).then(function () { syncBodies(); rebuildCur(); ensureSite(); wasOn = onThis(); if (fittedFor !== key) { fittedFor = key; fittedPos = onThis(); size(); fit(); } else if (onThis() && !fittedPos && !touched) { fittedPos = true; size(); fit(); } if (!el.typing()) side(); syncUi(); need(); });
       }).then(function () { busy = false; }, function () { busy = false; });
     }
     function start() { if (!timer) timer = setInterval(poll, 100); }
@@ -500,15 +555,16 @@
           return;
         }
         var hit = hitTest(m[0], m[1]), id = hit ? hit.id : null; cv.classList.toggle("hit", !!hit); if (id !== hoverId) { hoverId = id; need(); }
+        var hs = null; if (!hit && siteNow() && window.GVWpSite) { if (is3()) M3.prepare(); hs = window.GVWpSite.hit(is3() ? M3.scr : scr, siteArgs(), m[0], m[1], is3()); }
+        if ((hs ? hs.i : -1) !== (hoverSite ? hoverSite.i : -1)) { hoverSite = hs; need(); }
         readout(m);
       });
-      cv.addEventListener("pointerleave", function () { el.read.textContent = ""; if (hoverId != null) { hoverId = null; need(); } });
+      cv.addEventListener("pointerleave", function () { el.read.textContent = ""; if (hoverId != null) { hoverId = null; need(); } if (hoverSite) { hoverSite = null; need(); } });
       cv.addEventListener("pointerup", function (e) {
         var d = drag; drag = null; cv.classList.remove("drag"); if (!d) return; try { cv.releasePointerCapture(e.pointerId); } catch (x) {} if (d.moved || d.orbit) return;
         var m = mouse(e), hit = hitTest(m[0], m[1]); readout(m);
         if (hit) { selId = hit.id; cancelPend(true); delAt = 0; side(); need(); return; }
-        var gpos = geo(m[0], m[1]); if (!gpos) { api.toast(tr("wm.out")); return; }
-        pend = { lat: gpos[0], lon: gpos[1], x: m[0], y: m[1] }; selId = null; side(); showPop(); need();
+        // (19 Dec 2026, Burak: a click on the empty map no longer adds a place, it made moving about the 2D and 3D map hard. A place is added in the list (Add New, Save Here). `pend` and the small form stay in the file but nothing opens them.)
       });
       cv.addEventListener("wheel", function (e) { e.preventDefault(); var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; zoomAt(mouse(e), Math.exp(-dy * 0.0015)); }, { passive: false });
       el.pop.addEventListener("pointerenter", function () { el.read.textContent = ""; });

@@ -427,6 +427,177 @@ fn the_volume_cache_has_a_cap_and_lets_the_oldest_go() {
     assert_eq!((c.count(), c.bytes), (0, 0));
 }
 
+// ---- Live mode: a volume that grows (the reading room follows the Journal the game is writing) ----
+
+fn same_vol(a: &vol::Vol, b: &vol::Vol, at: &str) {
+    assert_eq!(a.name, b.name, "name {at}");
+    assert_eq!(a.t0, b.t0, "t0 {at}");
+    assert_eq!(a.size, b.size, "size {at}");
+    assert_eq!(a.off, b.off, "off {at}");
+    assert_eq!(a.len, b.len, "len {at}");
+    assert_eq!(a.kind, b.kind, "kind {at}");
+    assert_eq!(a.ts, b.ts, "ts {at}");
+    assert_eq!(a.kt, b.kt, "kt {at}");
+    assert_eq!(a.trunc, b.trunc, "trunc {at}");
+}
+
+/// a small Journal with every awkward thing: a line without a time (first and in the middle), mixed CRLF and LF, an empty line, a nested `}` inside
+/// a line (a cut right after it looks like a whole line), a kind that appears late, and a last line without a newline
+fn grown_bytes() -> Vec<u8> {
+    let rows: Vec<(String, &str)> = vec![
+        ("{ \"event\":\"NoTime\", \"x\":1 }".into(), "\r\n"),
+        (ln("2026-08-09T10:00:00Z", "Fileheader", "\"part\":1"), "\n"),
+        (String::new(), "\r\n"),
+        (ln("2026-08-09T10:00:05Z", "Commander", "\"Name\":\"Hongark\""), "\r\n"),
+        (ln("2026-08-09T10:00:09Z", "Scan", "\"Rings\":[{ \"Name\":\"A\" }], \"Z\":1"), "\n"),
+        ("{ \"event\":\"Music\" }".into(), "\r\n"),
+        (ln("2026-08-09T10:01:00Z", "FSDJump", "\"StarSystem\":\"Sol\""), "\n"),
+        (ln("2026-08-09T10:01:30Z", "NewKind", "\"a\":{\"b\":{\"c\":1}}"), "\r\n"),
+        (ln("2026-08-09T10:01:31Z", "Scan", "\"Rings\":[{ \"Name\":\"B\" }]"), "\n"),
+        (ln("2026-08-09T10:02:00Z", "Docked", "\"StationName\":\"G\""), ""),
+    ];
+    let mut b = Vec::new();
+    for (l, nl) in rows { b.extend_from_slice(l.as_bytes()); b.extend_from_slice(nl.as_bytes()); }
+    b
+}
+
+#[test]
+fn a_grown_volume_equals_a_fresh_one_at_every_byte() {
+    let d = temp("grow_bytes");
+    let path = d.join("Journal.2026-08-09T100000.01.log");
+    let bytes = grown_bytes();
+    fs::write(&path, b"").unwrap();
+    let mut v = vol::Vol::build(&path, "j").unwrap();
+    assert_eq!(v.n(), 0);
+    // the file grows one byte at a time: every cut (in the middle of a line, of a CRLF, right after a nested `}`) must give what a fresh read gives
+    for p in 1..=bytes.len() {
+        fs::write(&path, &bytes[..p]).unwrap();
+        v = v.extended(&path).unwrap();
+        same_vol(&v, &vol::Vol::build(&path, "j").unwrap(), &format!("cut at byte {p}"));
+    }
+    assert_eq!(v.n(), 9, "all nine lines are cards at the end (the empty line is not)");
+    // the same file grown in uneven jumps, and a volume that did not grow at all
+    let mut seed = 12345u64; let mut p = 0usize;
+    fs::write(&path, b"").unwrap();
+    let mut v = vol::Vol::build(&path, "j").unwrap();
+    while p < bytes.len() {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        p = (p + 1 + (seed >> 40) as usize % 70).min(bytes.len());
+        fs::write(&path, &bytes[..p]).unwrap();
+        v = v.extended(&path).unwrap();
+        same_vol(&v, &vol::Vol::build(&path, "j").unwrap(), &format!("jump to byte {p}"));
+        let again = v.extended(&path).unwrap();
+        same_vol(&again, &v, &format!("no growth at byte {p}"));
+    }
+}
+
+#[test]
+fn a_volume_with_a_line_over_the_limit_grows_like_a_fresh_one() {
+    let d = temp("grow_long");
+    let path = d.join("Journal.2026-08-09T100000.01.log");
+    fn add(b: &mut Vec<u8>, s: &str, nl: &str) { b.extend_from_slice(s.as_bytes()); b.extend_from_slice(nl.as_bytes()); }
+    let mut bytes = Vec::new();
+    add(&mut bytes, &ln("2026-08-09T10:00:00Z", "Fileheader", "\"part\":1"), "\r\n");
+    add(&mut bytes, &ln("2026-08-09T10:00:01Z", "Commander", "\"Name\":\"Hongark\""), "\n");
+    let before_long = bytes.len();
+    add(&mut bytes, &ln("2026-08-09T10:00:02Z", "Big", &format!("\"Data\":\"{}\"", "x".repeat(MAX_LINE + 50))), "\r\n");
+    let after_long = bytes.len();
+    add(&mut bytes, &ln("2026-08-09T10:00:03Z", "Docked", "\"StationName\":\"G\""), "\n");
+    add(&mut bytes, &ln("2026-08-09T10:00:04Z", "Undocked", "\"StationName\":\"G\""), "\r\n");
+    let cuts = [0, 10, before_long - 3, before_long, before_long + 40, before_long + 400_000, before_long + MAX_LINE + 10, after_long - 3, after_long - 2, after_long - 1, after_long, after_long + 20, bytes.len() - 1, bytes.len()];
+    fs::write(&path, b"").unwrap();
+    let mut v = vol::Vol::build(&path, "j").unwrap();
+    for &p in &cuts {
+        fs::write(&path, &bytes[..p]).unwrap();
+        v = v.extended(&path).unwrap();
+        same_vol(&v, &vol::Vol::build(&path, "j").unwrap(), &format!("cut at byte {p}"));
+    }
+    assert_eq!(v.n(), 4, "the line over the limit is no card");
+}
+
+#[test]
+fn a_cut_volume_and_a_smaller_file_are_not_extended() {
+    let d = temp("grow_refuse");
+    let path = d.join("Journal.2026-08-09T100000.01.log");
+    let one = ln("2026-08-09T10:00:00Z", "A", "");
+    let mut f = fs::File::create(&path).unwrap();
+    for _ in 0..(vol::MAX_LINES + 20) { writeln!(f, "{one}").unwrap(); }
+    drop(f);
+    let v = vol::Vol::build(&path, "j").unwrap();
+    assert!(v.trunc && v.n() == vol::MAX_LINES);
+    assert_eq!(v.extended(&path).err().map(|e| e.kind()), Some(std::io::ErrorKind::Unsupported), "a volume cut at MAX_LINES stays as it is");
+    write(&d, "Journal.2026-08-10T100000.01.log", &small("2026-08-10", "Sol", "G", 3));
+    let p2 = d.join("Journal.2026-08-10T100000.01.log");
+    let v2 = vol::Vol::build(&p2, "k").unwrap();
+    write(&d, "Journal.2026-08-10T100000.01.log", &small("2026-08-10", "Sol", "G", 0)); // replaced by a smaller file
+    assert_eq!(v2.extended(&p2).err().map(|e| e.kind()), Some(std::io::ErrorKind::InvalidData), "a file smaller than the volume is a change, not growth");
+}
+
+/// what the window does with an answer of `volume_since`: keep its cards before `from`, take the new ones
+fn merge(k: &mut Vec<u64>, t: &mut Vec<u64>, r: &Value) {
+    let from = r["from"].as_u64().unwrap() as usize;
+    k.truncate(from); t.truncate(from);
+    k.extend(r["k"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()));
+    t.extend(r["t"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()));
+    assert_eq!(k.len() as u64, r["n"].as_u64().unwrap());
+    assert_eq!(t.len(), k.len());
+}
+
+#[test]
+fn volume_since_gives_only_what_is_new_and_says_when_nothing_is() {
+    let d = temp("since");
+    let name = "Journal.2026-08-09T100000.01.log";
+    let lines = small("2026-08-09", "Sol", "Galileo", 3);
+    write(&d, name, &lines);
+    let sh = Shared::new(Some(d.clone()));
+    sh.look();
+    let r0 = sh.volume(name, false);
+    assert_eq!(r0["ok"], true);
+    let (mut k, mut t): (Vec<u64>, Vec<u64>) = (r0["k"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect(), r0["t"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect());
+    let (mut have, mut known) = (r0["n"].as_u64().unwrap(), r0["size"].as_u64().unwrap());
+    // nothing written: the cheap answer, no cards
+    let r = sh.volume_since(name, have as usize, known);
+    assert_eq!((r["ok"].clone(), r["same"].clone()), (json!(true), json!(true)));
+    assert!(r.get("k").is_none(), "an answer that says nothing is new carries no cards");
+    // the game writes: two lines, one of a kind the volume never had
+    let mut f = fs::OpenOptions::new().append(true).open(d.join(name)).unwrap();
+    writeln!(f, "{}", ln("2026-08-09T12:00:00Z", "Bounty", "\"Target\":\"viper\"")).unwrap();
+    writeln!(f, "{}", ln("2026-08-09T12:00:05Z", "BrandNewEvent", "\"a\":1")).unwrap();
+    drop(f);
+    let r = sh.volume_since(name, have as usize, known);
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["from"].as_u64().unwrap(), have - 1, "the window's last card is sent again: it may have been half written");
+    merge(&mut k, &mut t, &r);
+    have = r["n"].as_u64().unwrap(); known = r["size"].as_u64().unwrap();
+    let fresh = sh.volume(name, true);
+    assert_eq!((json!(k.clone()), json!(t.clone())), (fresh["k"].clone(), fresh["t"].clone()), "the window's cards equal a fresh read");
+    assert_eq!(r["kt"], fresh["kt"]);
+    assert_eq!(r["size"], fresh["size"]);
+    assert_eq!(sh.volume_since(name, have as usize, known)["same"], true, "after the answer nothing is new");
+    // a half written line: no card for it, and a window that asks again gets the whole line once the game has finished it
+    let mut f = fs::OpenOptions::new().append(true).open(d.join(name)).unwrap();
+    write!(f, "{{ \"timestamp\":\"2026-08-09T12:01:00Z\", \"event\":\"Docked\", \"Sta").unwrap();
+    drop(f);
+    let r = sh.volume_since(name, have as usize, known);
+    merge(&mut k, &mut t, &r); have = r["n"].as_u64().unwrap(); known = r["size"].as_u64().unwrap();
+    assert_eq!(have, 10, "eight lines and the two the game wrote: a half written line is no card yet");
+    let mut f = fs::OpenOptions::new().append(true).open(d.join(name)).unwrap();
+    writeln!(f, "tionName\":\"Galileo\" }}").unwrap();
+    drop(f);
+    // lines_at in between rebuilds a longer volume (vol() does that whenever the file grew): the answer still fits the window's cards
+    let _ = sh.lines_at(name, &[0]);
+    let r = sh.volume_since(name, have as usize, known);
+    merge(&mut k, &mut t, &r);
+    let fresh = sh.volume(name, true);
+    assert_eq!((json!(k.clone()), json!(t.clone())), (fresh["k"].clone(), fresh["t"].clone()));
+    assert_eq!(k.len(), 11, "the finished line is a card now");
+    // a window that holds more cards than the file has, and a file smaller than the volume: reset
+    assert_eq!(sh.volume_since(name, 12, 0)["reset"], true);
+    write(&d, name, &lines[..2]);
+    assert_eq!(sh.volume_since(name, 11, known)["reset"], true);
+    assert_eq!(sh.volume_since("Journal.nothing.log", 0, 0)["ok"], false);
+}
+
 #[test]
 fn suggestions_rank_the_start_of_a_name_first() {
     let d = temp("sugg");
@@ -445,6 +616,124 @@ fn suggestions_rank_the_start_of_a_name_first() {
     let m = Matcher::new(&Query { words: vec!["Zzz".into()], ..Default::default() });
     assert!(!m.hit(b"{ \"timestamp\":\"2026-08-09T10:00:00Z\", \"event\":\"A\" }"));
     drop(lib);
+    let _ = fs::remove_dir_all(&d);
+}
+
+/// the window's side of `ask::tail`: the cursor it hands back and what the answers add up to
+#[derive(Default)]
+struct TailSum { from: u64, ln: u64, n: u64, kinds: std::collections::HashMap<String, u64>, forms: std::collections::HashMap<String, (String, u64)>, tell: Vec<Value>, snap: Vec<Value>, blk: u64 }
+
+fn tail_step(sh: &Shared, q: &Query, name: &str, t: &mut TailSum) -> Value {
+    let r = sh.ask_tail(q, name, t.from, t.ln, t.tell.len() as u64, t.snap.len() as u64);
+    assert_eq!(r["ok"], true, "{r}");
+    if r["reset"] == true { *t = TailSum::default(); return r; }
+    t.from = r["from"].as_u64().unwrap(); t.ln = r["ln"].as_u64().unwrap(); t.n += r["n"].as_u64().unwrap();
+    for k in r["kinds"].as_array().unwrap() { *t.kinds.entry(k[0].as_str().unwrap().to_string()).or_insert(0) += k[1].as_u64().unwrap(); }
+    for f in r["forms"].as_array().unwrap() { let e = t.forms.entry(f[0].as_str().unwrap().to_string()).or_insert((f[1].as_str().unwrap().to_string(), 0)); e.1 += f[2].as_u64().unwrap(); }
+    t.tell.extend(r["tell"].as_array().unwrap().iter().cloned()); t.snap.extend(r["snap"].as_array().unwrap().iter().cloned());
+    t.blk += r["blk"].as_array().unwrap().iter().map(|b| b[1].as_u64().unwrap()).sum::<u64>();
+    r
+}
+
+#[test]
+fn the_tail_of_a_growing_journal_adds_up_to_the_whole_question() {
+    let d = temp("tail");
+    let name = "Journal.2026-08-09T100000.01.log";
+    let mut lines = small("2026-08-09", "Sol", "Galileo", 0);
+    lines.push(ln("2026-08-09T10:30:00Z", "Materials", "\"Raw\":[{\"Name\":\"vanadium\",\"Name_Localised\":\"Vanadium\",\"Count\":5}]"));   // (a snapshot: shown only when nothing more telling is there)
+    for i in 0..260u32 {
+        let ts = format!("2026-08-09T11:{:02}:{:02}Z", (i / 60) % 60, i % 60);
+        lines.push(match i % 11 {
+            3 => ln(&ts, "MaterialCollected", "\"Category\":\"Raw\",\"Name\":\"vanadium\",\"Count\":3"),
+            7 => ln(&ts, "Market", "\"Note\":\"Vanadiums are cheap, Şahin says\""),
+            5 => ln(&ts, "Bounty", "\"Target\":\"viper\",\"TotalReward\":1000"),
+            _ => ln(&ts, "Scan", &format!("\"BodyName\":\"Body {i}\"")),
+        });
+    }
+    let bytes: Vec<u8> = lines.iter().flat_map(|l| format!("{l}\r\n").into_bytes()).collect();   // (the game's end of line)
+    let mut ends = Vec::new(); let mut at = 0usize;
+    for l in &lines { at += l.len() + 2; ends.push(at); }
+    let q = Query { words: vec!["vanadi".into()], ..Default::default() };
+    let m = Matcher::new(&q);
+    let (mut f, mut t) = (fs::File::create(d.join(name)).unwrap(), TailSum::default());
+    let (mut wrote, sh) = (0usize, Shared::new(Some(d.clone())));
+    sh.look();   // (an empty file is in the library: the window knows the newest Journal as soon as the game has started it)
+    // the cuts: inside a line, inside another, at the end of a line, a line that is all there but for its end of line (it ends in a brace, so it only looks finished), the end of the file
+    for cut in [ends[100] + 40, ends[200] + 10, ends[240], ends[250] - 2, ends[250] - 1, bytes.len()] {
+        f.write_all(&bytes[wrote..cut]).unwrap(); wrote = cut;
+        sh.look();
+        let r = tail_step(&sh, &q, name, &mut t);
+        let whole = ends.iter().take_while(|e| **e <= cut).count();
+        assert_eq!(t.from as usize, if whole == 0 { 0 } else { ends[whole - 1] }, "a half written last line is not counted: the answer ends before it");
+        assert_eq!(t.ln as usize, whole, "the line number is the count of whole lines (the reading room's numbers)");
+        assert_eq!(t.n as usize, lines[..whole].iter().filter(|l| m.hit(l.as_bytes())).count(), "after {cut} bytes: {r}");
+        assert_eq!(r["size"].as_u64().unwrap() as usize, cut);
+    }
+    // a question with the file as the game left it gives the same totals, words, kinds and lines beside the volume
+    sh.look();
+    let r = sh.ask(q.clone());
+    let p = wait_done(&sh, r["id"].as_u64().unwrap());
+    assert_eq!(p["lines"].as_u64().unwrap(), t.n);
+    assert_eq!(t.blk, t.n, "every hit is in one block of the little picture");
+    let kinds: Vec<(String, u64)> = p["kinds"].as_array().unwrap().iter().map(|k| (k[0].as_str().unwrap().to_string(), k[1].as_u64().unwrap())).collect();
+    assert_eq!(kinds.len(), t.kinds.len());
+    for (k, c) in &kinds { assert_eq!(t.kinds.get(k), Some(c), "kind {k}"); }
+    for f in p["forms"].as_array().unwrap() { assert_eq!(t.forms.get(&f[0].as_str().unwrap().to_lowercase()).map(|x| x.1), f[1].as_u64(), "word {f}"); }
+    let sn = p["hits"][0][3].as_array().unwrap();
+    let mut mine: Vec<Value> = t.tell.iter().take(3).cloned().collect();
+    for x in &t.snap { if mine.len() < 3 { mine.push(x.clone()); } }
+    assert_eq!(sn.len(), 3);
+    assert_eq!(json!(mine), json!(sn), "the lines shown beside the volume: telling lines first, a snapshot only fills a free place");
+    // the line numbers are the reading room's
+    for x in sn { assert!(sh.line(name, x[0].as_u64().unwrap() as usize)["text"].as_str().unwrap().to_lowercase().contains("vanadi")); }
+    // nothing new: an empty answer from the same place
+    let r = tail_step(&sh, &q, name, &mut t);
+    assert_eq!((r["n"].as_u64(), r["from"].as_u64()), (Some(0), Some(bytes.len() as u64)));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_tail_starts_again_when_the_file_is_not_the_one_it_read_and_obeys_the_version() {
+    let d = temp("tail2");
+    let name = "Journal.2026-08-09T100000.01.log";
+    let lines = small("2026-08-09", "Sol", "Galileo", 3);
+    write(&d, name, &lines);
+    let sh = Shared::new(Some(d.clone()));
+    sh.look();
+    let q = Query { words: vec!["galileo".into()], ..Default::default() };
+    let size = fs::metadata(d.join(name)).unwrap().len();
+    let r = sh.ask_tail(&q, name, 0, 0, 0, 0);
+    assert_eq!((r["ok"].clone(), r["from"].as_u64(), r["n"].as_u64().map(|x| x > 0)), (json!(true), Some(size), Some(true)));
+    assert_eq!(sh.ask_tail(&q, name, size + 10, 8, 0, 0)["reset"], true, "a file shorter than what was read was replaced");
+    assert_eq!(sh.ask_tail(&q, name, 7, 1, 0, 0)["reset"], true, "a place that is not the start of a line is not where a read ended");
+    assert_eq!(sh.ask_tail(&q, "Journal.nothing.log", 0, 0, 0, 0)["ok"], false);
+    assert_eq!(sh.ask_tail(&Query { vers: vec!["9.9.9.9".into()], ..q.clone() }, name, 0, 0, 0, 0)["ruled"], true, "a version the file is not of");
+    assert_eq!(sh.ask_tail(&Query { vers: vec!["4.4.2.1".into()], ..q.clone() }, name, 0, 0, 0, 0)["n"].as_u64().map(|x| x > 0), Some(true));
+    // a question that asks for the volume to be left out does not read it, and says nothing about it being ruled out
+    let r = sh.ask(Query { skip: vec![name.into()], ..q.clone() });
+    let p = wait_done(&sh, r["id"].as_u64().unwrap());
+    assert_eq!((p["lines"].as_u64(), p["cand"].as_u64(), p["scanned"].as_u64(), p["next"].as_u64()), (Some(0), Some(0), Some(0), Some(0)));
+    assert_eq!(p["ruled"]["places"], 0);
+    let c = sh.ask(Query { kinds: vec!["Bounty".into()], skip: vec![name.into()], ..Default::default() });
+    assert_eq!((c["lines"].as_u64(), c["counts"].clone()), (Some(0), json!(true)));
+    // the same question from the JSON the window sends
+    assert_eq!(Query::from_json(&json!({ "words": ["a"], "skip": [name] })).skip, vec![name.to_string()]);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_tail_counts_a_kind_or_a_version_like_the_directory_does() {
+    let d = temp("tail3");
+    let name = "Journal.2026-08-09T100000.01.log";
+    write(&d, name, &small("2026-08-09", "Sol", "Galileo", 3));
+    let sh = Shared::new(Some(d.clone()));
+    sh.look();
+    let counted = sh.ask(Query { kinds: vec!["Bounty".into()], ..Default::default() })["lines"].as_u64().unwrap();
+    let t = sh.ask_tail(&Query { kinds: vec!["Bounty".into()], ..Default::default() }, name, 0, 0, 0, 0);
+    assert_eq!((t["n"].as_u64(), counted), (Some(3), 3));
+    let whole = sh.ask(Query { vers: vec!["4.4.2.1".into()], ..Default::default() })["lines"].as_u64().unwrap();
+    let t = sh.ask_tail(&Query { vers: vec!["4.4.2.1".into()], ..Default::default() }, name, 0, 0, 0, 0);
+    assert_eq!(t["n"].as_u64(), Some(whole), "a version alone: every line of the volume");
     let _ = fs::remove_dir_all(&d);
 }
 
@@ -576,12 +865,14 @@ fn jlib_dev_server() {
         let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let u = |k: &str| a.get(k).and_then(Value::as_u64);
         let out = match path.trim_start_matches('/') {
-            "jlib_dir" => dir(u("rev"), a.get("force").and_then(Value::as_bool)),
+            "jlib_dir" => dir(u("rev"), a.get("force").and_then(Value::as_bool), a.get("live").and_then(Value::as_bool)),
             "jlib_suggest" => suggest(&s("text"), u("max").map(|x| x as u32)),
             "jlib_ask" => ask_start(a.get("q").unwrap_or(&Value::Null)),
             "jlib_poll" => ask_poll(u("id").unwrap_or(0), u("from")),
+            "jlib_ask_tail" => ask_tail(a.get("q").unwrap_or(&Value::Null), &s("name"), u("from").unwrap_or(0), u("ln").unwrap_or(0), u("tell").unwrap_or(0), u("snap").unwrap_or(0)),
             "jlib_stop" => json!(ask_stop(u("id").unwrap_or(0))),
             "jlib_volume" => volume(&s("name"), a.get("fresh").and_then(Value::as_bool)),
+            "jlib_volume_since" => volume_since(&s("name"), u("have").unwrap_or(0), u("known").unwrap_or(0)),
             "jlib_lines" => lines(&s("name"), u("from").unwrap_or(0), u("count").unwrap_or(0)),
             "jlib_lines_at" => lines_at(&s("name"), &a.get("ns").and_then(Value::as_array).map(|v| v.iter().filter_map(Value::as_u64).collect::<Vec<_>>()).unwrap_or_default()),
             "jlib_line" => line(&s("name"), u("n").unwrap_or(0)),
@@ -597,4 +888,180 @@ fn jlib_dev_server() {
         let body = out.to_string();
         let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
     }
+}
+
+// ---------- the directory follows a Journal that grows (Live: the counts of the window move within a second) ----------
+
+/// a record as plain values (the names, not the numbers the directory gives them), to compare two records
+#[derive(Debug, PartialEq)]
+struct RecView { lines: u32, t0: i64, t1: i64, ver: String, cmdr: String, ody: u8, kinds: Vec<(String, u32)>, systems: Vec<String>, stations: Vec<String>, size: u64, last_off: u64, last_kind: Option<String> }
+
+fn rec_view(lib: &Lib, name: &str) -> RecView {
+    let f = &lib.files[lib.index_of(name).expect("the file is in the directory")];
+    let mut kinds: Vec<(String, u32)> = f.kinds.iter().map(|(k, n)| (lib.kinds.name(*k as u32).to_string(), *n)).collect();
+    kinds.sort();
+    let mut systems: Vec<String> = f.systems.iter().map(|i| lib.systems.name(*i).to_string()).collect();
+    systems.sort();
+    let mut stations: Vec<String> = f.stations.iter().map(|i| lib.stations.name(*i).to_string()).collect();
+    stations.sort();
+    RecView { lines: f.lines, t0: f.t0, t1: f.t1, ver: lib.vers.name(f.ver).to_string(), cmdr: lib.cmdrs.name(f.cmdr).to_string(), ody: f.ody, kinds, systems, stations,
+        size: f.size, last_off: f.last_off, last_kind: f.last_kind.map(|k| lib.kinds.name(k as u32).to_string()) }
+}
+
+/// what one read of the whole file makes of the record
+fn whole_view(path: &Path, name: &str) -> RecView {
+    let mut lib = Lib::new();
+    let s = dir::scan_file(path).unwrap();
+    let bytes = s.bytes;
+    lib.put(name, bytes, 0, s);
+    rec_view(&lib, name)
+}
+
+/// a Journal that has all that the directory keeps: the game version, the commander and the Odyssey flag (late), systems and stations (one of them twice),
+/// a line without a time, an empty line, a line without an event, nested braces, CRLF and LF, and a last line that has no end of line
+fn dir_bytes() -> Vec<u8> {
+    let rows: Vec<(String, &str)> = vec![
+        ("{ \"event\":\"NoTime\", \"x\":1 }".into(), "\r\n"),
+        (ln("2026-08-09T10:00:00Z", "Fileheader", "\"part\":1,\"gameversion\":\"4.4.2.1\",\"Odyssey\":true"), "\n"),
+        (String::new(), "\r\n"),
+        (ln("2026-08-09T10:00:05Z", "Commander", "\"Name\":\"Hongark\""), "\r\n"),
+        (ln("2026-08-09T10:00:09Z", "Scan", "\"Rings\":[{ \"Name\":\"A\" }], \"Z\":1"), "\n"),
+        ("{ \"timestamp\":\"2026-08-09T10:00:30Z\", \"nothing\":{\"a\":1} }".into(), "\r\n"),
+        (ln("2026-08-09T10:01:00Z", "FSDJump", "\"StarSystem\":\"Sol\""), "\n"),
+        (ln("2026-08-09T10:01:30Z", "Docked", "\"StationName\":\"Galileo\",\"StarSystem\":\"Sol\""), "\r\n"),
+        (ln("2026-08-09T10:01:31Z", "Scan", "\"Rings\":[{ \"Name\":\"B\" }]"), "\n"),
+        (ln("2026-08-09T10:02:00Z", "FSDJump", "\"StarSystem\":\"Alpha Centauri\""), "\r\n"),
+        (ln("2026-08-09T10:02:30Z", "Docked", "\"StationName\":\"Galileo\",\"StarSystem\":\"Sol\""), "\n"),
+        (ln("2026-08-09T10:03:00Z", "LoadGame", "\"Commander\":\"Other\",\"gameversion\":\"9.9\""), "\n"),
+        (ln("2026-08-09T10:04:00Z", "Location", "\"StarSystem\":\"Sol\",\"StationName\":\"Abraham Lincoln\""), ""),
+    ];
+    let mut b = Vec::new();
+    for (l, nl) in rows { b.extend_from_slice(l.as_bytes()); b.extend_from_slice(nl.as_bytes()); }
+    b
+}
+
+#[test]
+fn a_directory_record_that_grows_equals_a_whole_read_at_every_byte() {
+    let d = temp("dir_grow_bytes");
+    let name = "Journal.2026-08-09T100000.01.log";
+    let path = d.join(name);
+    let bytes = dir_bytes();
+    fs::write(&path, b"").unwrap();
+    let sh = Shared::new(Some(d.clone()));
+    // the file grows one byte at a time: every cut (inside a line, a CRLF, after a nested `}`, a last line that ends in `}` and is not finished) must give
+    // the record one read of the whole file gives, and the look must take the short way (only the new bytes) whenever the file simply grew
+    let mut short = 0;
+    for p in 1..=bytes.len() {
+        fs::write(&path, &bytes[..p]).unwrap();
+        let before = sh.prog.lock().unwrap().read;
+        sh.look();
+        let read = sh.prog.lock().unwrap().read;
+        let lib = sh.lib.lock().unwrap();
+        if lib.files.is_empty() { assert!(read == 0 || p < 3, "nothing to hold at byte {p}"); continue; }
+        assert_eq!(rec_view(&lib, name), whole_view(&path, name), "cut at byte {p}");
+        if read < p as u64 && p > 200 { short += 1; }
+        let _ = before;
+    }
+    assert!(short > bytes.len() / 2, "most cuts were read from the last line on, not from the start: {short} of {}", bytes.len());
+    // a look at a file that did not change reads nothing and changes nothing
+    let lib = sh.lib.lock().unwrap(); let was = rec_view(&lib, name); drop(lib);
+    let rev = sh.rev.load(Ordering::SeqCst);
+    sh.look();
+    assert_eq!(sh.rev.load(Ordering::SeqCst), rev, "no change, no new number");
+    assert_eq!(rec_view(&sh.lib.lock().unwrap(), name), was);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_grown_file_costs_only_its_new_bytes_and_keeps_the_opened_volume() {
+    let d = temp("dir_grow_cost");
+    let name = "Journal.2026-08-09T100000.01.log";
+    let path = d.join(name);
+    let mut lines = small("2026-08-09", "Sol", "Galileo", 4000);
+    write(&d, name, &lines);
+    let whole = fs::metadata(&path).unwrap().len();
+    let sh = Shared::new(Some(d.clone()));
+    sh.look();
+    assert!(sh.prog.lock().unwrap().read >= whole, "the first look reads the whole file");
+    let v = sh.volume(name, false);
+    assert_eq!(v["ok"], true);
+    assert_eq!(sh.cache.lock().unwrap().count(), 1);
+    // three lines more: the next look reads about three lines, and the volume stays in the cache
+    for i in 0..3 { lines.push(ln("2026-08-09T23:00:00Z", "Bounty", &format!("\"Target\":\"viper\",\"TotalReward\":{}", 5000 + i))); }
+    write(&d, name, &lines);
+    sh.look();
+    let read = sh.prog.lock().unwrap().read;
+    assert!(read > 0 && read < 2000, "the look read {read} bytes of a file of {whole}");
+    assert_eq!(sh.cache.lock().unwrap().count(), 1, "the opened volume was not thrown away");
+    assert_eq!(rec_view(&sh.lib.lock().unwrap(), name), whole_view(&path, name));
+    assert_eq!(sh.lib.lock().unwrap().lines(), lines.len() as u64);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_file_that_is_not_the_one_the_record_was_made_for_is_read_whole() {
+    let d = temp("dir_not_same");
+    let name = "Journal.2026-08-09T100000.01.log";
+    let path = d.join(name);
+    write(&d, name, &small("2026-08-09", "Sol", "Galileo", 20));
+    let sh = Shared::new(Some(d.clone()));
+    sh.look();
+    // a smaller file with the same name (replaced): read whole
+    write(&d, name, &small("2026-08-09", "Sol", "Galileo", 3));
+    sh.look();
+    assert_eq!(rec_view(&sh.lib.lock().unwrap(), name), whole_view(&path, name));
+    // a bigger file whose bytes before the record's last line are not an end of line (another file): read whole
+    let mut other = small("2026-08-09", "Achenar", "Dawes", 50).join("\n").into_bytes();
+    other[0] = b'x'; // not a Journal line at all at the start, the place the record resumes at is not the start of a line of this file
+    fs::write(&path, &other).unwrap();
+    sh.look();
+    assert_eq!(rec_view(&sh.lib.lock().unwrap(), name), whole_view(&path, name));
+    // the record's `extend` refuses a read made for another record (the file was replaced between the read and the merge)
+    let mut lib = Lib::new();
+    let s = dir::scan_file(&path).unwrap(); let end = s.bytes; lib.put(name, end, 1, s);
+    let (size, last) = lib.resume_of(name).unwrap();
+    let again = dir::scan_from(&path, last).unwrap();
+    assert!(!lib.extend(name, end, 2, again, size + 1, last), "another size: refused");
+    let again = dir::scan_from(&path, last).unwrap();
+    assert!(!lib.extend(name, end, 2, again, size, last + 1), "another last line: refused");
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_quick_look_at_the_newest_journal_moves_the_counts_and_leaves_the_rest() {
+    let d = temp("dir_quick");
+    let old = "Journal.2026-08-08T100000.01.log";
+    let new = "Journal.2026-08-09T100000.01.log";
+    write(&d, old, &small("2026-08-08", "Sol", "Galileo", 5));
+    let mut lines = small("2026-08-09", "Sol", "Galileo", 5);
+    write(&d, new, &lines);
+    let sh = Shared::new(Some(d.clone()));
+    assert!(!sh.look_newest(), "nothing is known before the first look");
+    sh.look();
+    assert!(!sh.look_newest(), "the file did not change");
+    let rev = sh.rev.load(Ordering::SeqCst);
+    let old_view = rec_view(&sh.lib.lock().unwrap(), old);
+    // the game writes: the quick look moves the numbers at once, without a whole look
+    lines.push(ln("2026-08-09T12:00:00Z", "Bounty", "\"Target\":\"viper\",\"TotalReward\":7"));
+    lines.push(ln("2026-08-09T12:00:09Z", "FSDJump", "\"StarSystem\":\"Achenar\""));
+    write(&d, new, &lines);
+    let total = sh.lib.lock().unwrap().lines();
+    assert!(sh.look_newest());
+    assert_eq!(sh.lib.lock().unwrap().lines(), total + 2);
+    assert!(sh.rev.load(Ordering::SeqCst) > rev, "the window is told");
+    assert_eq!(rec_view(&sh.lib.lock().unwrap(), new), whole_view(&d.join(new), new));
+    assert_eq!(rec_view(&sh.lib.lock().unwrap(), old), old_view, "the older Journal was not touched");
+    assert!(!sh.look_newest(), "and a second quick look finds nothing more");
+    // it waits for a whole look that is running, and does nothing when the library is closed
+    lines.push(ln("2026-08-09T12:00:10Z", "Bounty", "\"Target\":\"viper\",\"TotalReward\":8"));
+    write(&d, new, &lines);
+    sh.scanning.store(true, Ordering::SeqCst);
+    assert!(!sh.look_newest());
+    sh.scanning.store(false, Ordering::SeqCst);
+    assert!(sh.look_newest());
+    sh.enabled.store(false, Ordering::SeqCst);
+    lines.push(ln("2026-08-09T12:00:11Z", "Bounty", "\"Target\":\"viper\",\"TotalReward\":9"));
+    write(&d, new, &lines);
+    assert!(!sh.look_newest());
+    let _ = fs::remove_dir_all(&d);
 }

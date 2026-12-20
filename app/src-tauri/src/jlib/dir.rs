@@ -3,7 +3,7 @@
 //! of lines, how many lines of each event kind, and the exact sets of systems and stations the file visited. Nothing else of the file is kept:
 //! the lines stay in the game's files and are read again, only when a question or the reading room needs them.
 //! The directory is only a card index. It is never written to disk (phase 1) and never sent anywhere. The files are only read.
-use super::lines::{for_each_line, kind_of, str_after, time_of};
+use super::lines::{for_each_line_from, kind_of, str_after, time_of};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -59,6 +59,10 @@ pub struct FileRec {
     pub kinds: Box<[(u16, u32)]>,
     pub systems: Box<[u32]>,
     pub stations: Box<[u32]>,
+    /// where the LAST line the record counted begins, and its event kind (None: it had none). A file that only grew is read again from there
+    /// (`Lib::extend`): the last line may have been half written when it was counted, so it is taken out of the counts and read again with the new ones.
+    pub last_off: u64,
+    pub last_kind: Option<u16>,
 }
 
 impl FileRec {
@@ -84,21 +88,31 @@ pub struct Scanned {
     pub stations: HashSet<String>,
     /// lines whose time could not be read
     pub no_time: u32,
-    /// bytes read
+    /// the position in the whole file where the reading ended (the size the file had)
     pub bytes: u64,
+    /// where the last counted line begins and its event kind (empty: none). With a read that starts after the first byte these are positions in the whole file.
+    pub last_off: u64,
+    pub last_kind: Vec<u8>,
 }
 
 /// Reads one file once. Only the event name and the time of every line are looked at; the few lines that carry the game version, the commander,
 /// a system or a station are looked at a little more. No line is parsed whole.
-pub fn scan_file(path: &Path) -> io::Result<Scanned> {
+pub fn scan_file(path: &Path) -> io::Result<Scanned> { scan_from(path, 0) }
+
+/// The same from byte `start`, which must be the first byte of a line (a file that only grew is read from the start of the last line the record counted).
+/// What comes back is what the lines from `start` on hold: `Lib::extend` adds it to the record.
+pub fn scan_from(path: &Path, start: u64) -> io::Result<Scanned> {
     let mut s = Scanned::default();
-    let read = for_each_line(path, |_, line| {
+    let read = for_each_line_from(path, start, |off, line| {
         s.lines += 1;
+        s.last_off = off;
+        s.last_kind.clear();
         match time_of(line) {
             Some(t) => { if s.t0 == 0 { s.t0 = t; } s.t1 = t; }
             None => s.no_time += 1,
         }
         let Some(kind) = kind_of(line) else { return true };
+        s.last_kind.extend_from_slice(kind);
         match s.kinds.get_mut(kind) {
             Some(n) => *n += 1,
             None => { s.kinds.insert(kind.to_vec(), 1); }
@@ -170,11 +184,59 @@ impl Lib {
             name: name.to_string(), key: key.clone(), size, mtime, t0: s.t0, t1: s.t1, lines: s.lines,
             ver: self.vers.id(&s.ver), cmdr: self.cmdrs.id(&s.cmdr), ody: s.ody,
             kinds: kinds.into_boxed_slice(), systems: systems.into_boxed_slice(), stations: stations.into_boxed_slice(),
+            last_off: s.last_off, last_kind: if s.last_kind.is_empty() { None } else { u16::try_from(self.kinds.id(&String::from_utf8_lossy(&s.last_kind))).ok() },
         };
         match self.find(&key) {
             Ok(i) => self.files[i] = rec,
             Err(i) => self.files.insert(i, rec),
         }
+    }
+
+    /// Where a file that only grew can be read from: the size the record was made at and where its last counted line begins. None for a file the record
+    /// holds no line of (it is read whole).
+    pub fn resume_of(&self, name: &str) -> Option<(u64, u64)> {
+        let f = &self.files[self.index_of(name)?];
+        if f.lines == 0 { None } else { Some((f.size, f.last_off)) }
+    }
+
+    /// Brings the record of a file that only grew up to date from what `scan_from` read at `was_last` (the record's `last_off`): the last line the record
+    /// counted is taken out and counted again with the new ones (it may have been half written then), the other numbers are added or joined exactly as one
+    /// read of the whole file would have made them (t0, the game version, the commander and the Odyssey flag stay as they were when they were found).
+    /// False, with the record untouched, when it is not the record the read was made for (it was replaced in between) or the read does not fit it: the
+    /// caller reads the whole file.
+    pub fn extend(&mut self, name: &str, size: u64, mtime: u64, s: Scanned, was_size: u64, was_last: u64) -> bool {
+        let Some(i) = self.index_of(name) else { return false };
+        {
+            let r = &self.files[i];
+            if r.size != was_size || r.last_off != was_last || r.lines == 0 || s.lines == 0 || s.last_off < was_last { return false; }
+            if let Some(k) = r.last_kind { if r.count_of(k) == 0 { return false; } }
+        }
+        let mut delta: Vec<(u16, u32)> = s.kinds.iter().filter_map(|(k, n)| u16::try_from(self.kinds.id(&String::from_utf8_lossy(k))).ok().map(|id| (id, *n))).collect();
+        delta.sort_unstable();
+        let systems: Vec<u32> = s.systems.iter().map(|x| self.systems.id(x)).collect();
+        let stations: Vec<u32> = s.stations.iter().map(|x| self.stations.id(x)).collect();
+        let (ver, cmdr) = (self.vers.id(&s.ver), self.cmdrs.id(&s.cmdr));
+        let last_kind = if s.last_kind.is_empty() { None } else { u16::try_from(self.kinds.id(&String::from_utf8_lossy(&s.last_kind))).ok() };
+        let r = &mut self.files[i];
+        r.lines -= 1;
+        let mut kinds: std::collections::BTreeMap<u16, u32> = r.kinds.iter().copied().collect();
+        if let Some(k) = r.last_kind { if let Some(n) = kinds.get_mut(&k) { *n -= 1; if *n == 0 { kinds.remove(&k); } } }
+        for (k, n) in delta { *kinds.entry(k).or_insert(0) += n; }
+        r.kinds = kinds.into_iter().collect::<Vec<_>>().into_boxed_slice();
+        let join = |old: &[u32], new: Vec<u32>| -> Box<[u32]> { let mut v = old.to_vec(); v.extend(new); v.sort_unstable(); v.dedup(); v.into_boxed_slice() };
+        r.systems = join(&r.systems, systems);
+        r.stations = join(&r.stations, stations);
+        r.lines += s.lines;
+        if r.t0 == 0 { r.t0 = s.t0; }
+        if s.t1 != 0 { r.t1 = s.t1; }
+        if r.ver == 0 { r.ver = ver; }
+        if r.cmdr == 0 { r.cmdr = cmdr; }
+        if r.ody == 0 { r.ody = s.ody; }
+        r.size = size;
+        r.mtime = mtime;
+        r.last_off = s.last_off;
+        r.last_kind = last_kind;
+        true
     }
 
     pub fn remove(&mut self, name: &str) {
