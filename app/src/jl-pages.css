@@ -1,0 +1,106 @@
+/* GRAVITAS Detailed Logbook: the list, the figures over it (merits) and their shared table (jl-table.js). Every rule sits under .jl. Colours are the theme's. */
+.jl .jp{width: 100%;}
+.jl .jp[hidden]{display: none;}
+.jl .jp-bar{padding: 12px 16px;}
+.jl .jp-row{display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; font-size: 13px; color: var(--dim);}
+.jl .jp-l{display: inline-flex; align-items: center; gap: 8px; min-width: 0;}
+.jl .jp-l small{color: var(--text); font-variant-numeric: tabular-nums;}
+.jl .jp-l .sel{max-width: 230px;}
+.jl .jp-n{margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text); text-align: right;}
+.jl .jp-note{margin: 8px 0 0; font-size: 12.5px;}
+/* the table */
+.jl .jt{position: relative; border: 1px solid var(--line); border-radius: 16px; background: var(--glass); overflow: hidden;}
+.jl .jt-head{display: grid; grid-template-columns: var(--jt-cols); gap: 12px; padding: 0 calc(14px + var(--jt-bar, 0px)) 0 14px; height: 34px; align-items: center; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--dim);}
+.jl .jt-h{min-width: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl button.jt-h{cursor: pointer; border-radius: 6px;}
+.jl button.jt-h:hover, .jl .jt-h.on{color: var(--text);}
+.jl .jt-h i{font-style: normal; margin-left: 5px; color: var(--cyan);}
+.jl .jt-h.num{text-align: right;}
+.jl .jt-view{position: relative; overflow-y: auto; overflow-x: hidden; outline: 0; contain: strict; overflow-anchor: none;}
+.jl .jt-view.nil{visibility: hidden;}
+.jl .jt-in{position: relative; overflow: hidden;}
+.jl .jt-row{position: absolute; left: 0; right: 0; top: 0; height: 36px; display: grid; grid-template-columns: var(--jt-cols); gap: 12px; align-items: center; padding: 0 14px; font-size: 13px; color: var(--dim); border-bottom: 1px solid rgba(255, 255, 255, .035); cursor: pointer; contain: strict;}
+.jl .jt-row::before{content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 3px; background: var(--rc, transparent); opacity: .8;}
+.jl .jt-row:hover{background: rgba(255, 255, 255, .04);}
+.jl .jt-row.cur{background: rgba(var(--cy-rgb), .10);}
+.jl .jt-view:focus-visible .jt-row.cur{box-shadow: inset 0 0 0 1px var(--cyan);}
+.jl .jt-view:focus-visible{box-shadow: inset 0 0 0 1px var(--line-2);}
+.jl .jt-c{min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.jl .jt-c.num{text-align: right; font-variant-numeric: tabular-nums;}
+.jl .jt-c b{font-weight: 600; color: var(--text);}
+.jl .jt-c svg{width: 17px; height: 17px; display: block; fill: none; stroke: var(--rc, var(--cyan)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;}
+.jl .jt-c mark, .jl .rawl mark{background: rgba(var(--cy-rgb), .28); color: #fff; border-radius: 3px; padding: 0 1px;}
+.jl .jt-w{position: absolute; left: 14px; width: 40%; top: 13px; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, .05);}
+.jl .jt-new{position: absolute; z-index: 3; top: 42px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 99px; border: 1px solid var(--cyan); background: var(--toast); color: var(--text); font: 600 12.5px var(--font-ui); cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); white-space: nowrap;}
+.jl .jt-none{position: absolute; inset: 34px 0 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 20px; text-align: center; font-size: 13.5px; color: var(--dim);}
+.jl .jt-none b{color: var(--text); font-size: 15px;}
+.jl .jt-none p{margin: 0; max-width: 52ch;}
+/* the list, and what stands around it */
+.jl .dl-listbar{display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 0 4px; font-size: 13px; color: var(--dim);}
+.jl .jh-says{color: var(--text);}
+.jl .jh-says[hidden]{display: none;}
+.jl .linkb{padding: 5px 2px; font: inherit; font-weight: 600; color: var(--cyan); background: none; border: 0; cursor: pointer; text-align: left;}
+.jl .linkb:hover{text-decoration: underline;}
+.jl .dl-chips{display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; padding: 0 4px; align-items: start;}
+.jl .dl-chips .fs-only{grid-column: 1 / -1;}
+/* the groups of chips share one line; a chip that does not fit is on the next one, out of sight, until the button is pressed (jl-find.js F.fit) */
+.jl .fs-line{display: flex; flex-wrap: wrap; gap: 8px 22px; height: 28px; overflow: hidden;}
+.jl .fs-line .fs-row{position: relative; flex: 1 1 290px; min-width: 0; height: 28px; overflow: hidden;}
+.jl .fs-line .fchip{max-width: 100%; height: 26px; box-sizing: border-box; white-space: nowrap; overflow: hidden;}
+.jl .fs-line .lb{height: 26px; line-height: 26px; white-space: nowrap;}
+.jl .fs-line.all{display: grid; height: auto;}
+.jl .fs-line.all .fs-row{height: auto;}
+.jl .fs-more{height: 26px; padding: 0 11px; white-space: nowrap;}
+.jl .fs-more i{font-style: normal; margin-left: 6px; font-size: 10px;}
+.jl .lib-top{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;}
+.jl .dl-chips[hidden], .jl #jlArch[hidden], .jl #jlMerits[hidden]{display: none;}
+.jl #jlArch, .jl #jlMerits{display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;}
+.jl .dl-missing{margin: 0; padding: 0 4px;}
+.jl .jl-livem{display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; font-size: 12px; font-weight: 600; color: var(--cyan); cursor: help;}
+.jl .jl-livem[hidden]{display: none;}
+.jl .jl-livem i{width: 7px; height: 7px; border-radius: 50%; background: var(--cyan);}
+.jl .lib-b .btn.on{color: #fff; border-color: var(--cyan); background: rgba(var(--cy-rgb), .14);}
+.jl .try.fig{border-color: rgba(var(--cy-rgb), .5); color: var(--cyan);}
+.jl #jmList .jt-view{height: min(288px, 40vh);}
+.jl .jh-s.two{display: flex;}   /* (cut before the found word, jl-history.js split) */
+.jl .jh-s.two > span{flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: pre;}
+.jl .jh-time i{font-style: normal; font-variant-numeric: tabular-nums;}
+.jl .jh-d{color: var(--dim); font-size: 12px; margin-right: 8px;}
+.jl .jh-t{color: var(--dim);}
+.jl .jh-k{font: 12px Consolas, "Cascadia Mono", monospace; color: var(--dim);}
+.jl .slim .jh-time{line-height: 1.25; white-space: normal;}
+.jl .slim .jh-time i{display: block; font-size: 12px; margin: 0;}
+.jl .slim .jh-d{font-size: 11px;}
+.jl .slim .jt-head, .jl .slim .jt-row{gap: 8px; padding-left: 10px;}
+.jl .slim .jt-row{padding-right: 8px;}
+/* Merits */
+.jl .jm-stats{grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 10px;}
+.jl .jm-stats .stat{padding: 8px 12px; border-radius: 14px;}
+.jl .jm-stats .stat b{font-size: 20px;}
+.jl .jm-more{display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0;}
+.jl .jm-more .btn{flex: none; white-space: normal; max-width: 150px; line-height: 1.25;}
+.jl .jm-more .btn.on{border-color: var(--cyan); background: rgba(var(--cy-rgb), .14);}
+.jl .jm-more .sel{max-width: 150px; min-height: 30px; padding-block: 4px;}
+.jl .jm-more small{font-size: 11px; color: var(--dim);}
+.jl #jmPart{display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;}
+.jl .jm-stats .stat span{display: block; color: var(--text); font-weight: 600; font-size: 13px;}
+.jl .jm-row{margin-top: 0;}
+.jl .jm-row .jseg{flex-wrap: wrap; max-width: 100%;}
+.jl .jm-t{padding-left: 10px;}
+.jl .jm-n i{font-style: normal; color: var(--dim);}
+.jl .jm-0 .jm-n{color: var(--dim);}
+@media (max-width: 980px){.jl .jm-stats{grid-template-columns: repeat(3, minmax(0, 1fr));}}
+/* a low window (760x560 is the smallest): the same, the page's own heading is one line there */
+@media (max-height: 640px){#v-logbook{padding-top: 8px;} #v-logbook > .head{margin-bottom: 6px;} #v-logbook > .head h2, #v-logbook > .head .sub{display: none;} #v-logbook > .tabs{margin: 0 0 8px;}
+.jl #jlBody{gap: 8px;} .jl .dl-ask{padding-block: 8px;} .jl .dl-ask .qstat{margin-top: 6px;} .jl #jlHist .jt-head{height: 28px;} .jl .dl-lib .lib-b .btn{padding-block: 3px; min-height: 0;}}
+/* ... and the five numbers of a block stand in one row, so that the list begins on the screen (their small line stands in the tip too) */
+@media (max-height: 640px){#v-logbook:has(#logbook-detail.on) > .head{display: none;} .jl #jlBody{gap: 6px;} .jl #jlTryRow{margin-top: 6px; gap: 6px;} .jl #jlTryRow .try:not(.fig){display: none;}
+  .jl .ask{min-height: 40px; padding-block: 2px;} .jl .ask-in{padding-block: 4px;} .jl #jhKind{min-height: 0; height: 28px; padding-block: 2px; max-width: 92px;} .jl .dl-listbar{font-size: 12px; gap: 4px 10px;} .jl #jhKindL{position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);} .jl .dl-ask .qstat .how, .jl #jlBody .jm-stats .stat small{display: none;} .jl #jlBody .jm-stats .stat{padding: 3px 9px; border-radius: 10px;} .jl #jlBody .jm-stats .stat b{font-size: 14px; line-height: 1.3;} .jl #jlBody .jm-stats .stat span{font-size: 11.5px; line-height: 1.25;} .jl #jlBody .jm-more .btn{padding-block: 2px; min-height: 28px;}}
+@media (max-height: 640px) and (min-width: 621px){.jl #jlBody .jm-stats{grid-template-columns: repeat(5, minmax(0, 1fr)) 104px; gap: 6px;} .jl #jlBody .jm-more{grid-column: auto; flex-flow: column; align-items: stretch; justify-content: center;} .jl #jlBody .jm-more .btn, .jl #jlBody .jm-more .sel{max-width: 100%; font-size: 11.5px;}
+  .jl #jlStatistics#jlStatistics .stat b, .jl #jlCredits#jlCredits .stat b{font-size: 12px;}}
+/* a narrow window: the first line of an answer comes before the menu at the bottom, so what stands above the list is closer together */
+@media (max-width: 620px){.jl #jlBody{gap: 8px;} .jl .dl-listbar{gap: 6px 10px;} .jl #jhKind{max-width: 108px;} .jl .dl-lib{gap: 4px 6px;} .jl .dl-lib .lib-b{gap: 4px;} .jl .dl-lib .lib-b .btn{padding-inline: 5px;} .jl .jm-stats .stat.stat{padding-block: 2px;} .jl .jm-stats .jm-more .btn{padding-block: 2px;}}
+/* (... and what a low window does above the list) */
+@media (max-width: 620px){#v-logbook{padding-top: 8px;} #v-logbook:has(#logbook-detail.on) > .head{display: none;} #v-logbook > .tabs{margin: 0 0 8px;} .jl #jlTryRow{margin-top: 6px; gap: 6px;} .jl #jlTryRow .try:not(.fig){display: none;} .jl .dl-ask .qstat .how{display: none;} .jl .ask{min-height: 40px; padding-block: 2px;} .jl .ask-in{padding-block: 4px;} .jl .dl-listbar{font-size: 12px;} .jl #jhKind.sel{min-height: 0; height: 30px; padding-block: 2px; max-width: 92px;} .jl #jhKindL{position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);} .jl #jlBody{gap: 6px;}}
+@media (max-width: 620px){.jl .jm-stats{grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;} .jl .jm-stats .stat{padding: 6px 8px;} .jl .jm-stats .stat b{font-size: 16px;} .jl .jm-stats .stat span{font-size: 12px;} .jl .jm-stats .stat small{display: none;}   /* (its text stands in the tip too) */
+  .jl .fs-line:not(.all) .lb{display: none;}}

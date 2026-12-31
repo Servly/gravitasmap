@@ -29,7 +29,14 @@ pub fn publish(mut s: Shot, system: &str) {
     if let Ok(mut c) = CURRENT.lock() { *c = Some(Arc::new(s)); }
 }
 
+thread_local! { static BORROWED: std::cell::RefCell<Option<Arc<Shot>>> = const { std::cell::RefCell::new(None) }; }
+/// Second Screen, Live: this thread paints with another PC's picture (until the answer is dropped), every other one with this PC's.
+pub struct Borrowed(Option<Arc<Shot>>);
+impl Drop for Borrowed { fn drop(&mut self) { BORROWED.with(|b| *b.borrow_mut() = self.0.take()); } }
+pub fn borrow(s: Option<Arc<Shot>>) -> Borrowed { Borrowed(BORROWED.with(|b| std::mem::replace(&mut *b.borrow_mut(), s))) }
+
 pub fn current() -> Option<Arc<Shot>> {
+    if let Some(s) = BORROWED.with(|b| b.borrow().clone()) { return Some(s); }
     CURRENT.lock().ok().and_then(|c| c.clone())
 }
 

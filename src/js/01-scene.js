@@ -99,6 +99,13 @@ const WORK = { scale: 0.25, hold: performance.now() + 2500 };
 const LIN = { value: 1 };                       // HDR light everywhere since v0.62 (0 was the pre-v0.60 overview picture)
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.6, 1.0);
 composer.addPass(bloom);
+// what glows: the first step of the glow makes a smaller picture of the bright spots. It read one point for each small pixel (on Medium one of
+// four by four) and took it or left it, so a small star or a bright pin pulsed as it moved. Now it reads all of them, with a soft limit
+{ const m = bloom.materialHighPassFilter; m.uniforms.uTap = { value: new THREE.Vector2() };
+  m.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; uniform vec2 uTap; varying vec2 vUv;
+    vec3 hot(vec2 o) { vec3 c = texture2D(tDiffuse, vUv + o * uTap).rgb; return c * smoothstep(luminosityThreshold - 0.15, luminosityThreshold + 0.15, dot(c, vec3(0.299, 0.587, 0.114))); }
+    void main() { gl_FragColor = vec4((hot(vec2(-1.0)) + hot(vec2(1.0, -1.0)) + hot(vec2(-1.0, 1.0)) + hot(vec2(1.0))) * 0.25, 1.0); }`;
+  const r = bloom.render.bind(bloom); bloom.render = (g, w, rb, dt, mk) => { const B = bloom.renderTargetBright; m.uniforms.uTap.value.set(0.25 / B.width, 0.25 / B.height); r(g, w, rb, dt, mk); }; }
 // v0.75.7: on Medium the glow is worked out at half the usual resolution (it is a soft blur anyway): about half its
 // graphics card cost, the look barely changes. High and Ultra keep the full glow
 { const bs = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => { const f = typeof QUALITY !== "undefined" && QUALITY === PRESETS.medium ? 0.5 : 1; bs(Math.max(2, Math.round(w * f)), Math.max(2, Math.round(h * f))); }; }
@@ -221,7 +228,7 @@ function skyInit() {
       #include <common>
       #include <logdepthbuf_pars_vertex>
       attribute float size; attribute vec3 color; uniform float uPR; varying vec3 vC;
-      void main() { vC = color; gl_PointSize = size * uPR; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      void main() { float s = size * uPR, z = max(s, 2.8); vC = color * min(1.0, 1.7 * s * s / (z * z)); gl_PointSize = z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `

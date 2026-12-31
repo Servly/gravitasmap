@@ -152,8 +152,8 @@
           '<div class="vs-row2" style="margin:0 0 4px"><button class="vs-btn go" data-do="show">' + esc(tr("vis.btn.show")) + '</button><button class="vs-btn" data-do="copy">' + esc(tr("vis.btn.copy")) + '</button><button class="vs-btn" data-do="back">' + esc(tr("vis.btn.summary")) + "</button></div>" +
           '<div class="vs-sec"><span>' + esc(tr("vis.sec.did")) + "</span><span>" + list.length + "</span></div>" + (acts || '<div class="vs-empty">' + esc(tr("vis.act.none")) + "</div>") +
           '<div class="vs-sec"><span>' + esc(tr("vis.sec.route")) + "</span></div>" +
-          (pv ? '<button class="vs-lnk" data-go="' + (i - 1) + '" title="' + esc(tr("tip.vis.route")) + '"><span>' + esc(tr("vis.route.from")) + "</span><b>" + esc(pv.sys) + "</b><span>" + (D.DIST[i] ? esc(tr("vis.ly", { n: f.n(D.DIST[i]) })) : "") + "</span></button>" : "") +
-          (nx ? '<button class="vs-lnk" data-go="' + (i + 1) + '" title="' + esc(tr("tip.vis.route")) + '"><span>' + esc(tr("vis.route.to")) + "</span><b>" + esc(nx.sys) + "</b><span>" + (D.DIST[i + 1] ? esc(tr("vis.ly", { n: f.n(D.DIST[i + 1]) })) : "") + "</span></button>" : "");
+          (pv ? '<button class="vs-lnk" data-visit="' + (i - 1) + '" title="' + esc(tr("tip.vis.route")) + '"><span>' + esc(tr("vis.route.from")) + "</span><b>" + esc(pv.sys) + "</b><span>" + (D.DIST[i] ? esc(tr("vis.ly", { n: f.n(D.DIST[i]) })) : "") + "</span></button>" : "") +
+          (nx ? '<button class="vs-lnk" data-visit="' + (i + 1) + '" title="' + esc(tr("tip.vis.route")) + '"><span>' + esc(tr("vis.route.to")) + "</span><b>" + esc(nx.sys) + "</b><span>" + (D.DIST[i + 1] ? esc(tr("vis.ly", { n: f.n(D.DIST[i + 1]) })) : "") + "</span></button>" : "");
         var bs = el.querySelectorAll("[data-do]"); setTip(s, bs[0], "tip.vis.show"); setTip(s, bs[1], "tip.vis.copy"); setTip(s, bs[2], "tip.vis.summary");
         return;
       }

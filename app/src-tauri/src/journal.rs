@@ -93,6 +93,8 @@ pub struct Tail {
     /// true while the rest of an over-long line is being thrown away
     skipping: bool,
     look: Instant,
+    /// a newer Journal is there, and the old one is read to its end first (poll)
+    next: Option<PathBuf>,
     pub state: State,
     /// every line applied since the last take(), with whether it came live (false: the past, read as the app started); only when `collect` is on
     pub collect: bool,
@@ -110,6 +112,7 @@ impl Tail {
             buf: Vec::new(),
             skipping: false,
             look: Instant::now() - FIND_EVERY,
+            next: None,
             state: State::default(),
             collect: false,
             taken: Vec::new(),
@@ -136,11 +139,20 @@ impl Tail {
             if self.look.elapsed() >= FIND_EVERY {
                 self.look = Instant::now();
                 if let Some(n) = newest(&folder) {
-                    if self.path.as_ref() != Some(&n) {
+                    if self.path.as_ref() == Some(&n) {
+                        self.next = None;
+                    } else if self.path.is_some() && self.next.as_ref() != Some(&n) {
+                        // the game went on in a new Journal. What it wrote to the old one since the last look is read now, the new one at the next look: never both
+                        // in one, whoever takes the lines (older.rs) counts those of one look to the Journal that is open
+                        self.next = Some(n);
+                        self.look -= FIND_EVERY;
+                    } else {
                         let first = self.path.is_none();
+                        self.next = None;
                         self.path = Some(n.clone());
                         self.pos = 0;
                         self.buf.clear();
+                        self.skipping = false;
                         self.state.file = n.file_name().map(|f| f.to_string_lossy().into_owned());
                         if first {
                             // as the app starts, what is there is the past: it fills the state, it is not "news"
@@ -347,7 +359,7 @@ mod tests {
         f.write_all(line("2026-11-16T03:04:10Z", "\"event\":\"Location\", \"StarSystem\":\"Col 285 Sector VR-E b27-1\", \"Docked\":true, \"StationName\":\"$Raw;\", \"StationName_Localised\":\"Servly Alloys\"").as_bytes()).unwrap();
         f.flush().unwrap();
 
-        let mut t = Tail { folder: Some(dir.clone()), path: None, pos: 0, buf: Vec::new(), skipping: false, look: Instant::now() - FIND_EVERY, state: State::default(), collect: false, taken: Vec::new(), book: false };
+        let mut t = Tail { folder: Some(dir.clone()), path: None, pos: 0, buf: Vec::new(), skipping: false, next: None, look: Instant::now() - FIND_EVERY, state: State::default(), collect: false, taken: Vec::new(), book: false };
         assert!(t.poll(), "the past fills the state");
         assert_eq!(t.state.commander, "Hongark");
         assert_eq!(t.state.system, "Col 285 Sector VR-E b27-1");
@@ -496,6 +508,50 @@ mod tests {
         for _ in 0..3 { t.poll(); }
         assert_eq!(t.state.system, "Survivor");
         println!("byte noise: {n} rounds, reader fine");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The events one look gave, and which Journal was open for them.
+    fn look(t: &mut Tail) -> (Vec<String>, String) {
+        t.look -= FIND_EVERY; // (as if two seconds had passed)
+        t.poll();
+        let seen = t.take().iter().map(|(v, _)| v["event"].as_str().unwrap().to_string()).collect();
+        (seen, t.path.as_ref().unwrap().file_name().unwrap().to_string_lossy().into_owned())
+    }
+
+    /// The game writes its last lines and starts a new Journal between two looks: nothing of the old one is lost, and one look never gives lines of both.
+    #[test]
+    fn the_old_journal_is_read_to_its_end_before_the_new_one() {
+        let (dir, one) = fresh("moves_on");
+        let (two, three) = (dir.join("Journal.2026-11-16T050000.01.log"), dir.join("Journal.2026-11-16T060000.01.log"));
+        let (n1, n2) = ("Journal.2026-11-16T030408.01.log", "Journal.2026-11-16T050000.01.log");
+        let ev = |e: &str| line("2026-11-16T03:04:08Z", &format!("\"event\":\"{e}\""));
+        fs::write(&one, ev("Fileheader")).unwrap();
+        let mut t = Tail::with_folder(dir.clone());
+        t.collect = true;
+        assert_eq!(look(&mut t), (vec!["Fileheader".to_string()], n1.to_string()));
+        let mut f = fs::OpenOptions::new().append(true).open(&one).unwrap();
+        f.write_all((ev("Bounty") + &ev("Shutdown")).as_bytes()).unwrap();
+        fs::write(&two, ev("Fileheader") + &ev("Commander")).unwrap();
+        assert_eq!(look(&mut t), (vec!["Bounty".to_string(), "Shutdown".to_string()], n1.to_string()));
+        t.poll(); // (the very next look, without waiting two seconds)
+        assert_eq!(t.take().len(), 2);
+        assert_eq!(t.state.file.as_deref(), Some(n2));
+        assert_eq!(look(&mut t), (vec![], n2.to_string()), "nothing comes twice");
+        // the newer one is gone again before it was opened: the old one goes on
+        fs::write(&three, ev("Fileheader")).unwrap();
+        assert_eq!(look(&mut t), (vec![], n2.to_string()));
+        fs::remove_file(&three).unwrap();
+        fs::OpenOptions::new().append(true).open(&two).unwrap().write_all(ev("Docked").as_bytes()).unwrap();
+        assert_eq!(look(&mut t), (vec!["Docked".to_string()], n2.to_string()));
+        // the old one is gone, and it ended in a line without an end that was far too long: the new one is read from its first line
+        fs::OpenOptions::new().append(true).open(&two).unwrap().write_all(&vec![b'q'; MAX_LINE + 10]).unwrap();
+        assert_eq!(look(&mut t), (vec![], n2.to_string()));
+        assert!(t.skipping);
+        fs::remove_file(&two).unwrap();
+        fs::write(&three, ev("Fileheader") + &ev("LoadGame")).unwrap();
+        look(&mut t);
+        assert_eq!(look(&mut t), (vec!["Fileheader".to_string(), "LoadGame".to_string()], three.file_name().unwrap().to_string_lossy().into_owned()));
         let _ = fs::remove_dir_all(&dir);
     }
 

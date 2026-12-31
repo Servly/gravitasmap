@@ -394,7 +394,6 @@ const THUMB = { rt: null, out: null, scene: null, cam: null, mat: null, queue: [
 function thumbForget() { for (const u of THUMB.urls) URL.revokeObjectURL(u); THUMB.urls = []; THUMB.queue = []; }   // a new system: free the old pictures
 function thumbInit() {
   if (THUMB.mat) return;
-  bakeInit();
   THUMB.rt = new THREE.WebGLRenderTarget(256, 128, { depthBuffer: false });
   THUMB.sheet = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false });
   THUMB.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); THUMB.scene = new THREE.Scene();
@@ -421,7 +420,7 @@ function thumbInit() {
 function thumbMake(b, cell) {                     // draws into the sheet: true, undefined (picture not loaded yet) or null
   try {
     thumbInit();
-    { const lo = QUALITY === PRESETS.low, t = warm("thumb", THUMB.scene, THUMB.cam), k = lo || warm("bake", BAKE.scene, BAKE.cam); if (!t || !k) return undefined; }   // v0.9: shaders ready first
+    { const lo = QUALITY === PRESETS.low, t = warm("thumb", THUMB.scene, THUMB.cam), k = lo || (bakeInit(), warm("bake", BAKE.scene, BAKE.cam)); /* not on Low: this one shader takes the processor 6 s and more to compile, and Low never uses it */ if (!t || !k) return undefined; }   // v0.9: shaders ready first
     const rec = surfaceRecipe(b), prev = renderer.getRenderTarget(), auto = renderer.autoClear;
     renderer.autoClear = true;
     if (QUALITY === PRESETS.low) {                       // v0.72: Low takes the ready picture, nothing is generated

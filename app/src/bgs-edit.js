@@ -23,6 +23,9 @@
     c.appendChild(mk("p", "note bg-edlegend", tr("bgs.ed.legend")));
     var save = h.tip(mk("button", "btn go", tr("bgs.ed.save")), "tip.bgs.ed.save"), undo = h.tip(mk("button", "btn", tr("bgs.ed.discard")), "tip.bgs.ed.discard"), find = h.tip(mk("input", "txt bg-edfind"), "tip.bgs.ed.find");
     save.type = "button"; undo.type = "button"; find.type = "search"; find.placeholder = tr("bgs.ed.findph");
+    // two look-alike systems that swapped values in the saved snapshots (bgs-twins.js): only looked for when the snapshots changed
+    var tw = BG.twins ? BG.twins.hist(h, function () { return nChanges() > 0 || !!st.editing || st.busy; }, function () { st.force = true; BG.dirty = true; load().then(function () { if (BG.bandChanged) BG.bandChanged(); }); }) : null;
+    if (tw) c.appendChild(tw.el);
     top.appendChild(save); top.appendChild(undo); top.appendChild(find); c.appendChild(top); c.appendChild(msg); c.appendChild(wrap); c.appendChild(body);
     var st = { cols: [], rows: [], cell: {}, orig: {}, flags: {}, pend: {}, pendT: {}, sel: { r: 0, c: 0 }, sig: "", editing: null, busy: false };
 
@@ -45,7 +48,7 @@
         st.cell = {}; st.flags = {}; var names = {};
         list.forEach(function (s, ci) { s.rows.forEach(function (x) { names[x.system] = 1; st.cell[key(ci, x.system)] = x.inf_x10; st.flags[key(ci, x.system)] = x.edited ? "c" : (x.accepted_unchecked || (x.conf != null && x.conf < 0.6 && !x.confirmed)) ? "w" : ""; }); });
         st.rows = Object.keys(names).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
-        st.pend = {}; st.pendT = {}; draw(); updBtns();
+        st.pend = {}; st.pendT = {}; draw(); updBtns(); if (tw) tw.load();
       }).catch(function () { say(tr("bgs.ed.fail"), "err"); });
     }
 
@@ -140,19 +143,21 @@
         if (r && r.ok) { say(tr("bgs.ed.deleted", { n: colName(ci) }), "ok"); st.force = true; BG.dirty = true; load().then(function () { if (BG.bandChanged) BG.bandChanged(); }); } else say((BG.errText && BG.errText(r && r.error)) || tr("bgs.ed.fail"), "err");
       }).catch(function () { say(tr("bgs.ed.fail"), "err"); });
     }
+    // Save and Undo go out when they were pressed: the keyboard goes to what was said, or into the table, not to the top of the page
+    function keep(b) { var had = document.activeElement === b; return function () { var a = document.activeElement; if (!had || a && a !== document.body && a !== b) return; var e = msg.textContent ? msg : wrap; if (e === msg) msg.tabIndex = -1; e.focus({ preventScroll: true }); }; }
     save.onclick = function () {
-      var by = {};
+      var back = keep(save), by = {};
       Object.keys(st.pend).forEach(function (k) { var p = k.split("\u0001"), ci = +p[0], col = st.cols[ci]; (by[col.id] = by[col.id] || { id: col.id, cells: [] }).cells.push({ system: p[1], inf_x10: st.pend[k] }); });
       Object.keys(st.pendT).forEach(function (id) { (by[id] = by[id] || { id: id, cells: [] }).data_utc = st.pendT[id]; });
       var edits = Object.keys(by).map(function (k) { return by[k]; }); if (!edits.length) return;
       st.busy = true; updBtns();
       invoke("bgs_edit", { edits: edits }).then(function (r) {
         st.busy = false;
-        if (r && r.ok) { var n = nChanges(); say(tr("bgs.ed.saved", { n: n }), "ok"); st.pend = {}; st.pendT = {}; st.force = true; BG.dirty = true; load().then(function () { if (BG.bandChanged) BG.bandChanged(); }); if (BG.toast) BG.toast(tr("bgs.ed.saved", { n: n })); }
-        else { say((BG.errText && BG.errText(r && r.error)) || tr("bgs.ed.fail"), "err"); updBtns(); }
-      }).catch(function () { st.busy = false; say(tr("bgs.ed.fail"), "err"); updBtns(); });
+        if (r && r.ok) { var n = nChanges(); say(tr("bgs.ed.saved", { n: n }), "ok"); st.pend = {}; st.pendT = {}; st.force = true; BG.dirty = true; load().then(function () { if (BG.bandChanged) BG.bandChanged(); back(); }); if (BG.toast) BG.toast(tr("bgs.ed.saved", { n: n })); }
+        else { say((BG.errText && BG.errText(r && r.error)) || tr("bgs.ed.fail"), "err"); updBtns(); back(); }
+      }).catch(function (e) { st.busy = false; say((window.GVSecond && GVSecond.said(e)) || tr("bgs.ed.fail"), "err"); updBtns(); back(); });
     };
-    undo.onclick = function () { st.pend = {}; st.pendT = {}; say("", ""); draw(); updBtns(); };
+    undo.onclick = function () { var back = keep(undo); st.pend = {}; st.pendT = {}; say("", ""); draw(); updBtns(); back(); };
     find.oninput = function () { draw(); };
     updBtns(); load(); BG.poll(c, function () { if (!st.editing) load(); }, 3000);
     return c;

@@ -150,6 +150,7 @@
     if (v == null || v === "") v = d[k];
     return v == null || typeof v === "object" ? "" : tidy(String(v));
   }
+  L.val = s;   // (jl-say.js: the History page writes the same values into its sentences)
   // numbers, units, times and days in the app's language, never the PC's (setLoc runs again in L.redraw when the language changes)
   var loc = "en", NF = {}, fT = null, fD = null;
   function setLoc() {
@@ -250,6 +251,15 @@
     return plain(d);
   };
 
+  // the words GRAVITAS itself puts beside the game's values in a row: [event, what the line has in it, the words]. The library's search finds them too.
+  L.shown = function () {
+    var u = function (k) { return tt("logbook.u." + k, { n: " ", a: " ", b: " ", c: " " }).replace(/[:·\s]+/g, " ").trim(); };
+    return [["DockingGranted", '"LandingPad":', u("pad")], ["FSDTarget", '"RemainingJumpsInRoute":', u("jumps")], ["FSSDiscoveryScan", '"BodyCount":', u("bodies")],
+      ["Interdicted", '"Submitted":true', u("submitted")], ["ShieldState", '"ShieldsUp":true', u("up")], ["ShieldState", '"ShieldsUp":false', u("down")],
+      ["Embark", '"Taxi":true', u("taxi")], ["Disembark", '"Taxi":true', u("taxi")], ["ColonisationConstructionDepot", '"ConstructionProgress":', u("built")],
+      ["Missions", '"Active":', u("active")], ["Materials", '"Raw":', u("mats")], ["EngineerProgress", '"Engineers":', u("eng")], ["WingJoin", '"Others":', u("wing")]];
+  };
+
   /* ---------- the list: rows kept here, newest first; Rust is asked for the lines after the last number ---------- */
   // A row (0.9.81): one line, or the same event in a row (logbook.rs). { r: its run (the number of its first line), live, c: its lines
   // (the older ones only counted), lines: the kept ones, newest first }. A line whose run is the top row's joins that row.
@@ -261,6 +271,9 @@
     if (!fT) setLoc();
     return d.toDateString() === new Date().toDateString() ? fT.format(d) : fD.format(d);
   }
+  // the time as the game wrote it, for the tip of a time (the rows show this PC's own)
+  function utc(ts) { var m = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)/.exec(String(ts || "")); return m && H ? H.t("logbook.utc", { t: m[1] + " " + m[2] }) : ""; }
+  function clock(el, ts) { el.textContent = when(ts); el.title = utc(ts); }
   function shownView() { var v = H && H.view(); return v === "hub" || v === "logbook" ? v : ""; }
 
   L.start = function (h) {
@@ -307,6 +320,12 @@
     setLoc();
     var f = document.getElementById("lbFind");
     if (f && H) { f.placeholder = H.t("logbook.find"); f.setAttribute("aria-label", H.t("tip.logbook.find")); }
+    // whose clock the rows use
+    var tools = f && f.parentNode, z = tools && tools.querySelector(".lbtz");
+    if (tools && H) {
+      if (!z) { z = document.createElement("span"); z.className = "note lbtz"; tools.appendChild(z); }
+      z.textContent = H.t("logbook.tz"); z.title = H.t("tip.jl.time.note");
+    }
     draw(null);
   };
 
@@ -327,7 +346,7 @@
   // the row's newest line, how many lines it has, and its tip (again when it grows)
   function paint(li) {
     var row = li._row, d = row.lines[0].d || {}, n = li.querySelector(".lbn"), b = li.querySelector(".lbline");
-    li.querySelector("time").textContent = when(d.timestamp);
+    clock(li.querySelector("time"), d.timestamp);
     li.querySelector("em").textContent = String(d.event || "");
     li.querySelector(".lbtx").textContent = L.line(d);
     n.hidden = row.c < 2; n.textContent = "×" + num(row.c);
@@ -372,7 +391,7 @@
     var d = e.d || {}, li = document.createElement("li");
     li.className = "lbsr";
     li.innerHTML = '<button type="button" class="lbline" aria-expanded="false"><time></time><span class="lbtx"></span></button>';
-    li.querySelector("time").textContent = when(d.timestamp);
+    clock(li.querySelector("time"), d.timestamp);
     li.querySelector(".lbtx").textContent = L.line(d) || String(d.event || "");
     var b = li.firstChild;
     if (H) b.title = H.t("tip.logbook.row");

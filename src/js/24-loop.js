@@ -65,6 +65,7 @@ function paceGap(now) {
   // the page at 60 frames a second for as long as the visitor stayed on the map)
   // v0.99.24: not the page in front: quiet whatever else is going on (a system that failed to load, a fast clock, the first 30 s of quality tuning
   // kept an unfocused page at 60 pictures a second, measured 20 to 60 % of a core). A mouse moving over it or a held key still wakes it.
+  if (SMAP.due) return 1000 / 60;                                 // the System Map was moved: lines and bodies wait for this frame (also when the window is not in front)
   if (!appFocus() && !TOUCH_SCREEN && !fly && !PACE.held.size) return now < PACE.act ? 1000 / 15 : (speed === 0 || speed === 1 || LIVE ? 1000 / 3 : 1000 / 10);
   const busy = now < PACE.act || moving || fly || PACE.held.size || BAKE.queue.length || (!MAPMODE && SKY.rt && SKY.y >= 0 && SKY.y < SKY.W / 2)
     || (QAUTO.on && !MAPMODE && !QAUTO.tried && now - QAUTO.t < 30000) || !(speed === 0 || speed === 1 || LIVE) || !S;
@@ -89,8 +90,8 @@ function labelsTick(now) {
 }
 function frame(now) {
   if (CB.full && CB.el && CB.el.classList.contains("show")) { requestAnimationFrame(frame); return; }   // v0.91: the combat screen covers everything: nothing else is drawn
-  const gap = paceGap(now);
-  if (!REDRAW && now - last < gap - 3) { requestAnimationFrame(frame); return; }
+  rafTick(now); const gap = paceGap(now);
+  if (!REDRAW && now - last < (paceTicks(gap) - 0.5) * RAF.tick) { requestAnimationFrame(frame); return; }
   const lag = fenceLag(now);                                         // v0.78.1: the graphics card is still on earlier frames: wait for it
   if (!REDRAW && FENCE.n >= 3 && lag > 50) { requestAnimationFrame(frame); return; }
   if (gap > 20) PACE.idleAny = true;
@@ -109,7 +110,7 @@ function frame(now) {
   if (MAPL.on && !MAPMODE) { try { maplTick(); } catch (e) {} }
   if (S && MAPMODE) {                         // system map: no 3D drawing at all, only the clock, the panel and the map
     try {
-      computeWorld(simTime);
+      smapFlush(); computeWorld(simTime);
       if (selected && selected.type !== "Star") {                // the panel's starlight readout (in 3D this comes from updateScene)
         const ww = S.stars.map(st => starlightWho(selected, st, S.world)); selected._ecl = ww.map(w => w.vis); selected._eclWho = ww.map(w => w.by);
       }
@@ -178,7 +179,7 @@ function __look(name, dR = 3, az = 35, el = 12) {        // test hook: true scal
   const dir = s.applyAxisAngle(up, az * DEG).addScaledVector(up, Math.tan(el * DEG)).normalize();
   fly = null; controls.target.copy(p); camera.position.copy(p).addScaledVector(dir, b._r * Math.max(1, b.type === "Star" ? 1 : 1) * dR); return "ok";
 }
-window.__gv = { get CB() { return CB; }, get speed() { return speed; }, get OP() { return OP; }, cbView: () => cbView(), cbRemote: v => cbRemote(v), warm, warmed, syncRouteInfo: () => syncRouteInfo(), JRN_CACHE: () => JRN.cache.keys(), get TICK() { return TICK; }, get FENCE() { return FENCE; }, get PREP() { return PREP; }, QAUTO, setQuality, fenceHit, autoCap, look: __look, computeWorld, get S() { return S; }, get SURF() { return SURF; }, get MAPMODE() { return MAPMODE; }, get SMAP() { return SMAP; }, setMap: (on) => setMap(on, false), LS_MM, dist, shortName, relPos, camera, controls, bloom, outPass, LIN, SKY, renderer, beltFly, setTrueScale, get HOVR() { return HOVR; }, get SELR() { return SELR; }, get QUALITY() { return QUALITY; }, PRESETS, QAUTO, WORK, PACE, paceGap, scene, composer, sky, loadSystem, get selected() { return selected; }, select, Sound, structModel, get STRUCT_GLYPH() { return STRUCT_GLYPH; }, THREE, get SYNC() { return SYNC; }, get YAH() { return YAH; }, get PAIR() { return PAIR; }, bakeRequest, DYN, dynTick, prApply, GT, get FPS() { return FPS; }, BAKE };          // test hooks (read-only use)
+window.__gv = { get CB() { return CB; }, get speed() { return speed; }, get OP() { return OP; }, cbView: () => cbView(), cbRemote: v => cbRemote(v), warm, warmed, syncRouteInfo: () => syncRouteInfo(), JRN_CACHE: () => JRN.cache.keys(), get TICK() { return TICK; }, get FENCE() { return FENCE; }, RAF, get PREP() { return PREP; }, QAUTO, setQuality, fenceHit, autoCap, look: __look, computeWorld, get S() { return S; }, get SURF() { return SURF; }, get MAPMODE() { return MAPMODE; }, get SMAP() { return SMAP; }, setMap: (on) => setMap(on, false), LS_MM, dist, shortName, relPos, camera, controls, bloom, outPass, LIN, SKY, renderer, beltFly, setTrueScale, get HOVR() { return HOVR; }, get SELR() { return SELR; }, get QUALITY() { return QUALITY; }, PRESETS, QAUTO, WORK, PACE, paceGap, scene, composer, sky, loadSystem, get selected() { return selected; }, select, Sound, structModel, get STRUCT_GLYPH() { return STRUCT_GLYPH; }, THREE, get SYNC() { return SYNC; }, get YAH() { return YAH; }, get PAIR() { return PAIR; }, bakeRequest, DYN, dynTick, prApply, GT, get FPS() { return FPS; }, BAKE };          // test hooks (read-only use)
 { let q0 = null; try { q0 = localStorage.getItem("gravitas.quality"); } catch (e) {}
   setQuality(PRESETS[q0] ? q0 : SOFT_GL || TOUCH_SCREEN ? "low" : "auto", false);          // v0.77.2: phones and tablets start on Low (View can raise it)
   //          // v0.70: no saved choice: Auto, which starts at Low

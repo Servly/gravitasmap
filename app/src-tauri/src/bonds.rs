@@ -3,13 +3,19 @@
 //! Bonds earned in a wing pay about 7.5 % more than the Journal says (the game's own wing rate, the same as on bounties): that part is kept apart
 //! as an estimate, exactly as the bounty claims do it. Checked against the game: 62,720,000 in bonds + 4,512,000 (7.5 % of the 60,160,000 earned in a wing)
 //! = 67,232,000, what the Claims panel showed.
+use crate::claims::older::{is_legacy, name_in, read_pieces, who_is, Ask, Disk, Got, Page, Past, Seen, Who, HEAD_LINES};
+use memchr::{memchr, memmem, memrchr};
+use regex::bytes::Regex;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::LazyLock;
 
 const BONUS: f64 = 0.075;
 const TAGS: [&str; 7] = ["FactionKillBond", "CapShipBond", "RedeemVoucher", "WingJoin", "WingAdd", "WingLeave", "LoadGame"];
+const MONEY: [&str; 3] = ["FactionKillBond", "CapShipBond", "RedeemVoucher"];
+/// a longer line is not a Journal line
+const MAX_LINE: usize = 1_000_000;
 
 fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
@@ -91,43 +97,54 @@ impl Book {
     }
 }
 
-fn journals(folder: &Path) -> Vec<PathBuf> {
-    crate::journal::journal_files(folder)
-}
-
-fn has(ln: &[u8], pat: &[u8]) -> bool {
-    ln.windows(pat.len()).any(|w| w == pat)
-}
-
-/// Whose Journal this is: (CMDR, legacy game). Legacy and Odyssey Journals of one CMDR are different money (like claims.rs events_of).
-fn who_of(path: &Path) -> (Option<String>, Option<bool>) {
-    let (mut cmdr, mut legacy): (Option<String>, Option<bool>) = (None, None);
-    let Ok(t) = std::fs::read(path) else { return (cmdr, legacy) };
-    for ln in t.split(|b| *b == b'\n').take(40) {
-        let head = legacy.is_none() && has(ln, b"\"Fileheader\"");
-        let who = cmdr.is_none() && (has(ln, b"\"Commander\"") || has(ln, b"\"LoadGame\""));
+/// Whose Journal this is, from its first lines: (CMDR, legacy game). Legacy and Odyssey Journals of one CMDR are different money (like claims.rs read_events).
+fn who_in(head: &[u8]) -> Who {
+    let (mut cmdr, mut legacy): Who = (None, None);
+    for ln in head.split(|b| *b == b'\n').take(HEAD_LINES) {
+        let head = legacy.is_none() && memmem::find(ln, b"\"Fileheader\"").is_some();
+        let who = cmdr.is_none() && (memmem::find(ln, b"\"Commander\"").is_some() || memmem::find(ln, b"\"LoadGame\"").is_some());
         if !head && !who { continue; }
         let Ok(e) = serde_json::from_slice::<Value>(ln.trim_ascii()) else { continue };
         match s_of(&e, "event") {
-            "Fileheader" if legacy.is_none() => legacy = Some(matches!(s_of(&e, "gameversion").split('.').next().unwrap_or(""), "1" | "2" | "3")),
-            "Commander" | "LoadGame" if cmdr.is_none() => {
-                let n = s_of(&e, "Name");
-                let n = if n.is_empty() { s_of(&e, "Commander") } else { n };
-                if !n.is_empty() { cmdr = Some(n.to_string()); }
-            }
+            "Fileheader" if legacy.is_none() => legacy = Some(is_legacy(s_of(&e, "gameversion"))),
+            _ if cmdr.is_none() && !name_in(&e).is_empty() => cmdr = Some(name_in(&e).to_string()),
             _ => {}
         }
     }
-    (cmdr, legacy)
+    who_is(cmdr, legacy)
 }
 
-/// The bond lines of the game's own money in order, with the line of a new Journal file between files (the wing state starts fresh there).
+fn who_of(path: &Path, buf: &mut Vec<u8>) -> std::io::Result<Who> {
+    let mut who = (None, None);
+    read_pieces(path, buf, |head| { who = who_in(head); false }, |_| {})?;
+    Ok(who)
+}
+
+/// The bond lines of one piece of a Journal. The whole piece is searched at once for the names in TAGS, only the lines that hold one are looked at.
+fn lines_in(piece: &[u8], tags: &Regex, out: &mut Vec<Value>) {
+    let mut at = 0;
+    while let Some(m) = tags.find_at(piece, at) {
+        let start = memrchr(b'\n', &piece[..m.start()]).map_or(0, |i| i + 1);
+        let end = memchr(b'\n', &piece[m.end()..]).map_or(piece.len(), |i| m.end() + i);
+        at = (end + 1).min(piece.len());
+        let ln = &piece[start..end];
+        if ln.len() <= MAX_LINE {
+            if let Ok(e) = serde_json::from_slice::<Value>(ln.trim_ascii()) {
+                // (of a line that is no money only its name matters: a LoadGame line is long)
+                out.push(if MONEY.contains(&s_of(&e, "event")) { e } else { json!({"event": s_of(&e, "event")}) });
+            }
+        }
+        if at >= piece.len() { break; }
+    }
+}
+
+/// The bond lines of the game's own money in order, with the line of a new Journal file before each one's (the wing state starts fresh there).
 /// Money lines at or before the Claims reset line stop counting, like the bounty claims do (Burak's friend, 25 Nov: a bond came back after a reset).
 pub fn replay<'a>(events: impl IntoIterator<Item = &'a Value>, base: &str) -> Book {
     let mut book = Book::default();
     let base_t = crate::host::parse_ts(base);
     for e in events {
-        let money = matches!(s_of(e, "event"), "FactionKillBond" | "CapShipBond" | "RedeemVoucher");
+        let money = MONEY.contains(&s_of(e, "event"));
         if money && !base.is_empty() {
             let ts = s_of(e, "timestamp");
             // times, not text, the text only when one of them does not parse
@@ -139,75 +156,96 @@ pub fn replay<'a>(events: impl IntoIterator<Item = &'a Value>, base: &str) -> Bo
     book
 }
 
-/// Every Journal but `skip` (the newest, which the live feed owns), oldest first, this CMDR's only.
-pub fn scan(folder: &Path, skip: Option<&Path>) -> Book {
-    replay(scan_events(folder, skip).iter(), "")
+/// The line a new Journal starts with, put before the lines of each one.
+static START: LazyLock<Value> = LazyLock::new(|| json!({"event": "Fileheader"}));
+
+/// Tests: every Journal but `newest` (the live feed's), oldest first, this CMDR's only.
+#[cfg(test)]
+pub fn scan(folder: &Path, newest: Option<&Path>) -> Book {
+    replay(scan_events(folder, newest).iter(), "")
+}
+#[cfg(test)]
+pub fn scan_events(folder: &Path, newest: Option<&Path>) -> Vec<Value> {
+    let files: Vec<PathBuf> = crate::journal::journal_files(folder).into_iter().filter(|p| newest != Some(p.as_path())).collect();
+    let g = lines_of(&files, newest, None, &mut Disk::new("bonds", false)).unwrap();
+    g.pages.into_iter().flat_map(|p| std::iter::once(START.clone()).chain(p.lines)).collect()
 }
 
-pub fn scan_events(folder: &Path, skip: Option<&Path>) -> Vec<Value> {
-    let files = journals(folder);
-    let mine = skip.map(who_of).filter(|w| w.0.is_some()).or_else(|| files.last().map(|p| who_of(p)));
-    let tags: Vec<Vec<u8>> = TAGS.iter().map(|t| format!("\"{t}\"").into_bytes()).collect();
-    let mut out: Vec<Value> = Vec::new();
-    for p in files {
-        if skip.map(|s| s.file_name() == p.file_name()).unwrap_or(false) {
-            continue;
+/// The older Journals' bond lines, for older.rs: `ask.upto` (the newest Journal, the live feed's) left out.
+fn read_older(ask: &Ask) -> Result<Got, String> {
+    lines_of(&ask.files()?, Some(&ask.upto), ask.mine.clone(), &mut Disk::new(ask.kind, ask.quiet))
+}
+
+/// The bond lines of `files` (oldest first), a page for each Journal, and whose they are: `mine`, else the CMDR of the newest Journal that names one, `newest` first.
+/// A Journal names nobody until the game is past its main menu (about 44 s after its first line), and the ones of a start that never got there never do.
+/// Each Journal is opened once and read once, in pieces; of another CMDR's only the first piece.
+fn lines_of(files: &[PathBuf], newest: Option<&Path>, mut mine: Option<Who>, disk: &mut Disk) -> Result<Got, String> {
+    let mut g = Got::default();
+    let mut buf = Vec::new();
+    for (same, p) in newest.map(|p| (true, p)).into_iter().chain(files.iter().rev().map(|p| (false, p.as_path()))) {
+        if !same && mine.is_some() {
+            break;
         }
-        if let Some(m) = &mine {
-            let w = who_of(&p);
-            if w.0.is_some() && &w != m {
-                continue;
-            }
-        }
-        if crate::journal::too_big(&p) { continue; }
-        let Ok(bytes) = std::fs::read(&p) else { continue };
-        out.push(json!({"event": "Fileheader"}));
-        for ln in bytes.split(|b| *b == b'\n') {
-            if ln.len() > 1_000_000 || !tags.iter().any(|t| has(ln, t)) {
-                continue;
-            }
-            if let Ok(e) = serde_json::from_slice::<Value>(ln.trim_ascii()) {
-                out.push(e);
-            }
+        if let Seen::Read(w) = disk.read(p, |p| who_of(p, &mut buf))? {
+            if same { g.newest = w.clone(); }
+            if mine.is_none() && w.0.is_some() { mine = Some(w); }
         }
     }
-    out
+    let tags = Regex::new(&format!("\"(?:{})\"", TAGS.join("|"))).unwrap();
+    for p in files {
+        let one = disk.read(p, |p| {
+            let (mut lines, mut who, mut other) = (Vec::new(), (None, None), false);
+            read_pieces(p, &mut buf, |head| {
+                who = who_in(head);
+                other = who.0.is_some() && mine.as_ref().is_some_and(|m| *m != who);
+                !other
+            }, |piece| lines_in(piece, &tags, &mut lines))?;
+            Ok((lines, who))
+        })?;
+        g.pages.push(match one {
+            Seen::Gone => continue,
+            Seen::Held => Page::new(p),
+            Seen::Read((lines, who)) => {
+                // of the lines that are no money only a change of the wing state is kept: they are two thirds of all, and every one stays in memory
+                let mut wing = false; // (a new Journal starts out of a wing, see START)
+                let lines = lines.into_iter().filter(|e| match s_of(e, "event") {
+                    ev if MONEY.contains(&ev) => true,
+                    "WingJoin" | "WingAdd" => !std::mem::replace(&mut wing, true),
+                    "WingLeave" | "LoadGame" | "Fileheader" => std::mem::replace(&mut wing, false),
+                    _ => false,
+                }).collect();
+                Page::read(p, who, lines)
+            }
+        });
+    }
+    g.who = mine;
+    Ok(g)
 }
 
 #[derive(Default)]
 pub struct Bonds {
-    old: Option<Vec<Value>>,
-    rx: Option<Receiver<Vec<Value>>>,
+    past: Past,
     base: String,
-    started: bool,
-    now: Vec<Value>,
     rev: u64,
     cache: Option<(u64, bool, Value)>,
 }
 
 impl Bonds {
-    /// Reads the older Journals on a thread of its own (once); until it answers, only the newest Journal's bonds show.
+    /// Told at every look which Journal is the newest one, before its lines are fed: the Journals before it are read in the background (older.rs).
+    /// Until that is done only the newest Journal's bonds show.
     pub fn start(&mut self, folder: Option<&Path>, newest: Option<&Path>) {
-        if self.started {
-            return;
+        if self.past.start(folder, newest, "bonds", read_older) {
+            self.rev += 1;
         }
-        let Some(folder) = folder else { return };
-        self.started = true;
-        let (folder, newest) = (folder.to_path_buf(), newest.map(Path::to_path_buf));
-        let (tx, rx) = channel();
-        self.rx = Some(rx);
-        std::thread::Builder::new()
-            .name("GRAVITAS bonds".into())
-            .spawn(move || {
-                let _ = tx.send(scan_events(&folder, newest.as_deref()));
-            })
-            .ok();
     }
 
     pub fn feed(&mut self, e: &Value) {
+        if self.past.note(e) {
+            self.rev += 1; // (another CMDR than the older Journals were read for)
+        }
         let ev = s_of(e, "event");
         if TAGS.contains(&ev) || ev == "Fileheader" {
-            self.now.push(e.clone());
+            self.past.now.push(e.clone());
             self.rev += 1;
         }
     }
@@ -221,25 +259,38 @@ impl Bonds {
     }
 
     fn poll(&mut self) {
-        if let Some(rx) = &self.rx {
-            if let Ok(b) = rx.try_recv() {
-                self.old = Some(b);
-                self.rx = None;
-                self.rev += 1;
-            }
+        if self.past.step() {
+            self.rev += 1;
         }
     }
 
-    /// {"total": bond money, "bonus": the estimated wing part, "by": [[faction, money]...] biggest first, "ready": the older Journals are read}
+    /// Tests: whether the older Journals are read, and waiting for that.
+    #[cfg(test)]
+    pub fn settled(&self) -> bool {
+        self.past.settled()
+    }
+    #[cfg(test)]
+    pub fn wait_for_old(&mut self) {
+        for _ in 0..4000 {
+            self.poll();
+            if self.settled() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// {"total": bond money, "bonus": the estimated wing part, "by": [[faction, money]...] biggest first, "ready": false while the older Journals are being read for the
+    /// first time (or will be again in a moment): the total is not the whole one yet}
     pub fn view(&mut self) -> Value {
         self.poll();
-        let ready = self.old.is_some();
+        let ready = !self.past.reading();
         if let Some((r, rd, v)) = &self.cache {
             if *r == self.rev && *rd == ready {
                 return v.clone();
             }
         }
-        let book = replay(self.old.iter().flatten().chain(self.now.iter()), &self.base);
+        let book = replay(self.past.parts().flat_map(|(_, lines)| std::iter::once(&*START).chain(lines)), &self.base);
         let mut by: Vec<(String, i64)> = book.by.values().filter(|b| b.base > 0).map(|b| (b.name.clone(), b.base)).collect();
         by.sort_by(|a, b| b.1.cmp(&a.1));
         let total: i64 = by.iter().map(|b| b.1).sum();
@@ -249,6 +300,10 @@ impl Bonds {
         v
     }
 }
+
+#[cfg(test)]
+#[path = "bonds_scan_tests.rs"]
+mod scan_tests;
 
 #[cfg(test)]
 mod tests {

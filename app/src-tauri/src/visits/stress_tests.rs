@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn rss_mb() -> u64 {
-    use sysinfo::{ProcessesToUpdate, System};
-    let pid = sysinfo::get_current_pid().unwrap();
-    let mut sys = System::new();
-    sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-    sys.process(pid).map(|p| p.memory() / (1024 * 1024)).unwrap_or(0)
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let mut m = PROCESS_MEMORY_COUNTERS::default();
+    unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut m, std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32).unwrap(); }
+    m.WorkingSetSize as u64 / (1024 * 1024)
 }
 
 /// (year, month, day) of a day number counted from 1970-01-01

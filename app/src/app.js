@@ -20,9 +20,10 @@
     return fetch("lang/" + code + ".json").then(function (r) { return r.json(); }).catch(function () { return {}; });
   }
   function t(key, vars) {
-    var s = dict[key]; if (s == null) s = en[key]; if (s == null) s = key;
+    var s = window.GVSecond && GVSecond.far ? dict["far." + key] || en["far." + key] : null;   // (on a second screen "this PC" would be the wrong one)
+    if (s == null) s = dict[key]; if (s == null) s = en[key]; if (s == null) s = key;
     if (vars) s = s.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; });
-    return s;
+    return window.GVSecond && GVSecond.near ? s + GVSecond.more(key) : s;
   }
   function applyLang() {
     document.documentElement.lang = lang.slice(0, 2);
@@ -30,7 +31,7 @@
     $$("[data-i18n-title]").forEach(function (e) { e.title = t(e.dataset.i18nTitle); });
     $("#ribbon").textContent = t("ribbon") + " \u00b7 v" + version;
     $("#ver").textContent = t("about.version", { v: version });
-    renderHello(); renderModes(); renderLangs(); renderLog(); if (window.JL) JL.relang(); renderChip(); renderSyncCard(); renderAbout(); buildPages(); var uc = $("#updCard"); if (uc) { uc._built = false; renderUpdates(); }
+    renderHello(); renderModes(); renderLangs(); renderLog(); if (window.JL) JL.relang(); renderChip(); renderSyncCard(); if (window.GVSecond) GVSecond.relang(); renderAbout(); buildPages(); var uc = $("#updCard"); if (uc) { uc._built = false; renderUpdates(); }
     requestAnimationFrame(moveInd);
   }
   function setLang(code) {
@@ -92,7 +93,7 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ["hub", "map", "slingshot", "combat", "thargoid", "debrief", "pvp", "foot", "bgs", "visits", "instance", "waypoints", "logbook", "sync", "keys", "prefs", "about"];
+  var VIEWS = ["hub", "map", "slingshot", "combat", "thargoid", "debrief", "pvp", "foot", "bgs", "visits", "instance", "waypoints", "mining", "logbook", "sync", "live", "second", "keys", "prefs", "about"];
   function moveInd() {
     var b = $(".nav.on"), r = $("#rail"), p = $("#pill"); if (!b) return;
     var br = b.getBoundingClientRect(), rr = r.getBoundingClientRect();
@@ -102,9 +103,9 @@
   // Favourites (0.9.81): under Modes the left menu shows only the favourites, in the player's own order (drag a button, or Alt+arrow keys).
   // A star on a card adds one (at the end) or takes it away. Only what has a page and works gets a star: not the map's tools, not the
   // planned On Foot (its button shows only while its page is open). Kept in localStorage gv_favs (an empty list is kept too).
-  var FAV = ["map", "slingshot", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "waypoints", "logbook"];   // (our order, for the ones that are not favourites)
+  var FAV = ["map", "slingshot", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "waypoints", "mining", "logbook"];   // (our order, for the ones that are not favourites)
   var FAV_START = ["map", "combat", "thargoid", "instance", "bgs", "visits"];
-  var RAIL_REST = ["foot"];
+  var RAIL_REST = ["foot", "live", "second"];
   function favs() {
     var o = store.get("favs", null); if (!Array.isArray(o)) return FAV_START.slice();
     return GVSep.tidy(o.filter(function (v, i) { return GVSep.is(v) || (FAV.indexOf(v) >= 0 && o.indexOf(v) === i); }));   // (a line may come many times: railsep.js)
@@ -265,14 +266,18 @@
     if ((v === "hub" || v === "logbook") && window.GVL) GVL.poke();   // (the Logbook asks Rust only while one of these two shows)
     if (window.JL) JL.view(v);   // (the Detailed Logbook runs only while its own tab shows)
     if (v === "waypoints" && window.GVWp) GVWp.show();   // (the list and the live position are read when the page opens; while it shows it asks again by itself)
+    else if (window.GVWp && GVWp.left) GVWp.left();   // (Add Place or an outline on its map does not wait there for a click or a key)
+    if (window.GVMine) GVMine[v === "mining" ? "show" : "left"]();   // (the Mining page looks at the newest Journal only while it shows)
+    if (window.GVSecond) GVSecond.view(v);   // (Second Screen: its page and card ask Rust only while they show; on a second screen a line on top of the page)
     if (v === "slingshot" && window.GVSling) GVSling.show();   // (asks once on opening; after that Rust says when something changes)
   }
   // 0.9.81: Map opens the GRAVITAS MAP window at once (no page between). Its page (#v-map) is now the Overlay page, opened by the Overlay
   // button on the Map card: the rail's Map button stays lit there, because the page belongs to the map
   function openMap() { toast(t("toast.map")); if (invoke) invoke("map_open_site", { mode: null }); }
   $$(".nav").forEach(function (b) { b.addEventListener("click", function () { if (b.dataset.view === "map") openMap(); else go(b.dataset.view); }); });
-  // any button with data-go jumps to that page (the Key Bindings button on the mode pages)
-  document.addEventListener("click", function (e) { var g = e.target.closest && e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
+  // any button with data-go jumps to that page (the Key Bindings button on the mode pages). A name that is no page is left alone: a button of another
+  // part that carries a number there (a line, a stop) must not throw the player to Modes
+  document.addEventListener("click", function (e) { var g = e.target.closest && e.target.closest("[data-go]"), v = g && g.dataset.go; if (v && (VIEWS.indexOf(v) >= 0 || v === "updates")) go(v); });
 
   /* ---------- modes ---------- */
   var ICON = {
@@ -289,6 +294,7 @@
     bgs: '<path d="M3 20V9M9 20V4M15 20v-8M21 20V7"/><path d="M2 20h20"/>',
     visits: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 8v4.2l2.8 1.8"/>',
     instance: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/>',
+    mining: '<path d="M4 20.5L15 9"/><path d="M8.5 4.5c5-1.8 10 1 11.5 7-2.3-2.7-4.5-3.9-6.8-4.2z"/>',
     waypoints: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'
   };
   // the home screen in blocks (0.9.81). What each card is today: "ready" (works now: the map and its tools open in the GRAVITAS MAP window,
@@ -297,10 +303,11 @@
     ["map", [["map", "ready"], ["slingshot", "plain"], ["collisions", "ready"], ["sono", "ready"], ["lenses", "ready"]]],
     ["fight", [["combat", "plain"], ["thargoid", "plain"], ["pvp", "preview"], ["debrief", "plain"]]],
     ["foot", [["foot", "planned"]]],
-    ["intel", [["instance", "plain"], ["bgs", "plain"], ["visits", "plain"], ["waypoints", "plain"]]]
+    ["mining", [["mining", "plain"]]],
+    ["intel", [["instance", "plain"], ["bgs", "plain"], ["visits", "plain"], ["waypoints", "plain"]]]   // (last: the Logbook box under the cards belongs to it)
   ];
   var TOOL = { collisions: "coll", sono: "sono", lenses: "lenses" };   // the tools of the GRAVITAS MAP window
-  var PAGE = { slingshot: "slingshot", combat: "combat", thargoid: "thargoid", debrief: "debrief", pvp: "pvp", foot: "foot", bgs: "bgs", visits: "visits", instance: "instance", waypoints: "waypoints" };
+  var PAGE = { slingshot: "slingshot", combat: "combat", thargoid: "thargoid", debrief: "debrief", pvp: "pvp", foot: "foot", bgs: "bgs", visits: "visits", instance: "instance", waypoints: "waypoints", mining: "mining" };
   function renderModes() {
     var g = $("#modes"); g.innerHTML = ""; var i = 0;
     GROUPS.forEach(function (grp) {
@@ -341,6 +348,7 @@
   // the Logbook box on the home screen opens the Logbook page
   (function () { var b = $("#lbBox"); if (!b) return; b.addEventListener("click", function () { go("logbook"); });
     b.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("logbook"); } }); })();
+  if (window.GVSecond) GVSecond.start({ t: t, invoke: invoke, go: go, toast: toast, words: applyLang });   // (starts nothing by itself)
   if (window.GVL) GVL.start({ t: t, invoke: invoke, view: function () { return cur; }, lang: function () { return lang; } });   // (lang: its times and numbers, never the PC's)
   if (window.JL) JL.start({ t: t, invoke: invoke, view: function () { return cur; }, lang: function () { return lang; } });   // (the Detailed Logbook: starts nothing until its tab is opened)
 
@@ -353,7 +361,8 @@
     var on = state && state.game_running, none = state && !state.folder, parts = [];
     parts.push(none ? t("status.nofolder") : on ? t("status.running") : t("status.idle"));
     if (state && state.system) parts.push(t("status.in", { system: state.system }));
-    $("#chipText").textContent = parts.join(" · ");
+    var cut = window.GVSecond ? GVSecond.cut(state) : "";   // (a second screen without its gaming PC: old data never looks live)
+    $("#chipText").textContent = cut || parts.join(" · ");
     $("#dot").className = "dot" + (on ? " on" : "");
     renderSyncCard();
   }
@@ -363,6 +372,7 @@
     var box = $("#sync-main"); if (!box) return;
     var on = !!(state && state.game_running), sys = state && state.system;
     var msg = on ? (sys ? t("hub.sync.on", { system: sys }) : t("hub.sync.on2")) : t("hub.sync.off");
+    if (window.GVSecond) msg = GVSecond.cut(state) || msg;
     if (!box._built) {
       box._built = true; box.innerHTML = "";
       var c = document.createElement("div"); c.className = "card sync rise"; c.style.setProperty("--i", 8);
@@ -373,6 +383,7 @@
     $("h2", box).textContent = t("hub.sync.h"); $("#syncNote").textContent = t("hub.sync.note"); $("#syncSt").textContent = msg;
     $("#syncDot").className = "dot" + (on ? " on" : ""); $("#syncBtn").textContent = t("map.open.btn"); $("#syncBtn").title = t("tip.hub.sync");
     renderDevices();
+    if (window.GVSecond) GVSecond.cards();
   }
   /* ---------- Phones and tablets: the same list as in the GRAVITAS MAP window and on the site. The server holds it, the app asks (pair_status), only while this page shows ---------- */
   // (ok: the last good answer, still shown while the server does not answer for a moment; at: when the server was last asked; stopArm: until when
@@ -470,9 +481,10 @@
         var h = first.offsetHeight; if (h) lbb.style.height = window.matchMedia("(max-width:620px)").matches ? "" : h + "px";
       }).observe(first);
     }
-    $("#hsH").textContent = t("hub.sync.h"); $("#hsSt").textContent = t(on ? "hub.sync.st.on" : "hub.sync.st.off");
+    $("#hsH").textContent = t("hub.sync.h"); $("#hsSt").textContent = (window.GVSecond && GVSecond.cut(state)) || t(on ? "hub.sync.st.on" : "hub.sync.st.off");
     $("#hsDot").className = "dot" + (on ? " on" : ""); $("#hsBtn").textContent = t("hub.sync.btn"); $("#hsBtn").title = t("tip.hub.sync");
     renderHubDev();
+    if (window.GVSecond) GVSecond.cards();
   }
   function renderHubDev() {
     var bar = $("#hdBar"); if (!bar) return;
@@ -574,6 +586,7 @@
     fillPane("map-overview", ["mapoverlay"]);             fillPane("visits-main", ["visits"]);   // (Visits has its own page since 0.9.81)
     fillPane("slingshot-main", ["slingshot", "slwin"]);
     fillPane("waypoints-main", ["wplive", "wpmode", "wpwin", "kbwp"]);   // (0.9.85: the places, then the switches, the two windows and the three keys)
+    fillPane("mining-main", ["mining"]);
     fillPane("instance-main", ["liwin", "lisound", "liinfo"]);   // the two Local Instance windows (the same rows as in Combat > Windows), the warning sound
     fillPane("thargoid-overview", ["thmode", "thwin", "thinfo"]); fillPane("thargoid-past", ["thpast"]);   // (0.9.81: the recordings with a folder button; the GRAVITAS menu keeps threc)
     fillPane("debrief-overview", ["dbmode", "dbwin", "dbbinds"]);   // (the Past debriefs list is not reachable from the UI for now: SEC.dbpast and the db_* commands stay)
@@ -704,7 +717,7 @@
   }
 
   /* ---------- state from the Rust side ---------- */
-  function onState(s) { state = s; renderHello(); renderChip(); if (window.GVL && (cur === "hub" || cur === "logbook")) GVL.poke(); }
+  function onState(s) { state = s; renderHello(); renderChip(); if (window.GVSecond) GVSecond.state(s); if (window.GVL && (cur === "hub" || cur === "logbook")) GVL.poke(); }
   if (listen) listen("journal-state", function (e) { onState(e.payload); });
   // the menu over the game asks the window to open on a page and tab (for example the BGS confirm table)
   if (listen) listen("go-view", function (e) {
@@ -718,5 +731,5 @@
   Promise.all(CODES.map(load)).then(function (all) {
     en = all[0]; CODES.forEach(function (c, i) { NAMES[c] = (all[i] && all[i]._name) || c; });
     return setLang(CODES.indexOf(lang) >= 0 ? lang : "en");
-  }).then(function () { go("hub"); setTimeout(moveInd, 120); setTimeout(checkWhatsNew, 600); });
+  }).then(function () { go((window.GVSecond && GVSecond.first()) || "hub"); setTimeout(moveInd, 120); setTimeout(checkWhatsNew, 600); });
 })();

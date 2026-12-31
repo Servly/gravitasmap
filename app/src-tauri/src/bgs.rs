@@ -25,6 +25,8 @@ pub mod snap;
 pub mod snapstore;
 pub mod timeutil;
 pub mod tpl;
+pub mod twins;
+pub mod twinfix;
 #[cfg(test)]
 mod train;
 #[cfg(test)]
@@ -43,6 +45,12 @@ mod tests6;
 mod tests7;
 #[cfg(test)]
 mod tests8;
+#[cfg(test)]
+mod tests9;
+#[cfg(test)]
+mod tests10;
+#[cfg(test)]
+mod tests12;
 
 use model::{Proposal, Skipped, Snapshot};
 use serde_json::{json, Value};
@@ -172,6 +180,13 @@ pub fn same_scan(o: &Snapshot, taken_utc: &str, pages: usize) -> bool {
     !o.sources.is_empty() && o.taken_utc == taken_utc && o.sources.len() == pages
 }
 
+/// The pictures for "these two names look alike": the word in which the two names differ. They have their own count (40), the question cannot be answered without them.
+fn twin_crops(proposals: &mut [Proposal], imgs: &std::collections::HashMap<String, imgops::Img>) {
+    for c in proposals.iter_mut().flat_map(|p| p.rows.iter_mut()).filter(|c| !c.twins.is_empty()).take(40) {
+        c.crop_twin = imgs.get(&c.file).and_then(|img| crops::crop_png(img, if c.twin_box == [0; 4] { c.name_box } else { c.twin_box }, c.cap_h));
+    }
+}
+
 /// Reads the newest N screenshots (one click, on a worker thread of the command). Returns one proposal per group of pages taken within the window.
 pub fn scan(handoff: bool) -> Value {
     let s = settings::get();
@@ -184,7 +199,7 @@ pub fn scan(handoff: bool) -> Value {
     // the shapes learned from the player's corrections are merged in unless the player switched that off
     let merged;
     let learned_n;
-    let tpl: &tpl::Templates = match names_dir().filter(|_| s.use_learned).map(|d| learn::load(&d)).filter(|l| l.count() > 0) {
+    let tpl: &tpl::Templates = match names_dir().filter(|_| s.use_learned).map(|d| learn::without_swapped_digits(base, learn::load(&d))).filter(|l| l.count() > 0) {
         Some(l) => { learned_n = l.count(); merged = learn::merged(base, &l); &merged }
         None => { learned_n = 0; base }
     };
@@ -242,6 +257,7 @@ pub fn scan(handoff: bool) -> Value {
     }
     // a small crop of every doubted cell (at most 40 rows per scan), made in memory for this answer only
     let mut crops_left = 40usize;
+    twin_crops(&mut proposals, &imgs);
     for p in proposals.iter_mut() {
         for c in p.rows.iter_mut().filter(|c| c.uncertain) {
             if crops_left == 0 { break; }
@@ -294,8 +310,10 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
     let cells = props_get(&s.proposal_id).unwrap_or_default();
     // open rows: uncertain in the scan (or marked by the UI) and not looked at by the player
     let mut open: Vec<u32> = Vec::new();
-    for r in s.rows.iter() {
+    for r in s.rows.iter_mut() {
         let cell = cells.iter().find(|c| r.pos > 0 && c.pos == r.pos);
+        // two look-alike names and no answer: a value typed or looked at does not say which row is which, so the row is still open
+        if cell.map_or(false, |c| !c.twins.is_empty()) && !r.name_ok { r.confirmed = false; }
         if (r.flagged || cell.map_or(false, |c| c.uncertain)) && !r.confirmed { open.push(r.pos); }
     }
     if !open.is_empty() && !accept_flagged {
@@ -312,6 +330,7 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
     // learn from the corrections (only rows the player confirmed)
     let mut learned_add = 0;
     let mut learned_t = names_dir.as_ref().map(|d| learn::load(d));
+    let list = learn::plain_names(names_dir.as_ref().map(|d| names::load(d).names).unwrap_or_default().iter().chain(s.rows.iter().map(|r| &r.system)));
     for r in s.rows.iter_mut() {
         r.system = r.system.split_whitespace().collect::<Vec<_>>().join(" ");
         r.conf = r.conf.clamp(0.0, 1.0);
@@ -320,7 +339,12 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
         if !r.confirmed { continue; }
         let Some(lt) = learned_t.as_mut() else { continue };
         let chars = |t: &str| -> Vec<char> { t.chars().filter(|c| !c.is_whitespace()).flat_map(|c| c.to_uppercase()).collect() };
-        learned_add += learn::learn_cell(lt, tpl::FontKind::Name, &chars(&cell.read_name), &chars(&r.system), &cell.name_glyphs);
+        // A name GRAVITAS chose by itself and the player confirmed for its value ("accept all confident rows") teaches no character in which it could be its twin: when it had the twin's name
+        // (C12-6 for C12-8), the shape of an 8 was learned as a 6. Only a name the player decided teaches everything.
+        let (rd, tr) = (chars(&cell.read_name), chars(&r.system));
+        let decided = (r.name_ok && gates::name_asked(cell)) || snap::norm(&r.system) != snap::norm(&cell.system);
+        let teach = learn::name_lesson(&rd, &tr, decided, &list);
+        learned_add += learn::learn_cell(lt, tpl::FontKind::Name, &rd, &teach, &cell.name_glyphs);
         if let Some(x) = r.inf_x10 {
             let truth: Vec<char> = format!("{}.{}%", x / 10, x % 10).chars().collect();
             learned_add += learn::learn_cell(lt, tpl::FontKind::Inf, &cell.inf.chars().collect::<Vec<_>>(), &truth, &cell.inf_glyphs);
@@ -480,6 +504,14 @@ pub fn edit_in(st: &snapstore::Store, v: &Value) -> Value {
     for (old, s) in plan { match st.replace(&old, s) { Ok(n) => ids.push(n), Err(e) => return err(e) } }
     json!({"ok": true, "ids": ids})
 }
+
+/// Edit table: the pairs of look-alike systems that changed values exactly and came back in the saved snapshots (twinfix.rs). Only reads.
+pub fn twins() -> Value { match store() { Some(st) => twinfix::report(&st, timeutil::now()), None => err("the BGS folder is not available") } }
+
+/// The player said which of the two is right: the two values are swapped in those snapshots, a copy is made first.
+pub fn twins_fix(w: &twinfix::Which, first: bool) -> Value { match store() { Some(st) => twinfix::fix(&st, w, first, timeutil::now()), None => err("the BGS folder is not available") } }
+
+pub fn twins_undo(a: &str, b: &str, stamp: &str) -> Value { match store() { Some(st) => twinfix::undo(&st, a, b, stamp), None => err("the BGS folder is not available") } }
 
 /// Deletes one stored snapshot.
 pub fn delete_snapshot(id: &str) -> Value {

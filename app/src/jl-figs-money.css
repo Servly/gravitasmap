@@ -1,0 +1,26 @@
+/* GRAVITAS Detailed Logbook: the figures Statistics (jl-stats.js) and Credits (jl-credits.js). Every rule sits under .jl. Colours are the theme's. The five numbers on top wear the styles of Merits (jl-pages.css). */
+.jl #jlStatistics, .jl #jlCredits{display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;}
+.jl #jlStatistics[hidden], .jl #jlCredits[hidden]{display: none;}
+/* Statistics: narrow columns, so a figure stands beside its name */
+.jl .st2-top{display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; font-size: 13px; color: var(--dim);}
+.jl .st2-cols{columns: 300px; column-gap: 28px;}
+.jl .st2-g{break-inside: avoid; margin: 0 0 16px;}
+.jl .st2-g h4{margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--cyan);}
+.jl .st2-r{display: flex; align-items: baseline; gap: 6px; padding: 2px 0; font-size: 13px; line-height: 1.35; color: var(--dim);}
+.jl .st2-r span{min-width: 0; overflow-wrap: anywhere;}
+.jl .st2-r i{flex: 1 1 10px; min-width: 10px; border-bottom: 1px dotted var(--line-2); transform: translateY(-3px);}
+.jl .st2-r b{flex: none; max-width: 60%; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere;}
+.jl .st2-r.z b{color: var(--dim); font-weight: 400;}
+.jl #jlStatistics .jm-stats .stat b, .jl #jlCredits .jm-stats .stat b{font-size: 17px; line-height: 1.3; overflow-wrap: normal; word-break: normal;}   /* (a number never breaks inside, its unit may stand on the next line) */
+@media (max-width: 1240px) and (min-width: 981px){.jl #jlStatistics .jm-stats .stat b, .jl #jlCredits .jm-stats .stat b{font-size: 14.5px;} .jl #jlStatistics .jm-stats .stat, .jl #jlCredits .jm-stats .stat{padding-inline: 9px;}}
+@media (max-width: 620px){.jl #jlStatistics .jm-stats .stat b, .jl #jlCredits .jm-stats .stat b{font-size: 13px;} .jl .st2-cols{columns: 1;}}
+/* Credits */
+.jl #crPart{display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;}
+.jl #crPart[hidden]{display: none;}
+.jl .cr-g{padding: 12px 16px;}
+.jl #crC{display: block; width: 100%; height: 170px; margin-top: 10px; border-radius: 8px; outline: 0; touch-action: pan-y;}
+.jl #crC:focus-visible{box-shadow: 0 0 0 1px var(--cyan);}
+.jl .cr-at{margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; text-align: right;}
+.jl #crList .jt-view{height: min(288px, 40vh);}
+.jl .jt-c b.cr-p{color: var(--cyan);}
+.jl .jt-c i.cr-0{font-style: normal; color: var(--dim);}

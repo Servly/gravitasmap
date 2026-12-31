@@ -1,0 +1,21 @@
+/* GRAVITAS Detailed Logbook: the blocks Combat, Missions, Flight and Achievements (jl-figlog.js). The tiles are those of Merits (jl-pages.css). Colours are the theme's. */
+.jl .fl{display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px;}
+.jl .fl[hidden]{display: none;}
+.jl .fl-part{display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;}
+.jl .fl-part[hidden]{display: none;}
+.jl .fl-bar{display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0;}
+.jl .fl-bar .jseg{flex-wrap: wrap; max-width: 100%;}
+.jl .fl-n{margin-left: auto; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap;}
+.jl .fl-list .jt-view{height: min(288px, 40vh);}
+.jl .fl-note{margin: 0; padding: 0 4px;}
+.jl .fl-cr i, .jl .fl .jt-c > i:not([class]){font-style: normal; color: var(--dim);}
+.jl .fl .jh-d{color: var(--dim);}
+.jl .fl .stat small{color: var(--dim); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;}
+/* more than one commander: the chooser never leaves the window */
+.jl .fl .jm-more .jp-l{flex-wrap: wrap; min-width: 0; max-width: 100%;}
+.jl .fl .jm-more .sel{min-width: 0; max-width: 100%;}
+@media (max-width: 760px){.jl .fl .jm-more{grid-column: 1 / -1; flex-flow: row wrap; justify-content: flex-start; align-items: center; gap: 6px 12px;}}
+@media (max-width: 620px){.jl .fl .stat small{display: none;} .jl .fl-bar .segb{padding: 4px 8px; font-size: 12px;}}
+@media (max-height: 640px){.jl .fl-list .jt-view{height: 180px;} .jl .fl-note{display: none;}}
+/* an answer with no line made the whole page as narrow as its text: the blocks need its full width */
+#jlBody { width: 100%; }

@@ -165,5 +165,14 @@
   "rd.team": "Team: {names} · {n} von {total} Abschüssen geteilt",
   "rd.ff": "Vom Spiel erfasstes eigenes Feuer: {n}×",
   "rd.intd": "Interdiction: {what}{who}",
-  "past.none": "Noch keine Gefechte. Nach einem Gefecht wird sein Bericht hier gespeichert (die letzten 30)."
+  "past.none": "Noch keine Gefechte. Nach einem Gefecht wird sein Bericht hier gespeichert (die letzten 30).",
+  "ss.map.cut": "Keine Verbindung zu deinem Spiele-PC. Was du siehst, ist von {time}.",
+  "ss.err.big": "Das ist zu viel, um es vom zweiten Bildschirm zu senden. Es wurde nichts geändert. Mach es an deinem Spiele-PC.",
+  "ss.err.places": "Deine Liste hat 1.000 Orte oder mehr, deshalb fügt der zweite Bildschirm keine neuen hinzu. Lösche zuerst einige oder füge den Ort an deinem Spiele-PC hinzu.",
+  "ss.err.off": "Dein Spiele-PC lässt den zweiten Bildschirm nichts ändern. Schalte es dort auf der Seite Zweiter Bildschirm ein.",
+  "ss.err.cut": "Es gibt keine Verbindung zu deinem Spiele-PC.",
+  "ss.err.much": "Das ist zu viel für den zweiten Bildschirm. Sieh es dir auf deinem Spiele-PC an.",
+  "ss.err.there": "Das geht nur auf deinem Spiele-PC. Mach es dort.",
+  "ss.err.fault": "Dein Spiele-PC konnte das nicht beantworten. Versuche es noch einmal.",
+  "ss.err.version": "Die beiden Geräte haben verschiedene Versionen von GRAVITAS. Aktualisiere GRAVITAS auf beiden, dann gehen die Seiten hier."
 }

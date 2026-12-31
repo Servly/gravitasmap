@@ -17,7 +17,7 @@ const Warp = (() => {
   const cv = document.createElement("canvas"); cv.id = "warp"; document.body.appendChild(cv);
   const txt = document.createElement("div"); txt.id = "warpText"; document.body.appendChild(txt);
   const gl = cv.getContext("webgl", { antialias: false, alpha: false, premultipliedAlpha: false });
-  let prog = null, U = {};
+  let prog = null, U = {}, progUp = null;                         // progUp: takes the program into use once the driver has compiled it
   if (gl) {
     const vs = "attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }";
     const fs = `precision highp float;
@@ -58,15 +58,19 @@ void main(){
   col = mix(col, vec3(1.0), uFlash);
   gl_FragColor = vec4(col, 1.0);
 }`;
-    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(s)); return s; };
-    prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); prog = null; }
-    else {
+    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    // only started here: asking for the result makes the page stand still until the driver is done (0.2 s of every opening, more on a
+    // slow computer). It is asked when a jump draws, and then only if the driver says it is ready (where it can say so)
+    const ext = gl.getExtension("KHR_parallel_shader_compile"), pr = gl.createProgram(), s1 = sh(gl.VERTEX_SHADER, vs), s2 = sh(gl.FRAGMENT_SHADER, fs); gl.attachShader(pr, s1); gl.attachShader(pr, s2); gl.linkProgram(pr);
+    progUp = () => {
+      if (ext && !gl.isContextLost() && !gl.getProgramParameter(pr, ext.COMPLETION_STATUS_KHR)) return;
+      progUp = null; if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(pr), gl.getShaderInfoLog(s1), gl.getShaderInfoLog(s2)); return; }
+      prog = pr;
       gl.useProgram(prog);
       const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       for (const n of ["uRes", "uT", "uZ", "uWarp", "uFlash", "uGlow"]) U[n] = gl.getUniformLocation(prog, n);
-    }
+    };
   }
   const S_ = { speed: 0, speedT: 0, warp: 0, warpT: 0, z: 0, flash: 0, op: 0, opT: 0, glow: 0.1, raf: 0, last: 0 };
   function resize() { const k = Math.min(devicePixelRatio, 1.5) * (QUALITY.pr < 1 ? 0.6 : 1); cv.width = innerWidth * k; cv.height = innerHeight * k; }
@@ -78,6 +82,7 @@ void main(){
     S_.z += S_.speed * dt; S_.flash *= Math.exp(-dt / 0.18);
     cv.style.opacity = S_.op; txt.style.opacity = Math.min(1, S_.op * 1.4);
     if (S_.opT === 0 && S_.op < 0.01) { cv.style.display = txt.style.display = "none"; S_.raf = 0; S_.last = 0; return; }
+    if (progUp) progUp();
     if (prog) {
       gl.viewport(0, 0, cv.width, cv.height);
       gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform1f(U.uT, now / 1000); gl.uniform1f(U.uZ, S_.z);

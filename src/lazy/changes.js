@@ -2,6 +2,17 @@
 // loaded only when the What's new tab opens (21-updates-window.js). tools/changelog.py makes CHANGELOG.md from it.
 // Add a new release at the top of the newest quarter.
 export const CHANGES = [
+  { q: "2027 Q1", rel: [
+    { v: "v0.99.55", k: "minor", d: "1 Jan 2027", t: [
+      "New: Mining on the map. Open a body or a ring and \"What May Be Here\" says which materials it may hold, how likely that is, and what the stations of this system pay for them. The Mining button in the filter bar does it the other way round: choose a material and the bodies and rings that may hold it light up. It is always \"likely\" or \"may be\": only a look on the spot is sure.",
+      "Fixed: the map trembled. Orbit lines, the grid, rings, belts, stars and planet edges now stay calm in the orrery and in the System map, on Low, Medium, High and Ultra.",
+      "Fixed: the sharpness jumped up and down on slower computers, and on 75 Hz screens it went down and stayed down.",
+      "Changed: the map opens faster and with less work for the graphics card and the processor.",
+      "Fixed: in the System map the planets and their lines now move together.",
+      "Fixed: at some window widths the filter bar and the Overview / True Scale switch pushed each other to and fro once a second, which also cost a lot of processor time.",
+      "Changed: the download now offers app 0.9.89: a Mining page, Second Screen (a second Windows computer or tablet shows your gaming PC's GRAVITAS), and one Detailed Logbook page with one search box for everything. The full list is in the app's What's new and in app/CHANGELOG.md on GitHub.",
+    ] },
+  ] },
   { q: "2026 Q4", rel: [
     { v: "v0.99.54", k: "minor", d: "9 Dec 2026", t: [
       "Changed: the download now offers app 0.9.81: a new home screen, a Logbook, Visits and BGS Watch pages, and a lighter app in the background. The full list is in the app's What's new and in app/CHANGELOG.md on GitHub.",

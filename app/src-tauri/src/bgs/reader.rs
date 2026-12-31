@@ -52,6 +52,8 @@ pub struct RowRead {
     pub inf_box: [i64; 4],
     /// the glyph pictures of the name (without spaces) and of the value: (canvas, width in cap heights), kept in memory for learning from corrections
     pub name_glyphs: Vec<(Vec<u8>, f32)>,
+    /// where each glyph of the name is in the picture (the same order as name_glyphs)
+    pub name_spots: Vec<[i64; 4]>,
     pub inf_glyphs: Vec<(Vec<u8>, f32)>,
     pub cap_h: f64,
 }
@@ -161,6 +163,7 @@ pub fn read_screen(img: &Img, tpl: &Templates) -> Option<PageRead> {
             name: nm.text(), name_alts: nm.alternatives(3), name_cost: nm.conf, name_margin: nm.margin,
             inf: inf_text, inf_alts: inf.alternatives(3), inf_cost: inf.conf, inf_margin: inf.margin, inf_x10, star: r.star, reasons,
             inf_agree: inf_b == inf.text(), inf_confusable, inf_alike, inf_b, name_box: bbox(r.name.as_ref()), inf_box: bbox(r.inf.as_ref()),
+            name_spots: r.name.as_ref().map_or(vec![], |s| s.glyphs.iter().map(|g| g.bx).collect()),
             name_glyphs: glyph_data(r.name.as_ref()), inf_glyphs: glyph_data(r.inf.as_ref()), cap_h: r.name.as_ref().map_or(0.0, |s| s.cap_h),
         });
     }

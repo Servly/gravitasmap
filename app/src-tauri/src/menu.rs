@@ -172,6 +172,7 @@ pub fn window_visible() -> bool {
 
 /// Opens the menu if it is closed, closes it if it is open. Called from any thread.
 pub fn request_toggle() {
+    if crate::second::is_screen() { return request_show_main(); } // (no game here to show the menu over)
     if let Some(app) = APP.get() {
         let a = app.clone();
         let _ = app.run_on_main_thread(move || toggle(&a));

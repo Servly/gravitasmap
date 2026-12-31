@@ -8,7 +8,17 @@
   /* ---------- the host (app.js gives t, lang, invoke) and the texts ---------- */
   D.start = function (h) { H = h; U.setLoc(); };
   D.host = function () { return H; };
-  var T = D.T = function (k, v) { return H ? H.t(k, v) : k; };
+  // A text may choose a word by its number: "{n} {n:line|lines}", in Russian three forms (1 строка, 2 строки, 5 строк). The chosen form may have {n} in it.
+  // The numbers come as they are shown ("1,702", "<b>1</b>"), so the digits are taken out of them
+  function form(num, forms) {
+    var x = +String(num).replace(/<[^>]*>/g, "").replace(/\D/g, ""), a = forms.split("|"), i = x === 1 || loc === "fr" && x < 2 ? 0 : 1;
+    if (loc === "ru") { var d = x % 10, h = x % 100; i = d === 1 && h !== 11 ? 0 : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 1 : 2; }
+    return a[Math.min(i, a.length - 1)];
+  }
+  var T = D.T = function (k, v) {
+    if (!H) return k; var s = H.t(k, v);
+    return v && s.indexOf("|") >= 0 ? s.replace(/\{(\w+):([^}]*)\}/g, function (m, n, f) { return v[n] != null ? form(v[n], f) : m; }) : s;
+  };
   D.invoke = function (cmd, args) { return H && H.invoke ? H.invoke(cmd, args || {}) : Promise.reject(new Error("no host")); };
 
   /* ---------- numbers, dates, names in the app's language (never the PC's) ---------- */
@@ -24,15 +34,23 @@
     U.mon = MON; U.monL = MONL; U.wdn = WDN;
   };
   U.mon = MON; U.monL = MONL; U.wdn = WDN;
+  U.loc = function () { return loc; };
   U.n = function (x) { return (NF || (NF = new Intl.NumberFormat(loc))).format(Math.round(x)); };
   U.esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;"; }); };
   U.bytes = function (b) { return b < 1024 ? Math.round(b) + " B" : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(b < 1.05e7 ? 2 : 1) + " MB" : (b / 1073741824).toFixed(2) + " GB"; };
   U.ms = function (x) { return x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : String(Math.round(x)); };
+  // i, I, \u0130 and \u0131 are one letter for a search (the same rule: lines.rs fold_i). Only to compare: the text may get shorter
+  U.low = function (s) { return String(s).toLowerCase().replace(/i\u0307|\u0131/g, "i"); };
   U.p2 = function (x) { return (x < 10 ? "0" : "") + x; };
   U.clock = function (s) { s = Math.max(0, Math.round(s)); return U.p2((s / 3600) | 0) + ":" + U.p2(((s % 3600) / 60) | 0) + ":" + U.p2(s % 60); };
   U.dur = function (min) { min = Math.round(min); return min >= 60 ? T("jl.u.hm", { h: (min / 60) | 0, m: min % 60 }) : T("jl.u.min", { m: min }); };
-  U.date = function (d) { return d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
-  U.hhmm = function (d) { return U.p2(d.getUTCHours()) + ":" + U.p2(d.getUTCMinutes()); };
+  // Every day and time on this page is this PC's own, like the Quick View's and like the names the game gives its files. The game writes UTC in its lines:
+  // that one stands in the tip (U.when) wherever a time is shown.
+  U.date = function (d) { return d.getDate() + " " + MON[d.getMonth()] + " " + d.getFullYear(); };
+  U.hhmm = function (d) { return U.p2(d.getHours()) + ":" + U.p2(d.getMinutes()); };
+  U.hms = function (sec) { var d = new Date(sec * 1000); return U.hhmm(d) + ":" + U.p2(d.getSeconds()); };
+  U.utc = function (sec) { var d = new Date(sec * 1000); return d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear() + ", " + U.p2(d.getUTCHours()) + ":" + U.p2(d.getUTCMinutes()) + ":" + U.p2(d.getUTCSeconds()); };
+  U.when = function (sec) { return sec ? T("jl.time.tip", { here: U.date(new Date(sec * 1000)) + ", " + U.hms(sec), utc: U.utc(sec) }) : ""; };
   // the colours of the kinds of play, from the theme (read again when the theme changes)
   U.pal = function () {
     var cs = getComputedStyle(document.documentElement);
@@ -58,7 +76,7 @@
     { id: "explore", kinds: ["Scan", "FSSDiscoveryScan", "SAASignalsFound", "CodexEntry", "ScanOrganic", "SellExplorationData"] }
   ];
   // events the game writes once at the top or the end of a file, and events that repeat all the time and say little
-  var HEADER = {}, NOISE = {};
+  var HEADER = Object.create(null), NOISE = Object.create(null);
   ["Fileheader", "Commander", "Materials", "Rank", "Progress", "Reputation", "Statistics", "LoadGame", "Loadout", "Missions", "Powerplay", "ShipLocker", "Backpack", "EngineerProgress", "SquadronStartup",
     "StoredShips", "StoredModules", "Continued", "Shutdown", "NewCommander", "ClearSavedGame", "ReservedNewContactDetails", "FCMaterials"].forEach(function (k) { HEADER[k] = 1; });
   ["Music", "FSSSignalDiscovered", "ShipLocker"].forEach(function (k) { NOISE[k] = 1; });
@@ -73,16 +91,16 @@
     var m = /^Journal\.(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})/.exec(nm) || /^Journal\.(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(nm);
     if (!m) return 0;
     var y = +m[1]; if (y < 100) y += 2000;
-    return Date.UTC(y, +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000;
+    return new Date(y, +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000;
   }
-  D.n = 0;
+  D.n = 0; D.nv = 0;   // (nv: moves when a file came or went, not when one grew)
   D.apply = function (L) {
-    var t00 = performance.now(), n0 = L.n.length, i, j, idx = new Array(n0), t0s0 = new Float64Array(n0);
+    var t00 = performance.now(), n0 = L.n.length, i, j, idx = new Array(n0), t0s0 = new Float64Array(n0), had = D.byName || {}, hadN = D.n;
     for (i = 0; i < n0; i++) { idx[i] = i; t0s0[i] = L.t0[i] || nameTime(L.n[i]); }
     idx.sort(function (a, b) { return t0s0[a] - t0s0[b] || a - b; });      // time order (the Journals are named by local start time; the lines carry UTC)
     var n = n0, K = L.kinds.length;
     D.n = n; D.names = new Array(n); D.byName = {}; D.kinds = L.kinds; D.vers = L.vers; D.K = K; D.V = L.vers.length;
-    D.KI = {}; D.kNoise = new Uint8Array(K); D.kHead = new Uint8Array(K); D.kPlay = new Int8Array(K); D.kFam = new Uint8Array(K); D.FAMS = []; var famIdx = {};
+    D.KI = Object.create(null); D.kNoise = new Uint8Array(K); D.kHead = new Uint8Array(K); D.kPlay = new Int8Array(K); D.kFam = new Uint8Array(K); D.FAMS = []; var famIdx = {};
     for (i = 0; i < K; i++) {
       var nm = L.kinds[i], fam = window.GVL ? GVL.fam(nm) : "other", p;
       D.KI[nm] = i; D.kNoise[i] = NOISE[nm] ? 1 : 0; D.kHead[i] = HEADER[nm] ? 1 : 0;
@@ -99,7 +117,7 @@
       i = idx[j]; D.names[j] = L.n[i]; D.byName[L.n[i]] = j;
       var t0 = t0s0[i], t1 = L.t1[i] || t0, d = new Date(t0 * 1000);
       D.t0[j] = t0; D.t1[j] = t1; D.dur[j] = Math.max(0, Math.round((t1 - t0) / MIN)); D.sz[j] = L.sz[i]; D.lines[j] = L.ln[i]; D.ver[j] = L.v[i]; D.odyssey[j] = L.od[i]; D.cmdr[j] = L.cm[i];
-      D.yr[j] = d.getUTCFullYear(); D.mo[j] = d.getUTCMonth(); D.dom[j] = d.getUTCDate(); D.wd[j] = (d.getUTCDay() + 6) % 7;
+      D.yr[j] = d.getFullYear(); D.mo[j] = d.getMonth(); D.dom[j] = d.getDate(); D.wd[j] = (d.getDay() + 6) % 7;   // (this PC's days, like the dates in the files' names)
       D.doy[j] = Math.round((Date.UTC(D.yr[j], D.mo[j], D.dom[j]) - Date.UTC(D.yr[j], 0, 1)) / DAYMS);
       if (D.yr[j] < ymin) ymin = D.yr[j]; if (D.yr[j] > ymax) ymax = D.yr[j];
       tl += L.ln[i]; tb += L.sz[i];
@@ -113,7 +131,8 @@
       D.prof[j] = bv > 0 ? b : 7;
     }
     D.kOff[n] = at;
-    D.totLines = tl; D.totBytes = tb; D.yMin = n ? ymin : new Date().getUTCFullYear(); D.yMax = n ? ymax : D.yMin;
+    if (n !== hadN || D.names.some(function (x) { return had[x] == null; })) D.nv++;
+    D.totLines = tl; D.totBytes = tb; D.yMin = n ? ymin : new Date().getFullYear(); D.yMax = n ? ymax : D.yMin;
     D._rates = null; D.ms = performance.now() - t00;
     D.jsBytes = [D.t0, D.t1, D.dur, D.sz, D.lines, D.ver, D.odyssey, D.cmdr, D.yr, D.mo, D.dom, D.wd, D.doy, D.prof, D.kOff, D.kK, D.kC].reduce(function (s2, a2) { return s2 + a2.byteLength; }, 0) + D.names.reduce(function (s2, x) { return s2 + x.length + 24; }, 0);
     // the versions, in the order they first show up in time
@@ -145,6 +164,81 @@
   };
   // the question's kinds as the flags the lens and the directory use
   D.kindsOf = function (names) { var f = new Uint8Array(D.K || 1); (names || []).forEach(function (x) { if (D.KI[x] != null) f[D.KI[x]] = 1; }); return f; };
+
+  /* ---------- the words of a question ---------- */
+  // a day as this page writes it ("28 Dec 2026") as the game writes one, 2026-12-28
+  function days(tx) {
+    return tx.replace(/(^|\s)(\d{1,2})\.?\s+([^\s\d.,]+)\.?\s+(20\d\d),?(?=\s|$)/g, function (m, a, d, name, y) {
+      var same = function (x) { return x.toLowerCase() === name.toLowerCase(); }, i = MON.findIndex(same); if (i < 0) i = MONL.findIndex(same);
+      return i < 0 || +d < 1 || +d > 31 ? m : a + y + "-" + U.p2(i + 1) + "-" + U.p2(+d);
+    });
+  }
+  // A letter or a digit on its own ("3" in "Sol 3") is only looked for where it stands alone. One Chinese, Japanese or Korean sign is a word like any other
+  // (the same rules: lines.rs Word)
+  D.alone = function (w) { return /^[\p{L}\p{N}]$/u.test(w) && w.codePointAt(0) < 0x2E80; };
+  D.aloneRe = function (x) { return "(?<![A-Za-z0-9\\u{80}-\\u{10FFFF}]|\\d\\.)" + x + "(?![A-Za-z0-9\\u{80}-\\u{10FFFF}]|\\.\\d)"; };
+  D.inText = function (tx, w) { return D.alone(w) ? new RegExp(D.aloneRe(D.anyI(w)), "iu").test(tx) : U.low(tx).indexOf(U.low(w)) >= 0; };
+  D.anyI = function (x) { return x.replace(/[iI\u0130\u0131]/g, "[iI\u0130\u0131]"); };
+  // the typed text as words (at most MAXW), and what is left out of it. A number written with spaces (24 000 000) is one word. `every`: something else is asked too,
+  // or the player pressed Enter: a single letter or digit is then looked for as well. Alone, while one types, it is not (`one`): it is the beginning of a word
+  var MAXW = 8;
+  D.typed = function (tx, every) {
+    var all = days(String(tx)).replace(/(^|\s)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?=\s|$)/g, function (m, a, b) {
+      var g = b.split(/[ \u00a0\u202f]/); return g.length > 2 || g[1] === "000" ? a + g.join("") : m;
+    }).split(/\s+/).filter(function (w, i, a) { return w && a.indexOf(w) === i; });
+    var big = function (w) { return Array.from(w).length > 1 || /^[\p{L}\p{N}]$/u.test(w) && !D.alone(w); }, some = every || all.some(big), words = all.filter(function (w) { return big(w) || some && D.alone(w); });
+    return { words: words.slice(0, MAXW), one: some ? "" : all.filter(D.alone).join(" "), left: all.filter(function (w) { return !big(w) && !D.alone(w); }).concat(words.slice(MAXW)) };
+  };
+  D.words = function (tx) { return D.typed(tx).words; };
+  // the find box of the reading room looks for its text as one, but a day and a time are two words
+  D.findWords = function (s) { var w = D.typed(s); return w.words.length && !w.left.length && w.words.every(function (x) { return D.isClock(x) || D.isUtc(x); }) ? w.words : [s]; };
+
+  /* a typed time or day is looked for on this PC's clock too, which is the one the page shows. Rust is sent that clock: when it changed and how far ahead of UTC
+     it was, reckoned from the very Date that draws the times, so what is found and what is shown never differ (summer time, half hours, another zone) */
+  D.isClock = function (w) { return /^[\dTt:-]+$/.test(w) && /\d[:-]|:\d|[Tt][0-2]/.test(w); };   // (the same rule: ask.rs clock_word. "16:" and "T16" too, not "-12", "16t" or "T7")
+  D.isUtc = function (w) { return /z$/i.test(w) && D.isClock(w.slice(0, -1)); };   // ("23:59Z": the game's own clock, as it stands in the line. ask.rs utc_word)
+  // the moment of a line on this PC's clock, written as the game writes a time: a typed day or time is looked for in it
+  D.stamp = function (sec) { var d = new Date(sec * 1000); return d.getFullYear() + "-" + U.p2(d.getMonth() + 1) + "-" + U.p2(d.getDate()) + "T" + U.hms(sec); };
+  D.zone = function (words) {
+    if (!(words || []).some(D.isClock)) return null;
+    var DAY = 86400, off = function (s) { return -60 * new Date(s * 1000).getTimezoneOffset(); }, s = Date.UTC(2014, 0, 1) / 1000, end = Date.now() / 1000 + 400 * DAY, now = off(s), out = [[s, now]], a, b, m;
+    while (s < end) {
+      if (off(s + DAY) === now) { s += DAY; continue; }
+      a = s; b = s + DAY; while (b - a > 1) { m = Math.floor((a + b) / 2); if (off(m) === now) a = m; else b = m; }
+      s = b; now = off(b); out.push([b, now]);
+    }
+    return out;
+  };
+  // the time of a line, with the typed time lit (a typed day lights the whole time: the day stands in its tip)
+  D.clockHtml = function (sec, words) {
+    if (!sec) return "–";
+    var t = U.hms(sec), ws = (words || []).filter(D.isClock); if (!ws.length) return t;
+    var here = D.stamp(sec), lit = [], out = "", i, k, at, end;
+    for (k = 0; k < ws.length; k++) {
+      at = here.indexOf(ws[k].toUpperCase()); if (at < 0) return t;   // (all of them or none, as in Rust)
+      for (; at >= 0; at = here.indexOf(ws[k].toUpperCase(), at + 1)) { end = at + ws[k].length; if (end <= 11) { if (ws.length === 1) { at = 11; end = 19; } else continue; } for (i = Math.max(11, at); i < end; i++) lit[i] = 1; }
+    }
+    for (i = 11; i < 19; i++) out += (lit[i] && !lit[i - 1] ? "<mark>" : "") + here[i] + (lit[i] && !lit[i + 1] ? "</mark>" : "");
+    return out;
+  };
+  // what is lit up for a word: the word, and a number in the other ways it can stand in a line (as Rust looks for it, ask.rs number_ways)
+  D.marks = function (words) {
+    var out = [];
+    (words || []).forEach(function (w) {
+      out.push(w); if (D.isUtc(w)) out.push(w.slice(0, -1));
+      if (/["\\]/.test(w)) out.push(JSON.stringify(w).slice(1, -1));   // (how a quote and a backslash stand in the line)
+      if (/^\d{1,3}([.,' \u00a0\u202f]\d{3})+$/.test(w) || /^\d{4,15}$/.test(w)) {
+        var d = w.replace(/\D/g, ""); [d, d.replace(/\B(?=(\d{3})+$)/g, ","), d.length > 6 ? d.replace(/\B(?=(\d{3})+$)/g, ".") : d].forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+      }
+    });
+    return out.sort(function (a, b) { return b.length - a.length; });
+  };
+  // the words GRAVITAS puts in a row itself ("Shields down") that a typed word is part of: Rust is told which lines have them, so what a row says is found too
+  D.shownFor = function (words) {
+    var all = window.GVL && GVL.shown ? GVL.shown() : [], out = [];
+    (words || []).forEach(function (w) { all.forEach(function (x) { if (D.inText(x[2], w)) out.push([w, x[0], x[1], x[2]]); }); });
+    return out.slice(0, 80);
+  };
 
   /* ---------- the real notes of the 4.5.0.0 comparison (notes/journal-4.5.0.0.md, 11 Dec 2026): the keys are jl.patch.<Event> ---------- */
   D.PATCH_EVENTS = ["ShipTargeted", "CommitCrime", "CrimeBountyPayoff", "Bounty", "FSDJump"];

@@ -17,7 +17,10 @@ pub fn init(path: PathBuf) {
 fn backup_dir() -> Option<PathBuf> {
     // Store build: no second copy at all, so an uninstall from the Store removes every file the app made (the data folder goes with the app)
     if cfg!(feature = "store") { return None; }
+    #[cfg(not(test))]
     let own = crate::devenv::var_os("GRAVITAS_BACKUP_DIR").map(PathBuf::from);
+    #[cfg(test)]
+    let own = tests::COPIES.with(|c| c.borrow().clone());
     // (tests and a test setup with a data folder of its own never touch the player's real copy)
     if cfg!(test) || crate::devenv::var_os("GRAVITAS_DATA_DIR").is_some() { return own; }
     own.or_else(|| std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("GRAVITAS-backup")))
@@ -207,12 +210,29 @@ fn load_claims_base_at(p: &std::path::Path) -> (String, Vec<String>, &'static st
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// The folder of the copies, for the test of this thread alone: the environment belongs to the whole program, a test that ran beside it (BGS) got its own files back from there.
+        pub(super) static COPIES: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
+    /// ...until this is dropped (with one test thread the next test has the same one)
+    struct Copies;
+    impl Drop for Copies { fn drop(&mut self) { COPIES.with(|c| *c.borrow_mut() = None); } }
+    fn copies_in(d: PathBuf) -> Copies { COPIES.with(|c| *c.borrow_mut() = Some(d)); Copies }
+
+    #[test]
+    fn a_folder_of_copies_belongs_to_its_test_alone() {
+        let c = copies_in(std::env::temp_dir().join("gravitas_store_alone_test"));
+        assert!(backup_dir().is_some());
+        assert_eq!(std::thread::spawn(backup_dir).join().unwrap(), None, "a test that runs beside it");
+        drop(c);
+        assert_eq!(backup_dir(), None);
+    }
+
     #[test]
     fn a_lost_file_comes_back_from_its_copy_and_an_empty_one_is_not_copied() {
         let base = std::env::temp_dir().join("gravitas_store_backup_test");
         let _ = std::fs::remove_dir_all(&base);
-        // (one test sets the variable: the other tests only ever see a folder of their own)
-        std::env::set_var("GRAVITAS_BACKUP_DIR", base.join("copy"));
+        let _copies = copies_in(base.join("copy"));
         let f = base.join("data").join("settings.json");
         std::fs::create_dir_all(f.parent().unwrap()).unwrap();
         std::fs::write(&f, "{}").unwrap();
@@ -228,11 +248,10 @@ mod tests {
         restore(&f); // a file that is there is never overwritten
         assert!(std::fs::read_to_string(&f).unwrap().contains("newer"));
         broken_file_checks();
-        std::env::remove_var("GRAVITAS_BACKUP_DIR");
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// (called from the test above: the tests share one environment variable for the backup folder, so only one test may set it)
+    /// (called from the test above, with its folder of copies)
     fn broken_file_checks() {
         let base = std::env::temp_dir().join(format!("gravitas_store_broken_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);

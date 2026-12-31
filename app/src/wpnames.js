@@ -6,7 +6,7 @@
 (function () {
   if (!window.GVC) return;
   var h = GVC.h, mk = h.mk, tr = function (k, v) { return h.tr(k, v); }, call = function (n, a) { return h.invoke(n, a); };
-  var ID = "wp-ac", SEL = 'input[data-f="system"],input[data-f="body"]', LATER = 220;
+  var ID = "wp-ac", SEL = 'input[data-f="system"],input[data-f="body"],input[data-f="mined"]', LATER = 220;
 
   /** `rows`: the element that holds the rows (the boxes are found as they come and go), `scroller`: what scrolls them (the list closes when it moves) */
   window.GVWpNames = function (rows, scroller) {
@@ -17,9 +17,9 @@
     }
     box.setAttribute("aria-label", tr("wp.ac"));
     // (mousedown, not click: the box keeps the keyboard and the list is not closed under the pointer)
-    box.onmousedown = function (e) { var li = e.target.closest && e.target.closest("li"); e.preventDefault(); if (li) pick(+li.getAttribute("data-i")); };
+    function down(e) { var li = e.target.closest && e.target.closest("li"); e.preventDefault(); if (li) pick(+li.getAttribute("data-i")); }
 
-    function kind(e) { return e.getAttribute("data-f") === "system" ? "system" : "body"; }
+    function kind(e) { return e.getAttribute("data-f"); }   // ("mined": what is mined at a place, never asked online)
     function systemOf(e) { var r = e.closest(".wp-row"), s = r && r.querySelector('[data-f="system"]'); return s ? s.value.trim() : ""; }
     function note(n) { return n ? tr("wp.ac." + n) : ""; }
 
@@ -60,11 +60,11 @@
       }).catch(function () {});
     }
     function start(e) {
-      input = e; clearTimeout(timer);
+      input = e; clearTimeout(timer); box.onmousedown = down;   // (one list for every place it is used in: the clicks are the box's that has it now)
       e.setAttribute("role", "combobox"); e.setAttribute("aria-autocomplete", "list"); e.setAttribute("aria-controls", ID);
       ask(e, false);
       // the online names come a moment later (only worth asking once the typing pauses, and only when there is something to ask with)
-      var k = kind(e), enough = k === "system" ? e.value.trim().length >= 2 : systemOf(e).length >= 2;
+      var k = kind(e), enough = k === "mined" ? false : k === "system" ? e.value.trim().length >= 2 : systemOf(e).length >= 2;
       if (enough) timer = setTimeout(function () { if (input === e) ask(e, true); }, LATER);
     }
     function pick(i) {

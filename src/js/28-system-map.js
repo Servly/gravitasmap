@@ -394,17 +394,18 @@ function smapBuild(keepView) {
   filtersRender();
   $("smapNote").innerHTML = S.unplaced && S.unplaced.length ? `Not on the map: ${S.unplaced.map(b => esc(shortName(b, S.sys.name))).join(", ")} (Spansh has no orbit yet).` : "";
   SMAP.built = S; SMAP.tipFor = null; smapTipHide();
-  smapLayout(); if (keepView && SMAP.v) smapApply(); else smapFit(); smapNames();
+  smapLayout(); if (keepView && SMAP.v) smapApply(); else { SMAP.due = false; smapFit(); } smapNames();
   smapMarkSel(); smapFilter(); smapScan(true); smapTick(true);
 }
 // v0.55: one set of filters for both views. The same buttons sit on the system map and over the 3D orrery, and what you
 // choose in one is kept in the other.
 function filtersRender() {
   if (!S) return;
+  if (typeof mineSync === "function") mineSync();                  // the chosen mining material (53-mining.js) is one more filter
   const counts = Object.fromEntries(SMAP_FILTERS.map(([k, , f]) => [k, k === "stn" ? S.bodies.filter(b => smapShown(b).some(p => p.k !== "carrier")).length : S.bodies.filter(f).length]));
   const nBuild = S.bodies.reduce((a, b) => a + smapPortsOf(b).filter(p => p.cls === "build").length, 0);
   const html = SMAP_FILTERS.filter(([k]) => k === "ecl" || counts[k]).map(([k, n]) =>
-    `<button data-f="${k}" class="${SMAP.filters.has(k) ? "on" : ""}" aria-pressed="${SMAP.filters.has(k)}">${n}<b>${k === "ecl" ? "" : counts[k]}</b>${k === "stn" ? `<span class="car">▾</span>` : ""}</button>`).join("") +
+    `<button data-f="${k}" class="${SMAP.filters.has(k) ? "on" : ""}" aria-pressed="${SMAP.filters.has(k)}">${n}<b>${k === "ecl" ? "" : counts[k]}</b>${k === "stn" ? `<span class="car">▾</span>` : ""}</button>`).join("") + (typeof mineBtn === "function" ? mineBtn() : "") +
     `<span class="fcount"></span>` +
     (nBuild ? `<button data-build="1" class="sw${SMAP.build ? " on" : ""}" aria-pressed="${SMAP.build}" title="Construction sites are hidden unless you ask for them. They may already be finished in the game."><i></i>Construction sites<b>${nBuild}</b></button>` : "");
   const on = SMAP.filters.has("stn"), sub = on ? `<span>Stations:</span>` + SMAP_SUB.map(([k, n]) => `<button data-s="${k}" class="${SMAP.sub.has(k) ? "on" : ""}" aria-pressed="${SMAP.sub.has(k)}">${n}</button>`).join("") : "";
@@ -422,9 +423,20 @@ function filtersCount() {
 function filtersChanged() { filtersRender(); smapFilter(); ofiltApply(); Sound.click(); }
 
 // ---- view: pan and zoom
+// The lines, rings and names are the page's (SVG), the bodies are drawn by the graphics card in frame(). Moved in two different moments they
+// came apart: on a screen quicker than 60 Hz on every second tick, on a slow card for longer. So while the live bodies are on, a move
+// is only noted here and both are moved in the same frame (smapFlush, called by frame() and maplTick()). Not in the app's overlay (?app=smap):
+// its frames come twice a second while it rests, a move would wait for the next one
 function smapApply() {
   const g = $("smapG"); if (!g) return;
-  const v = SMAP.v; g.setAttribute("transform", `translate(${v.tx.toFixed(1)} ${v.ty.toFixed(1)}) scale(${v.k.toFixed(4)})`);
+  if (!APP_SMAP && MAPL.on && MAPL.shown && g.hasAttribute("transform")) { SMAP.due = true; PACE.act = Math.max(PACE.act, performance.now() + 300); smapTipHide(); return; }
+  if (SMAP.due && SMAP.w && MAPL.on && MAPL.shown && !APP_SMAP) { smapWrite(SMAP.w); SMAP.due = true; return; }   // drawn anew while a move waits (a picture came in): it stays where the bodies still are
+  smapWrite();
+}
+const smapFlush = () => { if (SMAP.due) smapWrite(); };
+function smapWrite(v = SMAP.v) {
+  SMAP.due = false; const g = $("smapG"); if (!g) return;
+  SMAP.w = v; g.setAttribute("transform", `translate(${v.tx.toFixed(3)} ${v.ty.toFixed(3)}) scale(${v.k.toFixed(6)})`);
   const svg = $("smapSvg"), fs = 12 / Math.max(v.k, 0.8);
   svg.style.setProperty("--fs", fs.toFixed(2) + "px");
   svg.classList.toggle("far", v.k < 0.5); svg.classList.toggle("vfar", v.k < 0.3);
@@ -722,7 +734,8 @@ $("mapMode").addEventListener("keydown", e => { if (e.key === "Enter" || e.key =
   if (window.ResizeObserver) new ResizeObserver(() => { if (!MAPMODE || !SMAP.plan) return;
     const wh = innerWidth + "x" + innerHeight, win = wh !== winWH; winWH = wh;
     if (SMAP.v.auto && !selected && (win || performance.now() - (SMAP.fitT || 0) < 700)) smapFit();   // (panels settling right after a fit still count)
-    else { smapApply(); if (selected) smapReveal(selected); } }).observe(V);
+    else { smapApply(); if (selected) smapReveal(selected); }
+    if (MAPL.on && MAPL.shown) try { maplTick(); } catch (e) {} }).observe(V);      // the map's area has just moved, after this frame's bodies were drawn: draw them again, still before it is shown
 }
 for (const id of ["smapF", "ofiltF"]) $(id).addEventListener("click", e => {
   if (e.target.closest("button[data-true]")) { setTrueScale(!TRUESCALE, true); Sound.click(); return; }     // v0.57
@@ -784,10 +797,18 @@ function ofiltLayout() {
   const sys = $("sys"), inf = rightPanel();
   const L = shown(sys) ? R(sys).right + 12 : shown($("list")) ? R($("list")).right + 12 : 324;
   const Rt = shown(inf) && !inf.classList.contains("closing") ? innerWidth - inf.offsetLeft + 12 : 12;
-  const sm = $("scaleMode"), sw = sm ? sm.offsetWidth + 10 : 0;
-  const v = [L + "px", (Rt + sw) + "px"];
-  if (el.style.left !== v[0] || el.style.right !== v[1]) Object.assign(el.style, { left: v[0], right: v[1] });
-  if (sm) { const h = el.offsetHeight + "px", r = Rt + "px"; sm.classList.toggle("tall", el.offsetHeight > 60); if (sm.style.right !== r || sm.style.height !== h) Object.assign(sm.style, { right: r, height: h }); }
+  // The scale switch takes its narrow form beside a bar of two rows. Its form is judged by its WIDE form alone: judged by the form it has, the bar
+  // fitted into one row beside the narrow switch, which made the switch wide again, and so on: it changed once a second, for ever, and cost most of a core
+  const sm = $("scaleMode"), on = shown(sm), tall = sm && sm.classList.contains("tall");
+  if (on && !tall) sm._wide = sm.offsetWidth;
+  const put = w => { const l = L + "px", r = Rt + w + "px"; if (el.style.left !== l || el.style.right !== r) Object.assign(el.style, { left: l, right: r }); return el.offsetHeight; };
+  const wide = (on ? sm._wide || 236 : 0) + (sm ? 10 : 0), key = L + "|" + Rt + "|" + wide + "|" + innerWidth + "|" + el.textContent.length + "|" + el.childElementCount;
+  if (el._key === key && el._h === el.offsetHeight && (!sm || sm.style.height === el._h + "px")) return;      // nothing moved
+  let h = put(wide); const two = h > 60;
+  if (on && two) { sm.classList.add("tall"); const n = put(sm.offsetWidth + 10); if (n > 60) h = n; else { sm.classList.remove("tall"); h = put(wide); } }   // (one row beside the narrow switch: then the bar keeps its two rows and the switch its wide form)
+  else if (sm) sm.classList.remove("tall");
+  el._key = key; el._h = h;
+  if (sm) { const r = Rt + "px"; if (sm.style.right !== r || sm.style.height !== h + "px") Object.assign(sm.style, { right: r, height: h + "px" }); }
 }
 // tooltips over the 3D view: bodies (mesh or label), stations on a surface, stations in orbit and carriers
 const OT = { for: null, q: 0 }, _otP = new THREE.Vector3(), _otB = new THREE.Vector3(), _otC = new THREE.Vector3();
@@ -873,18 +894,20 @@ addEventListener("resize", () => { if (MAPMODE) smapLayout(); });
 // the still pictures.
 const MAPL = { scene: null, cam: null, rt: null, out: null, items: new Map(), on: false };
 const MAPL_GLSL = `
-  uniform sampler2D map; uniform vec3 uTint; uniform float uSpin, uGiant; uniform vec4 uVeil; varying vec2 vUv;
+  uniform sampler2D map; uniform vec3 uTint; uniform float uSpin, uGiant, uPx; uniform vec4 uVeil; varying vec2 vUv;
   void main() {
-    vec2 q = vUv * 2.0 - 1.0; float rr = dot(q, q); if (rr > 1.0) discard;
+    vec2 q = (vUv * 2.0 - 1.0) * (1.0 + 1.0 / uPx); float rl = length(q), edge = clamp((1.0 - rl) * uPx + 0.5, 0.0, 1.0); if (edge <= 0.0) discard;   // uPx: its radius in pixels, drawn one pixel larger, the outermost pixel by how much of it is covered
+    if (rl > 0.999) q *= 0.999 / rl; float rr = dot(q, q);
     vec3 n = vec3(q.x, q.y, sqrt(1.0 - rr));
     float c = cos(uSpin), s = sin(uSpin); vec3 d = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
     vec2 uv = vec2(atan(d.z, -d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.1415927 + 0.5);
-    vec3 alb = pow(texture2D(map, uv).rgb, vec3(2.2)) * uTint;
+    vec2 gx = dFdx(uv), gy = dFdy(uv); gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);       // across the seam (0 next to 1) the step is small, not a whole turn: that drew a line
+    vec3 alb = pow(textureGrad(map, uv, gx, gy).rgb, vec3(2.2)) * uTint;
     float l = max(dot(n, normalize(vec3(-0.45, 0.35, 0.82))), 0.0), lit = mix(l, l * (0.72 + 0.28 * n.z), uGiant);
     float bands = 0.5 + 0.5 * sin(d.y * 9.0 + 2.0 * sin(atan(d.z, d.x) * 3.0 + d.y * 4.0)) * sin(d.y * 23.0 + 1.3);   // a thick cloud deck is banded, not flat
     vec3 veil = uVeil.rgb * (0.86 + 0.24 * bands);
     vec3 col = mix(alb, veil, uVeil.a) * (0.05 + 1.15 * lit);
-    gl_FragColor = vec4(col, smoothstep(1.0, 0.97, sqrt(rr)));
+    gl_FragColor = vec4(col, edge);
   }`;
 function maplInit() {
   if (MAPL.scene) return;
@@ -908,7 +931,7 @@ function maplItem(b) {
     const ar = typeof atmRecipe === "function" ? atmRecipe(b) : null;
     it.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fragmentShader: MAPL_GLSL,
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      uniforms: { map: { value: null }, uTint: { value: new THREE.Color(1, 1, 1) }, uSpin: { value: 0 }, uGiant: { value: isGiant(b) ? 1 : 0 },
+      uniforms: { map: { value: null }, uTint: { value: new THREE.Color(1, 1, 1) }, uPx: { value: 10 }, uSpin: { value: 0 }, uGiant: { value: isGiant(b) ? 1 : 0 },
         uVeil: { value: new THREE.Vector4(...(ar ? ar.alb : [0, 0, 0]), ar ? Math.min(0.6, ar.cap * Math.min(1, ar.ms * 2.5)) : 0) } } }));   // thick air veils, but the surface still shows
     g.add(it.mesh);
   }
@@ -918,6 +941,7 @@ function maplDrop(it) { MAPL.scene.remove(it.g); it.g.traverse(o => { if (o.geom
 function maplWanted() { return MAPMODE && S && QUALITY !== PRESETS.low && !SOFT_GL_MAP && !APP_SMAP; }   // v0.99.28: never in the app's panel over the game: its 3D scene is hidden there, and the live map hides the flat discs, so the bodies vanished (it only showed while the quality was Low)
 const SOFT_GL_MAP = typeof SOFT_GL !== "undefined" && SOFT_GL && !/[?&]maplive=1/.test(location.search);   // no graphics card: keep the still pictures
 function maplTick() {
+  smapFlush();
   const want = maplWanted(), svg = $("smapSvg");
   if (want !== MAPL.on) {
     MAPL.on = want; document.body.classList.toggle("maplive", want);
@@ -939,7 +963,8 @@ function maplTick() {
     const m = e.el.getScreenCTM(); if (!m) continue;
     const r = +e.el.dataset.r * m.a, x = m.e, y = H - m.f;
     const it = maplItem(b); if (!it) continue; seen.add(b);
-    it.g.position.set(x, y, 0); it.g.scale.setScalar(Math.max(r, 0.5)); it.g.visible = r > 0.6 && x > -r && x < W + r && y > -r && y < H + r;
+    const rp = Math.max(r, 0.5), rpx = Math.max(0.5, rp * renderer.getPixelRatio());
+    it.g.position.set(x, y, 0); it.g.scale.setScalar(b.type === "Star" ? rp : rp * (1 + 1 / rpx)); if (b.type !== "Star") it.mesh.material.uniforms.uPx.value = rpx; it.g.visible = r > 0.6 && x > -r && x < W + r && y > -r && y < H + r;
     if (b.type === "Star" && it.prom && it.g.visible && r > 12) STAR_ANIM.on = true;
     if (b.type !== "Star") {
       const u = it.mesh.material.uniforms, bu = b._mesh.material.uniforms;
@@ -1028,6 +1053,7 @@ function prepTick(now) {                                    // called for each d
 }
 function prepEnd() {
   if (!PREP.on) return; PREP.on = false; FENCE.calm = Math.max(FENCE.calm || 0, performance.now() + 1500);
+  DYN.hold = Math.max(DYN.hold, performance.now() + 2500);              // the first moments after the loading screen are no measure of the card
   if (PREP.el) PREP.el.classList.remove("on");
 }
 addEventListener("keydown", e => { if (PREP.on && e.key === "Escape") prepEnd(); });

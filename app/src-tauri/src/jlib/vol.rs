@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 /// bytes of cards kept in all (about 14 bytes a line)
 pub const CACHE_CAP: usize = 32 << 20;
-/// cards are made for the first lines only (a Journal is closed by the game at 500,000 lines)
-pub const MAX_LINES: usize = 300_000;
+/// cards are made for the first lines only (the game begins a new Journal after 500,000 lines, so no Journal of the game reaches this)
+pub const MAX_LINES: usize = 600_000;
 /// a line longer than this is not sent with the rows, only its kind and size (the whole line is fetched when it is opened)
 pub const LARGE: usize = 16 << 10;
 /// at most this many bytes are read for one page of rows
@@ -154,6 +154,9 @@ impl Vol {
         }
         Ok(out)
     }
+
+    /// Where a line begins in the file (None: the volume has no such line).
+    pub fn start_of(&self, i: usize) -> Option<u64> { self.off.get(i).map(|o| *o as u64) }
 
     /// One whole line.
     pub fn read_line(&self, path: &Path, i: usize) -> io::Result<String> {

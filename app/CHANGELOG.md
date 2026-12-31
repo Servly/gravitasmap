@@ -2,6 +2,17 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.89
+- New: Mining, a page of its own for surface, laser and core mining. Give a system and it says in one sentence what to mine, where to sell it and for how much, with the systems around on a map, for credits or for your Powerplay power. The GRAVITAS Map shows what the bodies and rings of a system may hold.
+- New: Second Screen. A second Windows computer or tablet with GRAVITAS shows the pages of your gaming PC over your home network: Logbook, Visits, Claims, Mining and the rest, and on its Live page the in-game panels. You can also change things from there, or switch that off. It is off until you pair the two on its page.
+- Detailed Logbook: one page and one search box for everything. It finds every line of your Journals, also by a field name such as crimetier, and what you did a second ago. New readable pages: Statistics, Combat, Missions, Flight, Achievements, Merits and Credits.
+- GRAVITAS Map: lines, rings, belts, stars and planet edges no longer tremble, on every quality level. The map opens faster, and its sharpness no longer jumps up and down on slower computers.
+- Waypoints: draw a circle of any size around a place, or your own shape, on the page map and on the in-game map. Adding a place with a click on the map is back.
+- Local Instance: when you join a group that already has players in it, their names are shown, and names go to the right players.
+- BGS Watch: the Report page remembers its checkboxes and your faction name. Influence that seemed to jump up and down though nothing changed in the game is repaired, and the usual tick time with it.
+- Claims and Bonds: Claims no longer stays on “reading Journal…”.
+- GRAVITAS needs much less work after the start, most of all when you have years of Journals.
+
 ## 0.9.88
 - New: Live in the Detailed Logbook. Switch Live on in the reading room and it follows the newest Journal while the game writes it, with the newest line on top, and moves on to the next Journal when the game starts one. The same Live button is in the library bar: a search then covers the newest Journal up to the last second, and the counts follow it within a second.
 - Waypoints: the map now draws a Guardian site, Bear on Synuefe EU-Q c21-10 A 3: its buildings, the things that lie about and your parked ship. You see it on the in-game Waypoint Map and on the Waypoints page, in 2D and 3D, and the map zooms in on the nearest thing as you come close.

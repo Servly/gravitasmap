@@ -5,12 +5,20 @@
 //! flight, so what the windows SHOW between two writes is an estimate that glides to the next real one (est.rs, `fix`), unless Smooth Motion is
 //! off (Burak, 15 Dec: the compass was far too slow). The compass says how old the reading is and what step the game takes (`step_m`).
 pub mod alt;
+#[cfg(test)]
+mod areas_test;
+pub mod ball;
 pub mod card;
+#[cfg(test)]
+mod dev;
 pub mod est;
 pub mod geo;
+pub mod lines;
 pub mod list;
 pub mod map;
 pub mod names;
+pub mod place;
+pub mod shape;
 pub mod site;
 pub mod trace;
 use list::{List, Wp};
@@ -36,6 +44,13 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// The live loop runs for Waypoints while its mode is on.
 pub fn armed() -> bool { MODE_ON.load(Ordering::Relaxed) }
+/// The Waypoints switch (main.rs). Off: no reading is followed any more, so an edge that is being driven has a stretch missing from here on.
+pub fn set_mode(on: bool) {
+    MODE_ON.store(on, Ordering::Relaxed);
+    if !on { with(|s| if let Some(e) = &mut s.edge { e.leave(); }); }
+}
+/// The app closes: the last few positions of an edge that is being driven go into its file too.
+pub fn closing() { with(|s| if let Some(e) = &mut s.edge { e.save(); }); }
 /// How many places the list window shows.
 pub fn rows() -> u64 { ROWS.load(Ordering::Relaxed) }
 /// What live.rs compares with the value it saw last time.
@@ -119,13 +134,17 @@ pub struct State {
     pub trail: map::Trail,
     /// the parked ship (memory only)
     pub ship: Option<Ship>,
+    /// the edge of an area that is being driven (shape.rs)
+    pub edge: Option<shape::Edge>,
+    /// the edge of a place that was deleted: its file goes with the next list that is written (a list that is held by another program is written later)
+    gone: Option<shape::Edge>,
 }
 
 fn same(a: &str, b: &str) -> bool { let (a, b) = (a.trim(), b.trim()); !a.is_empty() && a.eq_ignore_ascii_case(b) }
 
 impl State {
     pub fn new(dir: Option<PathBuf>, list: List) -> State {
-        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
+        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, edge: None, gone: None, rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
     }
 
     pub fn scope(&self) -> Option<Scope> {
@@ -214,14 +233,48 @@ impl State {
         self.est.observe(now, nf.radius, nf.pos, nf.heading, regime);
         // (higher up the game measures the height from the mean radius, flag 29: the change between the two is not a climb)
         self.alt_est.observe(now, nf.alt, regime || (nf.flags ^ self.raw.flags) & (1 << 29) != 0);
+        let arrived = self.raw.body != nf.body || self.raw.radius != nf.radius;
         self.raw = nf.clone();
         self.fix = nf;
         self.show_estimate(now);
         self.trail.follow(&self.raw.body, self.raw.pos);
+        if arrived { self.learn_size(); }
+        let up = self.flying();
+        if let Some(e) = &mut self.edge { e.follow(&self.raw, up); }
         self.follow_ship();
         self.follow_scope();
         bump();
         true
+    }
+
+    /// The app starts: the list from its folder, and the edge that was being driven when it was closed. That waits for the player: go on, stop or throw away.
+    fn open(dir: PathBuf) -> State {
+        let mut s = State::new(Some(dir.clone()), list::load(&dir));
+        s.edge = shape::Edge::load(&dir);
+        // (its place was deleted and the app ended before the file went: the list gave that number out and has no such place. A list that could not be read has
+        // given out no number: then nothing is thrown away.)
+        let orphan = s.edge.as_ref().is_some_and(|e| e.id < s.list.next_id && s.list.find(e.id).is_none());
+        if orphan { s.edge_drop(); }
+        s
+    }
+
+    /// A body's size: the game's own while you are at it, else what a place on it has kept.
+    fn size_of(&self, body: &str) -> Option<f64> {
+        if same(&self.raw.body, body) { if let Some(r) = place::body_radius(self.raw.radius) { return Some(r); } }
+        self.list.items.iter().filter(|w| same(&w.body, body)).find_map(|w| w.x.body_r_m)
+    }
+    /// The game wrote the size of the body you came to: its places with a ring or a shape keep it (once), so they are true to scale on the page later too.
+    fn learn_size(&mut self) {
+        let Some(r) = place::body_radius(self.raw.radius) else { return };
+        let body = self.raw.body.clone();
+        let mut any = false;
+        for w in self.list.items.iter_mut().filter(|w| w.x.drawn() && same(&w.body, &body)) { any |= w.x.know(r); }
+        if any { self.changed(); }
+    }
+    /// A place that got a ring, a shape or another body: the size of its body, if anything here knows it.
+    fn size_for(&mut self, id: u64) {
+        let Some(body) = self.list.find(id).filter(|w| w.x.drawn() && w.x.body_r_m.is_none()).map(|w| w.body.clone()) else { return };
+        if let (Some(r), Some(w)) = (self.size_of(&body), self.list.find_mut(id)) { w.x.know(r); }
     }
 
     /// Sitting in the ship: landed, it is parked right here (the game's position and nose heading); flying it, docked or in space, it is not parked.
@@ -375,6 +428,7 @@ impl State {
         w.added = now_secs();
         w.addr = self.system_addr;
         w.note = local_stamp(w.added);
+        w.x.body_r_m = place::body_radius(self.raw.radius);
         let id = self.list.add(w);
         self.changed();
         self.follow_scope();
@@ -384,21 +438,128 @@ impl State {
     pub fn use_here(&mut self, id: u64) -> Result<(), String> {
         let (pos, body) = (self.raw.pos.ok_or("no position: not on a body")?, self.raw.body.clone());
         let (sys, addr) = (self.system.clone(), self.system_addr);
+        let radius = place::body_radius(self.raw.radius);
         let w = self.list.find_mut(id).ok_or("no such place")?;
         if !sys.is_empty() { w.system = sys; w.addr = addr; }
+        // (another body: a shape drawn on the old one is no shape here. The same body: it stays where it was driven)
+        if !w.body.trim().is_empty() && !same(&w.body, &body) { w.x.shape = None; w.x.forget_body(); }
         w.body = body;
         w.lat = Some(pos.0);
         w.lon = Some(pos.1);
+        if let Some(r) = radius { w.x.know(r); }
         self.changed();
         self.follow_scope();
         Ok(())
     }
 
-    /// The list changed: kept in the file, the page and the windows told.
-    pub fn changed(&mut self) {
-        self.rev += 1;
-        if let Some(d) = &self.dir { list::save(d, &self.list); }
+    /// A new place with everything it holds, in one step and one writing of the file (the map's Add, the Mining page). `v` has the names of the fields in
+    /// waypoints.json: system, body, note, lat, lon, ring_m, area_km2, rigs, mined, density, location_no, shape {by, pts}, body_r_m. Each is optional (null is
+    /// the same as missing), a number may be text. A value that cannot be is an error with the field's name, and then nothing is added. A system that is not
+    /// given is taken from where you are or from another place on that body.
+    pub fn add_place(&mut self, v: &Value) -> Result<Wp, String> {
+        let o = v.as_object().ok_or("not a place")?;
+        let mut w = Wp::blank(0);
+        // (a whole place copied from the list may be given: what the app itself fills in is left out)
+        for (k, x) in o.iter().filter(|(k, _)| !matches!(k.as_str(), "id" | "added" | "addr" | "bid")) {
+            let t = match x { Value::Null => continue, Value::String(s) => s.clone(), Value::Number(n) => n.to_string(), Value::Bool(b) => b.to_string(), _ if k == "shape" => continue, _ => return Err(format!("{k}: not a text or a number")) };
+            w.set(k, &t).map_err(|e| format!("{k}: {e}"))?;
+        }
+        if w.lat.is_some() != w.lon.is_some() { return Err("lat and lon belong together".into()); }
+        // (as fine as the game writes them, 6 decimals: a worked out position with 13 is not more exact, only harder to read)
+        let six = |x: f64| (x * 1e6).round() / 1e6;
+        w.lat = w.lat.map(six); w.lon = w.lon.map(six);
+        if w.body.is_empty() && w.system.is_empty() && w.lat.is_none() && w.note.is_empty() && !w.x.any() && o.get("shape").map_or(true, Value::is_null) { return Err("an empty place".into()); }
+        if !w.body.is_empty() {
+            if w.x.body_r_m.is_none() { w.x.body_r_m = self.size_of(&w.body); }
+            if w.system.is_empty() {
+                if same(&self.raw.body, &w.body) { w.system = self.system.clone(); }
+                else if let Some(o) = self.list.items.iter().find(|p| same(&p.body, &w.body) && !p.system.is_empty()) { w.system = o.system.clone(); }
+            }
+            if same(&self.raw.body, &w.body) && w.system.trim().eq_ignore_ascii_case(self.system.trim()) { w.addr = self.system_addr; }
+        }
+        if let Some(sh) = o.get("shape").filter(|x| x.is_object()) {
+            let by = shape::By::of(sh.get("by").and_then(Value::as_str).unwrap_or("clicked")).ok_or("shape: by must be driven or clicked")?;
+            w.x.shape = Some(shape::Shape::closed(by, &shape::pts_of(sh.get("pts").unwrap_or(&Value::Null)), w.x.body_r_m).map_err(|e| format!("shape: {e}"))?);
+        }
+        w.added = now_secs();
+        let id = self.list.add(w);
+        self.changed();
+        self.follow_scope();
+        Ok(self.list.find(id).cloned().unwrap_or_else(|| Wp::blank(id)))
+    }
+
+    /// The shape of a place from points clicked on the page's map. Err: "few", "flat" or "big" (shape.rs), and the old shape stays.
+    pub fn set_shape(&mut self, id: u64, pts: &[(f64, f64)]) -> Result<(), String> {
+        let body = self.list.find(id).ok_or("no such place")?.body.clone();
+        let size = self.list.find(id).and_then(|w| w.x.body_r_m).or_else(|| self.size_of(&body));
+        let s = shape::Shape::closed(shape::By::Clicked, pts, size)?;
+        if let Some(w) = self.list.find_mut(id) { w.x.shape = Some(s); if let Some(r) = size { w.x.know(r); } }
+        self.changed();
+        Ok(())
+    }
+
+    /// Start driving the edge of a place's area. Err: "place" (gone), "busy" (another one runs), "nopos" (the game gives no position), "body" (you are on another).
+    pub fn edge_start(&mut self, id: u64) -> Result<(), String> {
+        let w = self.list.find(id).ok_or("place")?;
+        if self.edge.is_some() { return Err("busy".into()); }
+        if self.raw.pos.is_none() || place::body_radius(self.raw.radius).is_none() { return Err("nopos".into()); }
+        if !same(&w.body, &self.raw.body) { return Err("body".into()); }
+        self.gone = None; // (the new drive takes the file over)
+        let mut e = shape::Edge::start(id, &self.raw.body, self.raw.radius, self.dir.as_deref());
+        e.follow(&self.raw, self.flying());
+        self.edge = Some(e);
         bump();
+        Ok(())
+    }
+    /// Go on after a pause (a jump, the app was closed).
+    pub fn edge_go_on(&mut self) -> Result<(), String> {
+        let at = if self.flying() { None } else { self.raw.pos };
+        let e = self.edge.as_mut().ok_or("none")?;
+        let here = same(&e.body, &self.raw.body);
+        e.go_on(at.filter(|_| here));
+        bump();
+        Ok(())
+    }
+    /// Stop: the line is closed and becomes the place's shape. Err: "few", "flat", "big", "place" (it is gone), "renamed" (it was given another body), "disk" (the
+    /// list could not be written: nothing changed): the line is kept, driving can go on or it can be thrown away.
+    pub fn edge_stop(&mut self) -> Result<u64, String> {
+        let e = self.edge.as_ref().ok_or("none")?;
+        let (id, radius) = (e.id, e.radius);
+        if !same(&self.list.find(id).ok_or("place")?.body, &e.body) { return Err("renamed".into()); }
+        let s = e.close()?;
+        let w = self.list.find_mut(id).ok_or("place")?;
+        let was = w.x.clone();
+        w.x.know(radius);
+        w.x.shape = Some(s);
+        // (the line's file goes only when the shape is safely in the list's: until then it is the only copy)
+        if !self.changed() {
+            if let Some(w) = self.list.find_mut(id) { w.x = was; }
+            if let Some(e) = &mut self.edge { e.save(); }
+            self.rev += 1;
+            bump();
+            return Err("disk".into());
+        }
+        self.edge_drop();
+        Ok(id)
+    }
+    /// Throw the line away (the place and the shape it had stay).
+    pub fn edge_drop(&mut self) { if let Some(mut e) = self.edge.take() { e.forget(); bump(); } }
+
+    /// The list changed: kept in the file, the page and the windows told. False: the file could not be written (the list here has the change, the next one writes both).
+    pub fn changed(&mut self) -> bool {
+        self.rev += 1;
+        let ok = self.dir.as_ref().map_or(true, |d| list::save(d, &self.list));
+        if let Some(mut e) = self.gone.take_if(|_| ok) { e.forget(); }
+        bump();
+        ok
+    }
+    /// A place goes, and with it the edge that is being driven for it. (Its file when the list is written, now or later: if the app ends before, both are there again.)
+    pub fn delete(&mut self, id: u64) -> bool {
+        if !self.list.remove(id) { return false; }
+        if let Some(e) = self.edge.take_if(|e| e.id == id) { self.gone = Some(e); }
+        self.changed();
+        self.follow_scope();
+        true
     }
 
     pub fn live_json(&self) -> Value {
@@ -411,6 +572,7 @@ impl State {
             "orient": if map::HEADING_UP.load(Ordering::Relaxed) { "heading" } else { "north" }, "trail_on": map::TRAIL_ON.load(Ordering::Relaxed), "trail": [self.trail.epoch, self.trail.seq],
             "smooth": self.smooth, "age": self.reading_age(Instant::now()), "raw": self.raw.pos.map(|p| json!([p.0, p.1, self.raw.heading])),
             // the parked ship (memory only, never written): latitude, longitude, where its nose points (null: not known) and the body it stands on
+            "edge": self.edge.as_ref().map(shape::Edge::to_json),
             "ship": self.ship.as_ref().map(|sh| json!([sh.pos.0, sh.pos.1, sh.heading, sh.body])),
         })
     }
@@ -422,8 +584,8 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> { STATE.lock().ok().and
 
 /// At start: the list from its file (or its backup copy).
 pub fn init(dir: PathBuf) {
-    let l = list::load(&dir);
-    if let Ok(mut g) = STATE.lock() { let mut s = State::new(Some(dir), l); s.rows = ROWS.load(Ordering::Relaxed) as usize; s.auto = AUTO_ON.load(Ordering::Relaxed); *g = Some(s); }
+    let mut s = State::open(dir);
+    if let Ok(mut g) = STATE.lock() { s.rows = ROWS.load(Ordering::Relaxed) as usize; s.auto = AUTO_ON.load(Ordering::Relaxed); *g = Some(s); }
 }
 
 /// The settings that belong to Waypoints, as they were saved (main.rs, at start).
@@ -438,6 +600,12 @@ pub fn settings_loaded(mode: Option<bool>, auto: Option<bool>, rows: Option<u64>
 }
 /// The names for a System ("system") or Body ("body") box: this computer's own first, then, if `online` and the switch is on, gravitasmap.com's.
 pub fn suggest(kind: &str, text: &str, system: &str, online: bool) -> Value {
+    if kind == "mined" {
+        // (what is mined there: the known goods and what you wrote before, nothing is asked online)
+        let text: String = text.chars().take(120).collect();
+        let used = with(|s| s.list.items.iter().filter(|w| !w.x.mined.is_empty()).map(|w| w.x.mined.clone()).collect()).unwrap_or_default();
+        return json!({"items": place::suggest_mined(&text, used).into_iter().take(40).map(|(v, n)| json!({"v": v, "n": n})).collect::<Vec<_>>(), "online": false});
+    }
     let local = with(|s| s.suggest_local(kind, system)).unwrap_or_default();
     names::suggest(kind, text, system, local, online)
 }
@@ -494,17 +662,38 @@ pub fn rev() -> u64 { with(|s| s.rev).unwrap_or(0) }
 pub fn add_blank() -> Value {
     with(|s| { let mut w = Wp::blank(0); w.added = now_secs(); let id = s.list.add(w); s.changed(); s.list.find(id).map(Wp::to_json).unwrap_or(Value::Null) }).unwrap_or(Value::Null)
 }
+pub fn count() -> usize { with(|s| s.list.items.len()).unwrap_or(0) }
 pub fn save_here() -> Result<Value, String> { with(|s| s.save_here().map(|w| w.to_json())).unwrap_or_else(|| Err("not ready".into())) }
 pub fn use_here(id: u64) -> Result<Value, String> { with(|s| s.use_here(id).map(|_| s.list.find(id).map(Wp::to_json).unwrap_or(Value::Null))).unwrap_or_else(|| Err("not ready".into())) }
 pub fn set_field(id: u64, field: &str, value: &str) -> Result<Value, String> {
     with(|s| {
         s.list.set_field(id, field, value)?;
+        s.size_for(id);
         s.changed();
         s.follow_scope();
         Ok(s.list.find(id).map(Wp::to_json).unwrap_or(Value::Null))
     }).unwrap_or_else(|| Err("not ready".into()))
 }
-pub fn delete(id: u64) -> bool { with(|s| { let r = s.list.remove(id); if r { s.changed(); s.follow_scope(); } r }).unwrap_or(false) }
+/// A place with everything it holds (State::add_place has the names of the fields). The Mining page and the map's Add use this.
+pub fn add_place(v: &Value) -> Result<Value, String> { with(|s| s.add_place(v).map(|w| w.to_json())).unwrap_or_else(|| Err("not ready".into())) }
+/// The shape of a place from points clicked on the page's map ([[latitude, longitude] ...]).
+pub fn set_shape(id: u64, pts: &Value) -> Result<Value, String> {
+    let p = shape::pts_of(pts);
+    with(|s| { s.set_shape(id, &p)?; Ok(s.list.find(id).map(Wp::to_json).unwrap_or(Value::Null)) }).unwrap_or_else(|| Err("not ready".into()))
+}
+/// The edge that is driven: "start" (with the place), "go" (on after a pause), "stop" (closes it: the answer is the place), "drop" (throws it away),
+/// "line" (the line so far, for the page's map).
+pub fn edge(what: &str, id: u64) -> Result<Value, String> {
+    with(|s| match what {
+        "start" => s.edge_start(id).map(|_| Value::Null),
+        "go" => s.edge_go_on().map(|_| Value::Null),
+        "stop" => s.edge_stop().map(|id| s.list.find(id).map(Wp::to_json).unwrap_or(Value::Null)),
+        "drop" => { s.edge_drop(); Ok(Value::Null) }
+        "line" => Ok(s.edge.as_ref().map(|e| json!({"id": e.id, "body": e.body, "n": e.pts.len(), "pts": shape::pts_json(&e.line())})).unwrap_or(Value::Null)),
+        _ => Err("no such step".into()),
+    }).unwrap_or_else(|| Err("not ready".into()))
+}
+pub fn delete(id: u64) -> bool { with(|s| s.delete(id)).unwrap_or(false) }
 pub fn duplicate(id: u64) -> Option<Value> {
     with(|s| { let mut w = s.list.find(id)?.clone(); w.added = now_secs(); let n = s.list.add(w); s.changed(); s.follow_scope(); s.list.find(n).map(Wp::to_json) }).flatten()
 }
@@ -517,8 +706,8 @@ pub fn export_json() -> String { with(|s| s.list.export_json()).unwrap_or_defaul
 pub fn import_text(text: &str) -> Value {
     with(|s| {
         let r = s.list.import_any(text);
-        if r.added > 0 { s.changed(); s.follow_scope(); }
-        json!({"added": r.added, "already": r.already, "bad": r.bad})
+        if r.added + r.filled > 0 { s.learn_size(); s.changed(); s.follow_scope(); }
+        json!({"added": r.added, "already": r.already, "bad": r.bad, "filled": r.filled})
     }).unwrap_or(Value::Null)
 }
 /// The two windows' cards (host.rs): None = nothing to show now. `sample`: made-up data (placed in Edit HUD, or Preview).
@@ -577,6 +766,128 @@ fn civil(z: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ON: u64 = HAS_LAT_LONG | 1 << 26; // (in the SRV)
+    fn ground(body: &str, p: (f64, f64)) -> Value { json!({"BodyName": body, "PlanetRadius": 1_036_862.4375, "Latitude": p.0, "Longitude": p.1, "Heading": 0, "Altitude": 0}) }
+    fn off(p: (f64, f64), east: f64, north: f64) -> (f64, f64) { ball::dest(1_036_862.4375, p.0, p.1, east.atan2(north).to_degrees(), east.hypot(north)) }
+    const P0: (f64, f64) = (4.744758, 23.822693);
+
+    #[test]
+    fn a_place_is_added_with_everything_in_one_step() {
+        let mut s = State::new(None, List::new());
+        s.system = "Demo".into();
+        s.system_addr = 77;
+        s.feed(&ground("Demo A 1", P0), ON);
+        let rev = s.rev;
+        let w = s.add_place(&json!({"body": "Demo A 1", "lat": 4.75, "lon": "23,83", "note": "Location 4", "ring_m": 5000, "rigs": 3, "mined": "Iridium", "density": "high", "location_no": 4, "area_km2": 2.5,
+            "shape": {"by": "clicked", "pts": [[4.74, 23.82], [4.75, 23.82], [4.75, 23.84]]}, "on": true, "id": 99, "added": 5, "bid": 3})).unwrap();
+        assert_eq!((w.id, w.system.as_str(), w.addr, w.pos(), w.x.ring_m, w.x.rigs, w.x.location_no), (1, "Demo", 77, Some((4.75, 23.83)), Some(5000.0), Some(3), Some(4)));
+        assert_eq!(w.x.body_r_m, Some(1_036_862.4375), "the size of the body is the game's");
+        assert!(w.x.shape.as_ref().unwrap().km2.unwrap() > 0.0 && w.added > 1_700_000_000);
+        assert_eq!(s.rev, rev + 1, "one change of the list, one writing of the file");
+        // refused: nothing is added
+        for (bad, word) in [(json!({"body": "X", "ring_m": 3}), "ring_m"), (json!({"body": "X", "lat": 95, "lon": 1}), "lat"), (json!({"body": "X", "lat": 5}), "lat and lon"), (json!({"body": "X", "size": 1}), "size"), (json!({"body": "X", "rigs": [1]}), "rigs"), (json!({"body": "X", "density": "some"}), "density"),
+            (json!({"body": "X", "shape": {"by": "flown", "pts": []}}), "shape"), (json!({"body": "X", "shape": {"by": "driven", "pts": [[1, 2], [1, 3]]}}), "few"), (json!({}), "empty"), (json!({"body": null}), "empty"), (json!([1]), "not a place"), (json!("x"), "not a place")] {
+            let e = s.add_place(&bad).unwrap_err();
+            assert!(e.contains(word), "{bad}: {e}");
+        }
+        assert_eq!((s.list.items.len(), s.rev), (1, rev + 1));
+        // on a body you are not at: the system and the size of another place there
+        s.feed(&ground("Elsewhere 2", P0), ON);
+        let w = s.add_place(&json!({"body": "demo a 1", "lat": 1, "lon": 2, "ring_m": 1000})).unwrap();
+        assert_eq!((w.system.as_str(), w.x.body_r_m, w.addr), ("Demo", Some(1_036_862.4375), 0));
+        // ... and where nothing knows it, it is not made up
+        let w = s.add_place(&json!({"system": "Far", "body": "Far 1", "lat": 1, "lon": 2, "ring_m": 1000})).unwrap();
+        assert_eq!(w.x.body_r_m, None);
+    }
+
+    #[test]
+    fn an_added_position_is_as_fine_as_the_game_writes_it() {
+        let mut s = State::new(None, List::new());
+        assert_eq!(s.add_place(&json!({"body": "Demo A 1", "lat": 4.910424754489781, "lon": -179.99999999})).unwrap().pos(), Some((4.910425, -180.0)));
+        assert_eq!(s.add_place(&json!({"body": "Demo A 1", "lat": P0.0, "lon": P0.1})).unwrap().pos(), Some(P0));
+    }
+
+    #[test]
+    fn the_size_of_a_body_is_learned_when_you_come_to_it_and_written_once() {
+        let mut l = List::new();
+        for (b, ring) in [("Demo A 1", Some(5_000.0)), ("Demo A 1", None), ("Demo B 9", Some(1_000.0))] { let mut w = wp(b, 4.7, 23.8, "x"); w.x.ring_m = ring; l.add(w); }
+        let mut s = State::new(None, l);
+        let rev = s.rev;
+        s.feed(&ground("Demo A 1", P0), ON);
+        assert_eq!(s.list.items.iter().map(|w| w.x.body_r_m).collect::<Vec<_>>(), [Some(1_036_862.4375), None, None], "only the ringed place of this body");
+        assert_eq!(s.rev, rev + 1);
+        for i in 1..50 { s.feed(&ground("Demo A 1", off(P0, i as f64 * 20.0, 0.0)), ON); }
+        assert_eq!(s.rev, rev + 1, "driving writes nothing");
+        assert_eq!(s.save_here().unwrap().x.body_r_m, Some(1_036_862.4375));
+    }
+
+    #[test]
+    fn use_my_position_on_another_body_drops_a_shape_that_was_drawn_on_the_old_one() {
+        let mut s = State::new(None, List::new());
+        s.feed(&ground("Demo A 1", P0), ON);
+        let id = s.add_place(&json!({"body": "Demo A 1", "lat": 4.75, "lon": 23.83, "ring_m": 2000, "shape": {"pts": [[4.74, 23.82], [4.75, 23.82], [4.75, 23.84]]}})).unwrap().id;
+        s.use_here(id).unwrap();
+        assert!(s.list.find(id).unwrap().x.shape.is_some(), "the same body: the shape stays where it was drawn");
+        s.feed(&ground("Demo B 2", P0), ON);
+        s.use_here(id).unwrap();
+        let w = s.list.find(id).unwrap();
+        assert_eq!((w.x.shape.is_none(), w.x.ring_m, w.body.as_str()), (true, Some(2000.0), "Demo B 2"));
+    }
+
+    #[test]
+    fn an_edge_is_driven_through_the_state_from_start_to_the_shape_of_its_place() {
+        let dir = std::env::temp_dir().join(format!("gv_wp_edge_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = State::new(Some(dir.clone()), List::new());
+        let id = s.add_place(&json!({"body": "Demo A 1", "lat": P0.0, "lon": P0.1})).unwrap().id;
+        assert_eq!(s.edge_start(id), Err("nopos".into()));
+        s.feed(&ground("Demo B 2", P0), ON);
+        assert_eq!(s.edge_start(id), Err("body".into()));
+        s.feed(&ground("Demo A 1", P0), ON);
+        assert_eq!(s.edge_start(id + 1), Err("place".into()));
+        assert_eq!(s.edge_stop(), Err("none".into()));
+        s.edge_start(id).unwrap();
+        assert_eq!(s.edge_start(id), Err("busy".into()));
+        assert_eq!(s.edge.as_ref().unwrap().pts.len(), 1, "where you stand is its first point");
+        assert_eq!(s.edge_stop(), Err("few".into()));
+        assert!(s.edge.is_some(), "too few: the line is kept, driving can go on");
+        let rev = s.rev;
+        // once round 400 x 300 m, a position a second at 20 m/s; the estimate between two readings must not get into the line
+        let t0 = Instant::now();
+        let mut n = 0;
+        for i in 1..70 {
+            let d = i as f64 * 20.0;
+            let p = if d < 400.0 { (d, 0.0) } else if d < 700.0 { (400.0, d - 400.0) } else if d < 1100.0 { (1100.0 - d, 300.0) } else { (0.0, 1400.0 - d) };
+            let now = t0 + std::time::Duration::from_secs(i);
+            s.feed_at(&ground("Demo A 1", off(P0, p.0, p.1)), ON, now, true);
+            for k in 1..10 { s.tick(now + std::time::Duration::from_millis(k * 100)); }
+            n += 1;
+        }
+        assert_eq!((s.edge.as_ref().unwrap().pts.len(), s.rev), (n + 1, rev), "one point a reading, and the list is not written while you drive");
+        assert!(dir.join(shape::FILE).exists());
+        assert_eq!(s.live_json()["edge"]["n"], n + 1);
+        // the app is closed and opened in the middle
+        let mut b = State::new(Some(dir.clone()), list::load(&dir));
+        b.edge = shape::Edge::load(&dir);
+        assert_eq!(b.live_json()["edge"]["paused"], "restart");
+        assert_eq!(b.edge_stop(), Ok(id), "it can be stopped as it is");
+        assert!(b.list.find(id).unwrap().x.shape.is_some() && !dir.join(shape::FILE).exists());
+        // ... and here it is stopped where it ended
+        assert_eq!(s.edge_stop(), Ok(id));
+        let sh = s.list.find(id).unwrap().x.shape.clone().unwrap();
+        assert!((sh.km2.unwrap() - 0.12).abs() < 0.001 && sh.by == shape::By::Driven, "{:?}", sh.km2);
+        assert!(s.edge.is_none() && s.live_json()["edge"].is_null());
+        assert_eq!(list::load(&dir).find(id).unwrap().x.shape, Some(sh.clone()), "it is in the file");
+        // a second drive that comes to nothing leaves the shape there was
+        s.edge_start(id).unwrap();
+        assert_eq!(s.edge_stop(), Err("few".into()));
+        s.edge_drop();
+        assert_eq!(s.list.find(id).unwrap().x.shape, Some(sh));
+        assert!(!dir.join(shape::FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn wp(body: &str, lat: f64, lon: f64, note: &str) -> Wp { let mut w = Wp::blank(0); w.body = body.into(); w.lat = Some(lat); w.lon = Some(lon); w.note = note.into(); w }
     fn status(body: &str, lat: f64, lon: f64, hd: f64) -> Value { json!({"event": "Status", "BodyName": body, "PlanetRadius": 1_036_862.4375, "Latitude": lat, "Longitude": lon, "Heading": hd, "Altitude": 0}) }

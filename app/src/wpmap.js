@@ -51,10 +51,11 @@
   function mount(host, api) {
     var h = api.h, mk = h.mk, tr = api.tr, call = api.call;
     var L = {}, you = null, trail = [], tEpoch = -1, tSeq = 0;
-    var key = "", lastLive = "", picked = false, wasOn = false, inside = false, heldRot = 0, cur = [], selId = null, hoverId = null, pend = null, drag = null, bodiesSig = "", delAt = 0, fittedFor = "";
+    var key = "", lastLive = "", picked = false, wasOn = false, inside = false, heldRot = 0, cur = [], selId = null, hoverId = null, drag = null, bodiesSig = "", delAt = 0, fittedFor = "";
     var V = { mode: "local", follow: true, c: { lat: 0, lon: 0 }, mpp: 10, b: { lat: 0, lon: 0, ppd: 2 }, grid: true, trail: true, ring: true, dim: 2, yaw: 0, pitch: PITCH0, pitchLocal: PITCH0 };   // (the whole body is looked at from straight above, the tilt is the local view's)
     // (the radius of each body seen with a position: a moment without one must not change the scale of the map; touched: the player has moved the view, it is never fitted by itself again)
     var radii = {}, touched = false, fittedPos = false, M3 = null;
+    var edgePts = [], edgeSig = "", tool = null, edit = null, strip = null;   // (the edge being driven as Rust has it; the Add and outline tool, the place editor and the edge strip: wptool.js, wpplace.js, wpedge.js)
     var sites = {}, hoverSite = null;   // (the Guardian site of each body, asked for once: Rust `wp_site`, null = none; the thing under the pointer)
     var el = {}, W = 0, H = 0, DPR = 1, g = null, cv = null, queued = false, timer = 0, visible = false, busy = false, lastSig = "";
     var COL = { acc: "#ff6ad5", cy: "#6ae8ff", text: "#e9ddff", dim: "#9d8cc0" };
@@ -74,8 +75,8 @@
     function pos() { return onThis() ? [you.lat, you.lon] : null; }
     function north() { return L.orient !== "heading"; }
     function rotLive() { return V.mode === "local" && !north() && onThis() ? -you.hd * RAD : 0; }
-    // the map holds still while the pointer is on it (or a new place is being named), so a dot can be clicked while you are moving
-    function holding() { return inside || !!pend; }
+    // the map holds still while the pointer is on it, so a dot can be clicked while you are moving
+    function holding() { return inside; }
     function ROT() { return holding() ? heldRot : rotLive(); }
     function step() { return typeof L.step === "number" && L.step > 0 ? L.step : 0; }
     function arrivedAt() { return Math.max(step(), 10); }
@@ -108,8 +109,25 @@
       if (want !== key) setBody(want);
       el.body.value = key;
     }
-    function setBody(k) { key = k; selId = null; hoverId = null; pend = null; el.pop.hidden = true; fittedFor = ""; rebuildCur(); }
-    function rebuildCur() { cur = api.data().filter(function (w) { return same(w.body, key) && hasPos(w); }); }
+    function setBody(k) { key = k; selId = null; hoverId = null; if (tool) tool.stop(); fittedFor = ""; rebuildCur(); }
+    function rebuildCur() { cur = api.data().filter(function (w) { return same(w.body, key) && hasPos(w); });
+      // (a body you are not at: a place on it may have kept its size, so the metres of this map are its own)
+      if (key && !radii[key]) for (var i = 0; i < cur.length; i++) if (cur[i].body_r_m > 0) { radii[key] = cur[i].body_r_m; break; }
+      var tp = tool && tool.place(); if (tp && !cur.some(function (w) { return w.id === tp.id; })) tool.stop();   // (its place was deleted while the outline was clicked)
+    }
+    function sizeKnown() { return onThis() && L.radius > 0 || radii[key] > 0; }
+
+    // ---- rings, shapes, the edge being driven and the points being clicked (wpring.js, in 2D and in 3D) ----
+    function ringDraw(gg, sf, over) {
+      if (!window.GVWpRing) return;
+      try {
+        var flat = !is3() && V.mode === "local", c = V.mode === "local" ? V.c : V.b, me = pos(), E = L.edge && same(L.edge.body, key) && edgePts.length ? L.edge : null, pts = tool && tool.pts();
+        if (over && !E && !(pts && pts.length)) return;
+        window.GVWpRing.draw(gg, { scr: sf, W: W, H: H, wrapPx: !is3() && V.mode === "body" ? 180 * V.b.ppd : 0, mpx: mpxNow(), R: R(), known: sizeKnown(), COL: COL, c: [c.lat, c.lon], view: flat ? Math.hypot(W, H) / 2 * V.mpp : 0,
+          places: over ? [] : cur, selId: selId, guideId: L.guide, edge: over && E ? { pts: edgePts, live: me && !E.paused && !E.away ? me : null } : null, points: over ? pts : null });
+      } catch (x) { if (window.console) console.error("ring layer", x); }
+    }
+    function layer3(gg, sf, phase, cam) { siteDraw(gg, sf, phase, cam); ringDraw(gg, sf, phase === "over"); }
 
     // ---- the Guardian site and the parked ship (wpsite.js draws them, in 2D and in 3D) ----
     function siteNow() { return key && sites[key] ? sites[key] : null; }
@@ -166,9 +184,9 @@
     try { if (window.GVWpMap3D) M3 = window.GVWpMap3D.create({ S: state3 }); } catch (x) { M3 = null; }
     function args3() {
       var me = pos();
-      return { me: me, hd: you ? you.hd : 0, alt: you && typeof L.alt === "number" ? L.alt : 0, trail: trail, places: cur, guided: guided(), selId: selId, hoverId: hoverId, pend: pend,
+      return { me: me, hd: you ? you.hd : 0, alt: you && typeof L.alt === "number" ? L.alt : 0, trail: trail, places: cur, guided: guided(), selId: selId, hoverId: hoverId,
         grid: V.grid, showTrail: V.trail, ring: V.ring, step: step(), mode: V.mode, COL: COL, font: font, pill: pill, noteOf: noteOf, aimText: aimText, fmtM: fmtM, tr: tr, nice: nice,
-        layer: siteDraw,
+        layer: layer3,
         dest: dest, gcPoint: gcPoint, distance: function (Rr, a, b, c, d) { return distance(Rr, a, b, c, d); }, bearing: bearing };
     }
     function shift3(dlat, dlon) {
@@ -178,7 +196,7 @@
     function setDim(n) {
       if (n === 3 && !M3) return;
       if (n === 3 && V.dim !== 3 && V.mode === "body" && V.pitch > 0) { V.pitchLocal = V.pitch; V.pitch = 0; }
-      V.dim = n; if (n === 3) { M3.prepare(); } cancelPend(true); syncUi(); need();
+      V.dim = n; if (n === 3) { M3.prepare(); } syncUi(); need();
     }
 
     // ---- the view ----
@@ -210,13 +228,15 @@
       if (!on.length) { if (me) { V.mode = "local"; V.mpp = sr ? Math.max(0.5, sr * 1.25 / (Math.min(W, H) / 2)) : 1; V.follow = true; } else { V.mode = "body"; V.b = { lat: 0, lon: 0, ppd: ppdMin() }; V.follow = false; } return; }
       var c = me || centroid(on), ds = on.map(function (p) { return distance(R(), c[0], c[1], p.lat, p.lon); }).sort(function (a, b) { return a - b; });
       var med = ds[Math.floor(ds.length / 2)], far = 0; ds.forEach(function (d) { if (d <= Math.max(3 * med, 200)) far = Math.max(far, d); });
+      if (window.GVWpRing && sizeKnown() && !sr) on.forEach(function (p) { if (!p.ring_m && !p.shape) return; var d = distance(R(), c[0], c[1], p.lat, p.lon); if (d <= Math.max(3 * med, 200)) far = Math.max(far, d + window.GVWpRing.reachOf(R(), p)); });   // (their rings and shapes whole; not near a Guardian site: its own zoom goes where this fit goes, and a 5 km ring would keep it far out)
       far = Math.max(far, sr);   // (a Guardian site you are near: all of it in the picture)
       if (!onThis() || far > Math.PI * R() * 0.3) { V.mode = "body"; V.b = { lat: me ? me[0] : c[0], lon: me ? me[1] : c[1], ppd: ppdMin() }; if (far <= Math.PI * R() * 0.3 && !me) { V.b.ppd = Math.max(ppdMin(), Math.min(3e7 / R() * 40, 0.5 * Math.min(W, H) / Math.max(0.5, far / (R() * RAD) * 1.3))); } V.follow = false; }
       else { V.mode = "local"; V.mpp = Math.max(0.5, far * 1.25 / (Math.min(W, H) / 2)); V.c = { lat: clampLat(c[0]), lon: c[1] }; V.follow = true; }
     }
 
     // ---- drawing (only when something changed) ----
-    function shown() { return visible && host.offsetParent !== null && document.visibilityState === "visible"; }
+    // (GVC.onScreen: a page of the app that was left only fades out and keeps its boxes, offsetParent alone would go on asking Rust ten times a second)
+    function shown() { return visible && GVC.onScreen(host) && document.visibilityState === "visible"; }
     function need() { if (queued || !shown()) return; queued = true; requestAnimationFrame(function () { queued = false; draw(); }); }
     function size() {
       var r = el.stage.getBoundingClientRect(); W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
@@ -294,7 +314,7 @@
         catch (x) { if (window.console) console.error("3D map", x); V.dim = 2; syncUi(); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = bg; g.fillRect(0, 0, W, H); }   // (it fails: the flat map goes on)
       }
       var gridStep = V.grid ? drawGrid() : null, me = pos(), gp = guided(), col = COL.acc;
-      siteDraw(g, scr, "under");
+      siteDraw(g, scr, "under"); ringDraw(g, scr, false);
       if (V.trail && me && trail.length > 1) {
         polyline(trail, col, 2, function (f) { return .15 + .85 * f; });
         g.fillStyle = col; var lastq = null;
@@ -328,7 +348,7 @@
         pill(txt, q4[0] + 12, q4[1] - 14, id === gid ? COL.cy : COL.text, "l");
       });
       if (me && gp && gp.on) edgePointer(me, gp);
-      siteDraw(g, scr, "over");
+      siteDraw(g, scr, "over"); ringDraw(g, scr, true);
       if (me) {
         var q5 = scr(me[0], me[1]);
         if (q5) {
@@ -336,7 +356,6 @@
           arrow(q5[0], q5[1], you.hd * RAD + ROT(), col);
         }
       }
-      if (pend) { var q6 = scr(pend.lat, pend.lon); if (q6) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(q6[0], q6[1], 10, 0, PI2); g.stroke(); g.setLineDash([]); g.fillStyle = "#fff"; g.beginPath(); g.arc(q6[0], q6[1], 3, 0, PI2); g.fill(); } }
       var mpx = V.mode === "local" ? V.mpp : (R() * RAD) / V.b.ppd, bar = nice(130 * mpx), bw = bar / mpx;
       g.strokeStyle = "rgba(233,221,255,.85)"; g.lineWidth = 2; g.beginPath(); g.moveTo(14, H - 16); g.lineTo(14 + bw, H - 16); g.moveTo(14, H - 22); g.lineTo(14, H - 10); g.moveTo(14 + bw, H - 22); g.lineTo(14 + bw, H - 10); g.stroke();
       font(12); g.fillStyle = COL.text; g.textAlign = "left"; g.textBaseline = "bottom";
@@ -366,6 +385,7 @@
       el.place.hidden = !p;
       if (p) {
         if (el.placeFor !== p.id) { el.placeFor = p.id; el.pNote.value = p.note || ""; }
+        if (edit) edit.show(p);
         el.pLL.textContent = p.lat.toFixed(6) + ", " + p.lon.toFixed(6);
         var me = pos(), t = "";
         if (me) t = aimText(distance(R(), me[0], me[1], p.lat, p.lon), bearing(me[0], me[1], p.lat, p.lon));
@@ -373,11 +393,12 @@
         var isG = L.guide === p.id;
         el.pGuide.textContent = tr(isG ? "wm.unguide" : "wm.guide"); h.tip(el.pGuide, isG ? "tip.wm.unguide" : "tip.wm.guide");
         el.pGuide.disabled = !me || !p.on; el.pGuide.style.opacity = el.pGuide.disabled ? ".45" : "";
-        el.pDel.textContent = tr(delAt && Date.now() - delAt < 3000 ? "wm.del2" : "wm.del");
+        el.pDel.textContent = tr(delAt && Date.now() - delAt < 3000 ? L.edge && L.edge.id === p.id ? "we.del" : "wm.del2" : "wm.del");
       } else el.placeFor = null;
       el.stack.hidden = !!p;
     }
     function syncUi() {
+      el.addBtn.setAttribute("aria-pressed", tool && tool.on() === "add" ? "true" : "false"); el.addBtn.disabled = !key;
       el.tabLocal.classList.toggle("on", V.mode === "local"); el.tabBody.classList.toggle("on", V.mode === "body");
       el.oN.classList.toggle("on", north()); el.oH.classList.toggle("on", !north());
       el.follow.setAttribute("aria-checked", V.follow ? "true" : "false");
@@ -396,7 +417,14 @@
         tEpoch = r.epoch; tSeq = r.seq;
       });
     }
+    // the line of the edge being driven: asked for only when it has grown
+    function fetchEdge() {
+      var e = L.edge, s = e ? e.id + "|" + e.n : ""; if (s === edgeSig) return Promise.resolve();
+      if (!e) { edgeSig = ""; edgePts = []; return Promise.resolve(); }
+      return call("wp_edge", { step: "line", id: null }).then(function (r) { edgeSig = r ? r.id + "|" + r.n : ""; edgePts = r && r.pts ? r.pts : []; });
+    }
     function poll() {
+      tool.check();
       if (!shown()) return;
       try { autoStep(); } catch (x) { if (window.console) console.error("auto zoom", x); }
       if (busy) return;
@@ -404,15 +432,15 @@
       call("wp_live").then(function (r) {
         L = r || {}; setYou();
         if (typeof L.trail_on === "boolean") V.trail = L.trail_on;   // (the Trail switch is Rust's setting: the in-game map follows it too)
-        var sig = [L.rev, L.lat, L.lon, L.heading, L.body, L.guide, L.step, L.orient, L.alt, L.fly, L.trail_on, L.trail && L.trail.join(","), L.ship && L.ship.join(",")].join("|");
+        var sig = [L.rev, L.lat, L.lon, L.heading, L.body, L.guide, L.step, L.orient, L.alt, L.fly, L.trail_on, L.trail && L.trail.join(","), L.ship && L.ship.join(","), L.mode, L.edge && [L.edge.id, L.edge.n, L.edge.paused, L.edge.away].join(",")].join("|");
         if (sig === lastSig) return null;
         lastSig = sig;
         var more = L.rev !== api.rev() ? api.reload() : null;
-        return Promise.resolve(more).then(fetchTrail).then(function () { syncBodies(); rebuildCur(); ensureSite(); wasOn = onThis(); if (fittedFor !== key) { fittedFor = key; fittedPos = onThis(); size(); fit(); } else if (onThis() && !fittedPos && !touched) { fittedPos = true; size(); fit(); } if (!el.typing()) side(); syncUi(); need(); });
+        return Promise.resolve(more).then(fetchTrail).then(fetchEdge).then(function () { if (strip) strip.update(L.edge, L.mode === false); syncBodies(); rebuildCur(); ensureSite(); wasOn = onThis(); if (fittedFor !== key) { fittedFor = key; fittedPos = onThis(); size(); fit(); } else if (onThis() && !fittedPos && !touched) { fittedPos = true; size(); fit(); } if (!el.typing()) side(); syncUi(); need(); });
       }).then(function () { busy = false; }, function () { busy = false; });
     }
     function start() { if (!timer) timer = setInterval(poll, 100); }
-    function stop() { clearInterval(timer); timer = 0; }
+    function stop() { clearInterval(timer); timer = 0; if (tool) tool.stop(); }
 
     // ---- touch ----
     function hitTest(px, py) {
@@ -448,27 +476,20 @@
       if (me) t += "   " + tr("wm.dist.line", { d: fmtM(far(distance(R(), me[0], me[1], q[0], q[1]))), b: Math.round(bearing(me[0], me[1], q[0], q[1])) });
       el.read.textContent = t;
     }
-    function showPop() {
-      var p = el.pop; el.popLL.textContent = pend.lat.toFixed(6) + ", " + pend.lon.toFixed(6); el.popNote.value = ""; p.hidden = false;
-      var w = p.offsetWidth, hh = p.offsetHeight, x = pend.x + 16, y = pend.y - 20; if (x + w > W - 6) x = pend.x - w - 16; if (y + hh > H - 6) y = H - hh - 6; p.style.left = Math.max(6, x) + "px"; p.style.top = Math.max(6, y) + "px"; setTimeout(function () { el.popNote.focus({ preventScroll: true }); }, 0);
-    }
-    function cancelPend(quiet) { pend = null; el.pop.hidden = true; if (!quiet) need(); }
     function setF(id, f, v) { return call("wp_update", { id: id, field: f, value: String(v) }); }
-    function addPend() {
-      if (!pend) return; var at = pend, note = el.popNote.value.trim(), sys = "", bn = el.body.selectedOptions[0] ? el.body.selectedOptions[0].textContent : "", made = null;
-      api.data().forEach(function (w) { if (!sys && same(w.body, key) && w.system) sys = w.system; });
-      if (!sys && L.system && same(L.body, key)) sys = L.system;
-      cancelPend(true);
-      call("wp_add").then(function (w) {
-        if (!w) return null;
-        made = w;
-        var p = setF(w.id, "body", bn).then(function () { return setF(w.id, "lat", at.lat.toFixed(6)); }).then(function () { return setF(w.id, "lon", at.lon.toFixed(6)); });
-        if (note) p = p.then(function () { return setF(w.id, "note", note); });
-        if (sys) p = p.then(function () { return setF(w.id, "system", sys); });
-        return p.then(function () { selId = w.id; api.toast(tr("wm.t.added")); });
-      }).then(function () { return api.reload(); }).then(function () { rebuildCur(); side(); need(); })
-        .catch(function () { api.toast(tr("wp.t.badnum")); if (made) call("wp_delete", { id: made.id }).then(function () { return api.reload(); }).then(function () { rebuildCur(); side(); need(); }).catch(function () {}); });
+    // what the tool made of a click: "add" a new place there (one step in Rust: nothing or all of it), "pts" the outline of a place's area
+    function toolClick(kind, q, p, pts) {
+      if (kind === "add") {
+        var bn = el.body.selectedOptions[0] ? el.body.selectedOptions[0].textContent : "";
+        return call("wp_add_place", { place: { body: bn, lat: +q[0].toFixed(6), lon: +q[1].toFixed(6) } }).then(function (w) {
+          return api.reload().then(function () { rebuildCur(); selId = w.id; delAt = 0; side(); need(); api.toast(tr("wm.t.added")); el.pNote.focus({ preventScroll: true }); });
+        }).catch(function (e) { api.toast((window.GVSecond && GVSecond.said(e)) || tr("wp.t.badnum")); });
+      }
+      return call("wp_shape", { id: p.id, pts: pts }).then(function () { return api.reload(); }).then(function () { rebuildCur(); side(); need(); var w = placeById(p.id); api.toast(window.GVWpPlace.saved(w)); return true; })
+        .catch(function (e) { api.toast(tr(/^(few|flat|big)$/.test(String(e)) ? "wm.e." + e : "we.e.place")); return false; });
     }
+    function outline(p) { tool.start("pts", p); el.stage.scrollIntoView({ block: "nearest" }); }   // (a narrow window has the place's card under the map)
+    function pick(p) { selId = p.id; delAt = 0; side(); need(); }
     function guide(p) {
       var isG = L.guide === p.id;
       return call("wp_set_guide", { id: isG ? null : p.id }).then(function () { L.guide = isG ? null : p.id; if (!isG) api.toast(tr("wm.t.guided", { note: noteOf(p) })); side(); need(); }).catch(function () { api.toast(tr("wp.t.notbody")); });
@@ -497,6 +518,7 @@
       el.follow = sw(tr("wm.follow"), "tip.wm.follow", true, function (v) { touched = true; V.follow = v; if (v) followNow(); need(); }); bar.appendChild(el.follow); el.follow = el.follow.querySelector(".sw");
       bar.appendChild(btn(tr("wm.fit"), "tip.wm.fit", "sm", function () { size(); fit(); syncUi(); need(); }));
       var bar2 = mk("div", "wp-bar wm-bar"); root.appendChild(bar2);
+      el.addBtn = btn(tr("wm.add"), "tip.wm.add", "sm go map wm-add", function () { if (tool.on() === "add") tool.stop(); else tool.start("add"); }); bar2.appendChild(el.addBtn);
       bar2.appendChild(sw(tr("wm.grid"), "tip.wm.grid", true, function (v) { V.grid = v; need(); }));
       el.trailSw = sw(tr("wm.trail"), "tip.wm.trail", true, function (v) { V.trail = v; L.trail_on = v; call("wp_setting", { key: "trail", value: v ? 1 : 0 }).catch(function () {}); need(); });
       bar2.appendChild(el.trailSw); el.trailBtn = el.trailSw.querySelector(".sw");
@@ -507,12 +529,9 @@
       cv = mk("canvas"); cv.tabIndex = 0; cv.setAttribute("aria-label", tr("wm.canvas")); h.tip(cv, "tip.wm.canvas"); el.stage.appendChild(cv); g = cv.getContext("2d");
       el.ban = mk("div", "wm-ban"); el.stage.appendChild(el.ban);
       el.read = mk("div", "wm-read"); el.stage.appendChild(el.read);
-      var pop = mk("div", "wm-pop"); pop.hidden = true; el.pop = pop; el.stage.appendChild(pop);
-      el.popLL = mk("div", "ll"); pop.appendChild(el.popLL);
-      el.popNote = mk("input", "txt"); el.popNote.placeholder = tr("wp.ph.note"); el.popNote.setAttribute("aria-label", tr("wp.h.note")); h.tip(el.popNote, "tip.wp.r.note"); pop.appendChild(el.popNote);
-      var pr = mk("div", "row"); pop.appendChild(pr);
-      pr.appendChild(btn(tr("wm.add"), "tip.wm.add", "sm go map", addPend)); pr.appendChild(btn(tr("wm.cancel"), "tip.wm.cancel", "sm", function () { cancelPend(); }));
-      el.popNote.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); addPend(); } if (e.key === "Escape") { e.preventDefault(); cancelPend(); } e.stopPropagation(); });
+      var top = mk("div", "wm-top"); el.stage.appendChild(top);
+      tool = window.GVWpTool({ stage: el.stage, tr: tr, h: h, click: toolClick, out: function () { api.toast(tr("wm.out")); }, changed: function () { syncUi(); need(); } }); top.appendChild(tool.root);
+      if (window.GVWpEdge) { strip = window.GVWpEdge({ toast: api.toast, nameOf: function (id) { var p = api.data().filter(function (w) { return w.id === id; })[0]; return p ? noteOf(p) : tr("wp.nonote"); }, changed: function () { lastSig = ""; poll(); } }); root.insertBefore(strip.root, main); }
       var sd = mk("div", "wm-side"); main.appendChild(sd);
       el.you = mk("div", "card wm-you"); sd.appendChild(el.you);
       el.note = mk("div", "wm-note"); sd.appendChild(el.note);
@@ -529,17 +548,22 @@
       el.pDel = btn("", "tip.wm.del", "sm wm-del", function () {
         var p = placeById(selId); if (!p) return;
         if (!delAt || Date.now() - delAt > 3000) { delAt = Date.now(); side(); setTimeout(function () { if (delAt && Date.now() - delAt >= 3000) { delAt = 0; side(); } }, 3100); return; }
-        delAt = 0; call("wp_delete", { id: p.id }).then(function () { api.toast(tr("wp.t.deleted")); selId = null; return api.reload(); }).then(function () { rebuildCur(); side(); need(); }).catch(function () {});
+        delAt = 0; var drove = L.edge && L.edge.id === p.id; call("wp_delete", { id: p.id }).then(function () { api.toast(tr(drove ? "we.t.deleted" : "wp.t.deleted")); selId = null; return api.reload(); }).then(function () { rebuildCur(); side(); need(); }).catch(function () {});
       });
       prow.appendChild(el.pDel);
-      el.typing = function () { return document.activeElement === el.pNote; };
+      // (the ring and the rest of what the place holds: a change is drawn at once, and a view nobody has touched is fitted to the new ring)
+      if (window.GVWpPlace) {
+        edit = window.GVWpPlace.make({ live: function () { return L; }, toast: api.toast, points: outline, saved: function (p, f) { if (f === "edge") { lastSig = ""; poll(); return; } if (!touched && (f === "ring_m" || f === "shape")) { size(); fit(); syncUi(); } need(); } });
+        pc.appendChild(edit.root);
+      }
+      el.typing = function () { return document.activeElement === el.pNote || !!(edit && edit.typing()); };
       cv.addEventListener("contextmenu", function (e) { if (is3()) e.preventDefault(); });
-      cv.addEventListener("pointerdown", function (e) { cv.focus({ preventScroll: true }); var m = mouse(e); drag = { x: m[0], y: m[1], c: { lat: V.c.lat, lon: V.c.lon }, b: { lat: V.b.lat, lon: V.b.lon }, moved: false, orbit: is3() && (e.button === 2 || e.shiftKey), yaw: V.yaw, pitch: V.pitch, snap: is3() ? M3.snap() : null }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+      cv.addEventListener("pointerdown", function (e) { cv.focus({ preventScroll: true }); var m = mouse(e); drag = { x: m[0], y: m[1], c: { lat: V.c.lat, lon: V.c.lon }, b: { lat: V.b.lat, lon: V.b.lon }, moved: !!drag && drag.id !== e.pointerId, id: e.pointerId, slack: e.pointerType === "touch" ? 12 : 4, orbit: is3() && (e.button === 2 || e.shiftKey), yaw: V.yaw, pitch: V.pitch, snap: is3() ? M3.snap() : null }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
       cv.addEventListener("pointermove", function (e) {
         var m = mouse(e);
         if (drag) {
           var dx = m[0] - drag.x, dy = m[1] - drag.y;
-          if (!drag.moved && Math.hypot(dx, dy) > 4) { drag.moved = true; cv.classList.add("drag"); }
+          if (!drag.moved && Math.hypot(dx, dy) > drag.slack) { drag.moved = true; cv.classList.add("drag"); }
           if (drag.moved) {
             touched = true;
             if (drag.orbit) { V.yaw = drag.yaw - dx * 0.006; V.pitch = Math.max(0, Math.min(window.GVWpMap3D.PITCH_MAX, drag.pitch - dy * 0.005)); need(); return; }
@@ -562,12 +586,14 @@
       cv.addEventListener("pointerleave", function () { el.read.textContent = ""; if (hoverId != null) { hoverId = null; need(); } if (hoverSite) { hoverSite = null; need(); } });
       cv.addEventListener("pointerup", function (e) {
         var d = drag; drag = null; cv.classList.remove("drag"); if (!d) return; try { cv.releasePointerCapture(e.pointerId); } catch (x) {} if (d.moved || d.orbit) return;
-        var m = mouse(e), hit = hitTest(m[0], m[1]); readout(m);
-        if (hit) { selId = hit.id; cancelPend(true); delAt = 0; side(); need(); return; }
-        // (19 Dec 2026, Burak: a click on the empty map no longer adds a place, it made moving about the 2D and 3D map hard. A place is added in the list (Add New, Save Here). `pend` and the small form stay in the file but nothing opens them.)
+        var m = mouse(e); readout(m);
+        if (tool.on()) { if (e.button === 0) tool.click(geo(m[0], m[1])); return; }
+        var hit = hitTest(m[0], m[1]);
+        if (hit) pick(hit);
+        // (19 Dec 2026, Burak: a click on the empty map does not add a place, it made moving about the map hard. Only while Add Place is pressed: wptool.js.)
       });
       cv.addEventListener("wheel", function (e) { e.preventDefault(); var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; zoomAt(mouse(e), Math.exp(-dy * 0.0015)); }, { passive: false });
-      el.pop.addEventListener("pointerenter", function () { el.read.textContent = ""; });
+      cv.addEventListener("pointercancel", function () { drag = null; cv.classList.remove("drag"); });   // (the system took the finger: no click comes of it)
       el.stage.addEventListener("pointerenter", function () { heldRot = rotLive(); inside = true; });
       el.stage.addEventListener("pointerleave", function () { inside = false; need(); });
       if (window.ResizeObserver) new ResizeObserver(function () { need(); }).observe(el.stage);
@@ -577,6 +603,15 @@
     return {
       show: function () { visible = true; lastSig = ""; readColours(); start(); poll(); need(); },
       hide: function () { visible = false; stop(); },
+      /** another page of the app was opened: a tool that is on is over and nothing is asked until `show` */
+      left: stop,
+      /** the list asked for it: this place on the map, and its outline clicked now */
+      points: function (id) {
+        var p = api.data().filter(function (w) { return w.id === id && hasPos(w); })[0]; if (!p) return;
+        picked = true; syncBodies(); var k = String(p.body || "").trim().toLowerCase();
+        if (k !== key) { setBody(k); el.body.value = k; }
+        fittedFor = key; fittedPos = onThis(); size(); fit(); pick(p); syncUi(); outline(p);
+      },
       root: root
     };
   }

@@ -74,7 +74,7 @@ h2{margin:0 0 4px;font:600 11px var(--font-ui);letter-spacing:.14em;text-transfo
 .log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font:12px/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--dim);min-height:60px;align-content:start}
 .log li{display:flex;gap:10px;animation:logIn .5s var(--spring) both;overflow:hidden;white-space:nowrap}
 .log li span:last-child{overflow:hidden;text-overflow:ellipsis}
-.log time{color:var(--faint)} .log em{font-style:normal;color:var(--cyan)} .log .empty{font-family:var(--font-ui);color:var(--faint)}
+.log time{color:var(--dim)} .log em{font-style:normal;color:var(--cyan)} .log .empty{font-family:var(--font-ui);color:var(--faint)}
 @keyframes logIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
 .note{margin:10px 0 0;font-size:11.5px;color:var(--dim)}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line)}

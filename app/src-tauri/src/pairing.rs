@@ -140,7 +140,8 @@ fn ask(r: &Rec, what: &str, to: Option<&str>) -> Answer {
         Err(ureq::Error::Status(403, _)) | Err(ureq::Error::Status(410, _)) => Answer::Gone,
         Err(ureq::Error::Status(429, _)) => Answer::Busy("too many calls, trying again in a moment".into()),
         Err(ureq::Error::Status(c, _)) => Answer::Failed(format!("the server answered {c}")),
-        Err(e) => Answer::Failed(format!("no answer: {e}")),
+        // (only the kind of the fault: the whole text of it has the address in it, and with it the room)
+        Err(ureq::Error::Transport(e)) => Answer::Failed(format!("no answer: {}", e.kind())),
     }
 }
 
@@ -212,6 +213,13 @@ pub fn kick(app: &tauri::AppHandle, id: &str) -> Value {
     let a = ask(&r, "kick", Some(id));
     if a == Answer::Gone { forget(app, &r.room); }
     answer_json(a)
+}
+/// The same list for the second screen: what is connected, nothing a link is made of (room, key, code), and no text of a fault.
+pub fn status_far(app: &tauri::AppHandle) -> Value { for_far(status(app)) }
+fn for_far(v: Value) -> Value {
+    let mut o = serde_json::Map::new();
+    for k in ["state", "hostOn", "devices", "max"] { if let Some(x) = v.get(k) { o.insert(k.into(), x.clone()); } }
+    Value::Object(o)
 }
 pub fn stop(app: &tauri::AppHandle) -> Value {
     let Some(r) = load() else { return json!({"state": "none"}) };
@@ -364,6 +372,20 @@ mod tests {
         for bad in ["ABCDEFGH", "ABCD-EFG", "ABCD-EFGHJ", "abcd-efgh", "ABCD-EFGO", "ABCD-EFGI", "ABCD-EFG0", "ABCD-EFG1", "ABC-DEFGH", "ABCD EFGH", "", "ABCD-EFG\u{e9}"] {
             assert!(!valid_link_code(bad), "{bad} is not a link code");
         }
+    }
+
+    #[test]
+    fn a_second_screen_gets_nothing_a_link_is_made_of() {
+        let server = json!({"hostOn": true, "room": ROOM, "hostKey": KEY1, "hk": KEY1, "code": "ABCD-EFGH", "devices": [{"id": "0a1b2c3d", "n": "Tablet", "awake": true, "since": 1.0, "mode": "direct", "key": KEY1, "room": ROOM, "ip": "192.168.1.9"}]});
+        for a in [Answer::Ok(server), Answer::Gone, Answer::Busy(format!("wait {ROOM}")), Answer::Failed(format!("no answer: https://x/api/room?room={ROOM}&do=status {KEY1}"))] {
+            let t = for_far(answer_json(a)).to_string();
+            for secret in [ROOM, KEY1, "ABCD-EFGH", "192.168"] { assert!(!t.contains(secret), "{t}"); }
+        }
+        assert_eq!(for_far(json!({"state": "ok", "hostOn": true, "devices": [], "max": 4})), json!({"state": "ok", "hostOn": true, "devices": [], "max": 4}), "the list itself is all there");
+        // a fault of the line names no address in the first place
+        let e = agent().get(&format!("http://127.0.0.1:9/api/room?room={ROOM}&do=status")).call().unwrap_err();
+        let ureq::Error::Transport(t) = e else { panic!("nobody answers there") };
+        assert!(t.to_string().contains(ROOM) && !t.kind().to_string().contains(ROOM));
     }
 
     #[test]

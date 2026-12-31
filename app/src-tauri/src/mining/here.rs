@@ -1,0 +1,113 @@
+//! What the newest Journals say about now, for the Mining page: the system, the power of the commander, the bodies scanned and the rings probed. A ring probed a moment ago
+//! is here before Spansh has it. Asked by the page while it shows (every 3 s): the files are read on from where the last look ended, nothing is read before the page was opened.
+//! The game's files are only opened for reading.
+use serde_json::{json, Map, Value};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+/// The newest Journals read at the first look: a restart of the game begins a new one, and what was probed an hour ago is in the one before.
+const FILES: usize = 3;
+/// A Journal bigger than this is read from here before its end.
+const MOST: u64 = 64 << 20;
+const RINGS: usize = 400;
+const EVENTS: [&str; 12] = ["Commander", "Powerplay", "PowerplayJoin", "PowerplayDefect", "PowerplayLeave", "Location", "FSDJump", "CarrierJump", "Scan", "SAASignalsFound", "FSSBodySignals", "ApproachBody"];
+
+#[derive(Default)]
+pub struct Here { path: Option<PathBuf>, at: u64, who: String, power: String, sys: Value, body: String, bodies: Map<String, Value>, rings: Map<String, Value>, rev: u64 }
+
+fn s(v: &Value, k: &str) -> String { v.get(k).and_then(Value::as_str).unwrap_or("").to_string() }
+/// "eRingClass_MetalRich", "eRingClass_Metalic" (the game's spelling) as Spansh writes them
+fn ring_type(c: &str) -> &'static str { match c.trim_start_matches("eRingClass_").to_ascii_lowercase().as_str() { "icy" => "Icy", "metalrich" => "Metal Rich", "metalic" | "metallic" => "Metallic", "rocky" => "Rocky", _ => "" } }
+/// "$LowTemperatureDiamond_Name;" or "LowTemperatureDiamond": the code
+pub fn code(t: &str) -> String { let t = t.trim_start_matches('$').trim_end_matches(';'); let n = t.len(); if n > 5 && t.is_char_boundary(n - 5) && t[n - 5..].eq_ignore_ascii_case("_name") { t[..n - 5].to_string() } else { t.to_string() } }
+/// {code: number} of a Journal line's Signals
+pub fn signals(v: &Value) -> Map<String, Value> { v.get("Signals").and_then(Value::as_array).into_iter().flatten().filter_map(|x| Some((code(x.get("Type")?.as_str()?), x.get("Count")?.clone()))).collect() }
+pub fn is_ring(name: &str) -> bool { name.ends_with(" Ring") }
+
+impl Here {
+    fn ring(&mut self, name: &str) -> &mut Value {
+        if self.rings.len() >= RINGS && !self.rings.contains_key(name) { self.rings.clear(); }
+        self.rings.entry(name.to_string()).or_insert_with(|| json!({"name": name}))
+    }
+    fn body(&mut self, name: &str) -> &mut Value { self.bodies.entry(name.to_string()).or_insert_with(|| json!({"name": name, "type": "Planet"})) }
+
+    pub fn take(&mut self, v: &Value) {
+        let (e, t) = (s(v, "event"), s(v, "timestamp"));
+        match e.as_str() {
+            "Commander" => { let n = s(v, "Name"); if n != self.who { let (p, a) = (self.path.take(), self.at); *self = Here { path: p, at: a, who: n, rev: self.rev, ..Here::default() }; } }
+            "Powerplay" | "PowerplayJoin" => self.power = s(v, "Power"),
+            "PowerplayDefect" => self.power = s(v, "ToPower"),
+            "PowerplayLeave" => self.power.clear(),
+            "Location" | "FSDJump" | "CarrierJump" => {
+                let id = v.get("SystemAddress").and_then(Value::as_u64).unwrap_or(0);
+                if self.sys["id"] != json!(id) { self.bodies.clear(); self.body.clear(); }
+                let p = v.get("StarPos").and_then(Value::as_array).cloned().unwrap_or_default();
+                let at = |i: usize| p.get(i).cloned().unwrap_or(Value::Null);
+                self.sys = json!({"name": s(v, "StarSystem"), "id": id, "x": at(0), "y": at(1), "z": at(2), "t": t, "power": v.get("ControllingPower"), "state": v.get("PowerplayState"), "powers": v.get("Powers"), "population": v.get("Population")});
+            }
+            "ApproachBody" => self.body = s(v, "Body"),
+            "Scan" => {
+                let name = s(v, "BodyName");
+                let of = v.get("SystemAddress").and_then(Value::as_u64);
+                let reserve = Some(s(v, "ReserveLevel").trim_end_matches("Resources").to_string()).filter(|r| !r.is_empty());
+                for r in v.get("Rings").and_then(Value::as_array).into_iter().flatten() {
+                    let n = s(r, "Name"); if !is_ring(&n) { continue; }   // (a belt is not a ring)
+                    let o = self.ring(&n); o["type"] = json!(ring_type(&s(r, "RingClass"))); o["body"] = json!(name); o["sysId"] = json!(of); if let Some(x) = &reserve { o["reserve"] = json!(x); }
+                }
+                if of != self.sys["id"].as_u64() || is_ring(&name) { return; }
+                if v.get("PlanetClass").is_none() && v.get("Rings").is_none() { return; }
+                let o = self.body(&name);
+                for (k, j) in [("PlanetClass", "PlanetClass"), ("Volcanism", "Volcanism"), ("Landable", "Landable"), ("bodyId", "BodyID"), ("distanceToArrival", "DistanceFromArrivalLS")] { if let Some(x) = v.get(j) { o[k] = x.clone(); } }
+                if let Some(g) = v.get("SurfaceGravity").and_then(Value::as_f64) { o["gravity"] = json!((g / 9.80665 * 1e4).round() / 1e4); }
+                if v.get("StarType").is_some() { o["type"] = json!("Star"); }
+                if let Some(x) = reserve { o["reserveLevel"] = json!(x); }
+            }
+            "SAASignalsFound" | "FSSBodySignals" => {
+                let (name, sg) = (s(v, "BodyName"), signals(v));
+                let of = v.get("SystemAddress").cloned().unwrap_or(Value::Null);
+                if is_ring(&name) { if e == "SAASignalsFound" { let o = self.ring(&name); o["sysId"] = of; o["signals"] = json!({"signals": sg, "updateTime": t}); } }
+                else if of == self.sys["id"] && !sg.is_empty() {
+                    let sg: Map<String, Value> = v["Signals"].as_array().into_iter().flatten().filter_map(|x| Some((x.get("Type")?.as_str()?.to_string(), x.get("Count")?.clone()))).filter(|x| x.0.contains("MiningLocation")).collect();
+                    self.body(&name)["signals"] = json!({"signals": sg, "updateTime": t});
+                }
+            }
+            _ => return,
+        }
+        self.rev += 1;
+    }
+
+    /// Reads on from where the last look ended. A last line without its end waits.
+    fn read(&mut self, p: &Path) {
+        let Ok(mut f) = std::fs::File::open(p) else { return };
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        if len < self.at { self.at = 0; }
+        if len == self.at { return; }
+        if len - self.at > MOST { self.at = len - MOST; }
+        if f.seek(SeekFrom::Start(self.at)).is_err() { return; }
+        let mut buf = Vec::new();
+        if f.take(len - self.at).read_to_end(&mut buf).is_err() { return; }
+        let Some(end) = buf.iter().rposition(|b| *b == b'\n') else { return };
+        self.at += end as u64 + 1;
+        for l in buf[..end].split(|b| *b == b'\n') {
+            // (only the lines that matter are read as JSON: the event's name stands near the start)
+            let head = &l[..l.len().min(90)];
+            let Some(i) = head.windows(9).position(|w| w == b"\"event\":\"") else { continue };
+            let Some(n) = head[i + 9..].iter().position(|b| *b == b'"') else { continue };
+            if !EVENTS.iter().any(|e| e.as_bytes() == &head[i + 9..i + 9 + n]) { continue; }
+            if let Ok(v) = serde_json::from_slice::<Value>(l) { self.take(&v); }
+        }
+    }
+
+    /// A look at the folder: the newest Journals at first, then only what was added.
+    pub fn look(&mut self, folder: &Path) {
+        let all = crate::journal::journal_files(folder);
+        let from = match &self.path { Some(p) => all.iter().position(|x| x == p), None => None }.unwrap_or(all.len().saturating_sub(FILES));
+        for p in &all[from..] { if self.path.as_ref() != Some(p) { self.path = Some(p.clone()); self.at = 0; } self.read(p); }
+    }
+
+    /// `rev`: the answer the page has. Nothing new: only that is said.
+    pub fn json(&self, rev: u64) -> Value {
+        if rev == self.rev && rev > 0 { return json!({"rev": rev, "same": true}); }
+        json!({"rev": self.rev, "cmdr": !self.who.is_empty(), "power": self.power, "sys": self.sys, "body": self.body, "bodies": self.bodies.values().collect::<Vec<_>>(), "rings": self.rings.values().collect::<Vec<_>>()})
+    }
+}

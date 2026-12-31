@@ -142,13 +142,16 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
     cv.poly(ring(pr / 2.0, 48), "", &c.faint, 1.0, false);
     cv.g_line(cx - pr, cc, cx + pr, cc, &c.faint, 1.0);
     cv.g_line(cx, cc - pr, cx, cc + pr, &c.faint, 1.0);
+    // the places' rings and shapes (waypoints/lines.rs): thin, under the N, a site, the trail, the places and YOU
+    g_lines(cv, m.get("sh"), &c, (cx, cc), pr, k, (0.75, 1.3 * s));
+    g_lines(cv, m.get("rg"), &c, (cx, cc), pr, k, (0.6, 1.2 * s));
     // north
     let north = num_of(m, "north");
     let (n1, n2) = (on_circle(cx, cc, pr, north), on_circle(cx, cc, pr - 13.0 * s, north));
     cv.g_line(n1.0, n1.1, n2.0, n2.1, &c.hi, 2.0 * s);
     let nl = on_circle(cx, cc, pr - 24.0 * s, north);
     cv.g_text(nl.0, nl.1, "N", 11.0 * s, &c.hi, &c.glow, true, "center", 0.0, false);
-    // a Guardian site under everything else (its buildings, the things lying about, the small ones): see waypoints/site.rs
+    // a Guardian site under everything that moves (its buildings, the things lying about, the small ones): see waypoints/site.rs
     if let Some(site) = m.get("site") { g_site(cv, site, &c, (cx, cc), pr, k, s); }
     // the trail: the older, the fainter; only what lies inside the ring
     let tail = m.get("tr").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -161,6 +164,8 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         prev = Some(p);
     }
     if let Some(q) = prev { if inside(q) { cv.g_line(q.0, q.1, cx, cc, &c.txt, 1.6 * s); } }
+    // the edge that is being driven, over the trail it follows
+    g_lines(cv, m.get("eg"), &c, (cx, cc), pr, k, (1.0, 2.0 * s));
     // the places (the guided one is drawn over the line)
     const DIA: [(f64, f64); 4] = [(0.0, -5.0), (5.0, 0.0), (0.0, 5.0), (-5.0, 0.0)];
     let mut guide: Option<(f64, f64)> = None;
@@ -332,6 +337,26 @@ fn g_site(cv: &mut Canvas, site: &Value, c: &super::pieces::Colours, (cx, cc): (
     }
 }
 
+/// The colour of what the player marked (rings, shapes, the edge): another one than the map's own circles and its trail.
+const MARK_COL: &str = "#4fd0e6";
+/// Lines of waypoints/lines.rs: [flags, x, y, x, y ...] each (1 = closed, 2 = the guided place's, a little brighter), cut at the map's edge again here so
+/// that the window can never grow for one. `ink`: how strong the colour is, and how wide the line.
+fn g_lines(cv: &mut Canvas, rows: Option<&Value>, c: &super::pieces::Colours, (cx, cc): (f64, f64), pr: f64, k: f64, ink: (f64, f64)) {
+    let wide = round(ink.1).max(1) as f64; // (g_line's own rounding, so a whole ring and a cut one are equally thick)
+    for row in rows.and_then(Value::as_array).into_iter().flatten() {
+        let Some(a) = row.as_array() else { continue };
+        let flags = a.first().and_then(Value::as_i64).unwrap_or(0);
+        let p: Vec<(f64, f64)> = a.get(1..).unwrap_or(&[]).chunks_exact(2).filter_map(|q| Some((cx + q[0].as_f64()? * k, cc - q[1].as_f64()? * k))).filter(|q| q.0.is_finite() && q.1.is_finite()).collect();
+        let col = mix(&c.faint, MARK_COL, if flags & 2 != 0 { 1.0 } else { ink.0 });
+        if flags & 1 != 0 && p.len() >= 3 && p.iter().all(|q| (q.0 - cx).hypot(q.1 - cc) <= pr) {
+            cv.poly(p.iter().flat_map(|q| [q.0, q.1]).collect(), "", &col, wide, false);
+            continue;
+        }
+        let n = if flags & 1 != 0 { p.len() } else { p.len().saturating_sub(1) };
+        for i in 0..n { if let Some((q, e)) = clip_seg(p[i], p[(i + 1) % p.len()], (cx, cc), pr) { cv.g_line(q.0, q.1, e.0, e.1, &col, wide); } }
+    }
+}
+
 /// A circle of `n` points round `p`.
 fn ring_at(p: (f64, f64), r: f64, n: usize) -> Vec<f64> { (0..n).flat_map(|i| { let q = on_circle(p.0, p.1, r, i as f64 * 360.0 / n as f64); [q.0, q.1] }).collect() }
 
@@ -498,6 +523,11 @@ mod tests {
         for m in [json!({"kind": "wpmap"}), json!({"kind": "wpmap", "north": f64::NAN, "you": 1e12, "pl": [[1e9, -1e9, 1], [], [null], [1, 2]], "tr": [[0, 0], [1e12, 1e12], ["x"]], "gd": [0, 0, "n".repeat(900), ""], "arrive": -3}), json!({"kind": "wpmap", "gd": [10, 10], "arrived": true, "arrive": 1e9, "labels": ["a"]})] {
             let _ = draw_canvas(&tr, &m, 0.0, 0.0, 1.0, "#ff7100", true);
         }
+        // lines that are no lines, points far outside, a closed line of two points
+        for bad in [json!(null), json!("x"), json!([]), json!([[]]), json!([[1]]), json!([[3, 5]]), json!([[1, 0, 0, 5, 5]]), json!([[0, "a", 1, 2, 3, 4, 5]]), json!([[3, 1e300, -1e300, 5, 5, 0, 0]]), json!([[-7, 0, 0, 1e12, 1e12, -1e12, 3]]), json!([5, {"a": 1}])] {
+            let m = json!({"kind": "wpmap", "un": 1200, "rg": bad, "sh": bad, "eg": bad});
+            let _ = draw_canvas(&tr, &m, 0.0, 0.0, 1.0, "#ff7100", true);
+        }
         // no rows, rows with missing cells, a very long note
         for m in [json!({"kind": "wplist", "title": "T", "rows": []}), json!({"kind": "wplist", "rows": [[], [null], ["x"]]}), json!({"kind": "wplist", "head": "h".repeat(500), "rows": [["n".repeat(900), "s", "1 m", 15, true]]})] {
             let _ = draw_canvas(&tr, &m, 0.0, 0.0, 1.0, "#ff7100", true);
@@ -549,6 +579,81 @@ mod tests {
             }
         }
         canvas.save_png(out.join("waypoints_windows.png")).unwrap();
+    }
+    /// Rings, shapes and the edge being driven: the pictures of six moments at three sizes (research/app-golden/out/waypoints_rings_<size>.png, looked at by eye)
+    /// and what one painting costs with 0, 1 and 20 rings and with the shape of a drive of 2,000 positions.
+    #[test]
+    fn rings_and_shapes_are_drawn_and_timed_and_the_window_stays_as_big_as_it_was() {
+        use crate::waypoints::{ball::dest, list::{List, Wp}, place::Extra, shape::{By, Edge, Shape}, State};
+        const R: f64 = 1_036_862.4375;
+        let out = crate::host::parity::golden_dir().join("../out");
+        let _ = std::fs::create_dir_all(&out);
+        let (w, h) = (2560.0, 1440.0);
+        let tr = I18n::new("en");
+        let mid = (4.744758, 23.822693);
+        let off = |m: (f64, f64), brg: f64, d: f64| dest(R, m.0, m.1, brg, d);
+        let place = |at: (f64, f64), note: &str, ring: Option<f64>| { let mut p = Wp::blank(0); (p.body, p.lat, p.lon, p.note) = ("Demo A 1".into(), Some(at.0), Some(at.1), note.into()); p.x = Extra { ring_m: ring, body_r_m: Some(R), ..Extra::default() }; p };
+        let drive: Vec<(f64, f64)> = (0..2_000).map(|i| { let a = i as f64 * 0.18; off(off(mid, 60.0, 900.0), a, 700.0 + 160.0 * (a.to_radians() * 5.0).sin() + (i % 7) as f64) }).collect();
+        // the drive up to `me`: 60 positions, 25 m apart, a little winding
+        let make = |places: Vec<Wp>, me: (f64, f64), hd: f64, guide: bool| {
+            let mut l = List::new();
+            for p in places { l.add(p); }
+            let mut st = State::new(None, l);
+            st.smooth = false; // (the readings come at once here: no estimate that still glides)
+            for i in (0..60).rev() { let p = off(off(me, hd + 180.0, i as f64 * 25.0), hd + 90.0, 60.0 * (i as f64 * 0.1).sin()); st.feed(&json!({"BodyName": "Demo A 1", "PlanetRadius": R, "Latitude": p.0, "Longitude": p.1, "Heading": hd, "Altitude": 0}), (1 << 21) | (1 << 26)); }
+            st.guide = if guide { Some(st.list.items[0].id) } else { None };
+            st
+        };
+        let many: Vec<Wp> = (0..20).map(|i| place(off(mid, i as f64 * 67.0, 300.0 + i as f64 * 190.0), &format!("Location {}", i + 1), Some([500.0, 1_000.0, 2_000.0][i % 3]))).collect();
+        let shaped = |ring: Option<f64>| { let mut p = place(mid, "Iridium, 4 rigs", ring); p.x.shape = Shape::make(By::Driven, &drive, Some(R)); p };
+        let mut scenes: Vec<(&str, State)> = vec![
+            ("no ring", make(vec![place(mid, "Iridium, 4 rigs", None)], off(mid, 200.0, 3_600.0), 25.0, true)),
+            ("ring 5 km", make(vec![place(mid, "Iridium, 4 rigs", Some(5_000.0))], off(mid, 200.0, 3_600.0), 25.0, true)),
+            ("20 rings", make(many.clone(), off(mid, 200.0, 3_600.0), 25.0, true)),
+            ("shape 2,000", make(vec![shaped(None)], off(mid, 200.0, 1_200.0), 40.0, true)),
+            ("ring's middle", make(vec![place(mid, "Iridium, 4 rigs", Some(5_000.0))], off(mid, 20.0, 60.0), 300.0, true)),
+            ("ring's edge", make(vec![place(mid, "Iridium, 4 rigs", Some(5_000.0)), place(off(mid, 95.0, 4_800.0), "Location 2", Some(1_000.0))], off(mid, 90.0, 4_700.0), 90.0, false)),
+        ];
+        // the seventh: driving the edge
+        let mut st = make(vec![place(mid, "Iridium, 4 rigs", None)], off(mid, 180.0, 300.0), 90.0, true);
+        let mut e = Edge::start(1, "Demo A 1", R, None);
+        for i in 0..150 { let p = off(mid, 200.0 + i as f64 * 2.0, 480.0 + 60.0 * (i as f64 * 0.12).sin()); e.follow(&crate::waypoints::Fix { body: "Demo A 1".into(), radius: R, pos: Some(p), ..Default::default() }, false); }
+        let me = *e.pts.last().unwrap();
+        for d in [40.0, 20.0, 0.0] { let p = off(me, 180.0, d); st.feed(&json!({"BodyName": "Demo A 1", "PlanetRadius": R, "Latitude": p.0, "Longitude": p.1, "Heading": 60, "Altitude": 0}), (1 << 21) | (1 << 26)); }
+        st.edge = Some(e);
+        scenes.push(("driving the edge", st));
+        for scale in [1.0, 1.5, 2.0] {
+            let s = crate::hud::pieces::scale(h, scale);
+            let mut canvas = tiny_skia::Pixmap::new((510.0 * scale) as u32 * scenes.len() as u32, (690.0 * scale) as u32).unwrap();
+            canvas.fill(tiny_skia::Color::from_rgba8(30, 40, 60, 255));
+            for (i, (name, st)) in scenes.iter().enumerate() {
+                let t = std::time::Instant::now();
+                let n = 20;
+                let mut m = Value::Null;
+                for _ in 0..n { m = crate::waypoints::map::model(&tr, st).expect("a map"); }
+                let model_ms = t.elapsed().as_secs_f64() * 1e3 / n as f64;
+                let pv: Vec<Value> = vec![json!("top"), json!(0.10)];
+                let v0 = crate::hud::place::cursor_key(&pv).and_then(|_| crate::hud::place::start_of(&pv, w, h));
+                let draw = |m: &Value| crate::hud::place::paint(&tr, m, 0.0, 0.0, "#ff7100", (0.0, 0, 100, 100), Some(&pv), v0, s, w, h, false, 1.0, 190).expect("no picture");
+                let t = std::time::Instant::now();
+                let mut p = draw(&m);
+                for _ in 1..n { p = draw(&m); }
+                let ms = t.elapsed().as_secs_f64() * 1e3 / n as f64;
+                // the same card without the new lines: the window has the same size and stands at the same place
+                let mut plain = m.clone();
+                for k in ["rg", "sh", "eg"] { plain.as_object_mut().unwrap().remove(k); }
+                let t = std::time::Instant::now();
+                let mut q = draw(&plain);
+                for _ in 1..n { q = draw(&plain); }
+                let was = t.elapsed().as_secs_f64() * 1e3 / n as f64;
+                assert_eq!((p.pic.w, p.pic.h, p.pic.x, p.pic.y), (q.pic.w, q.pic.h, q.pic.x, q.pic.y), "{name}: the window grew");
+                let segs: usize = ["rg", "sh", "eg"].iter().flat_map(|k| m[*k].as_array().cloned().unwrap_or_default()).map(|r| r.as_array().unwrap().len() / 2).sum();
+                eprintln!("map {name} at user scale {scale}: {ms:.1} ms a painting (without the lines {was:.1}), model {model_ms:.2} ms, {segs} points, range {}, info {}", m["range"], m.get("info").unwrap_or(&Value::Null));
+                let src = tiny_skia::PixmapRef::from_bytes(&p.pic.rgba, p.pic.w, p.pic.h).unwrap();
+                canvas.draw_pixmap(i as i32 * (510.0 * scale) as i32 + 4, 4, src, &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+            }
+            canvas.save_png(out.join(format!("waypoints_rings_{}.png", (scale * 10.0) as i32))).unwrap();
+        }
     }
     #[test]
     fn a_segment_is_cut_where_it_crosses_the_ring() {

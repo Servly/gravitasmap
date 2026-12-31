@@ -176,7 +176,7 @@
     onDoc("pointerdown", function (ev) { if (!ev.target.closest || !ev.target.closest(".vs-search")) s.ui.closeRes(); });
     // details panel
     on(e.pbody, "click", function (ev) {
-      var D = s.D, g = ev.target.closest("[data-go]"); if (g) { touch(); goTo(s, +g.dataset.go); return; }
+      var D = s.D, g = ev.target.closest("[data-visit]"); if (g) { touch(); goTo(s, +g.dataset.visit); return; }   // (never data-go: app.js takes that name as a page to open)
       var q = ev.target.closest("[data-q]"); if (q) { e.q.value = q.dataset.q; s.query = q.dataset.q.toLowerCase(); e.search.classList.add("has"); G.recomputeMatch(s); s.ui.showRes(); return; }
       var ss = ev.target.closest("[data-ses]"); if (ss) { touch(); s.sel = -1; G.setUnit(s, "session", +ss.dataset.ses); pageChanged(s); return; }
       var fl = ev.target.closest("[data-f]"); if (fl) { flip(fl.dataset.f); return; }

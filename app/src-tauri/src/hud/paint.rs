@@ -215,8 +215,33 @@ pub(super) fn over_glow(small: &[u8], glow: &mut [u8]) {
     }
 }
 
+thread_local! { static LEFT: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) }; }
+/// SECOND SCREEN: its pictures are painted from what another device says, so there is an end to what one may take: `left` points for the finished picture, and
+/// `SOURCE` for the finer one it is made from. This PC's own HUD sets nothing, for it nothing changes. (A failed allocation ends the whole program.)
+pub fn within<T>(left: f64, f: impl FnOnce() -> T) -> T {
+    struct Over;
+    impl Drop for Over { fn drop(&mut self) { LEFT.with(|l| l.set(None)); } }
+    LEFT.with(|l| l.set(Some(left)));
+    let _over = Over;
+    f()
+}
+const SOURCE: f64 = 100e6;
+/// (`b` the canvas's box, `fine` how many times finer it is drawn, `dst` where it goes, `s` the scale)
+pub(super) fn too_big(b: (f64, f64, f64, f64), fine: f64, dst: &[P2; 4], s: f64) -> bool {
+    let Some(left) = LEFT.with(|l| l.get()) else { return false };
+    let span = |f: fn(&P2) -> f64| dst.iter().map(f).fold(f64::MIN, f64::max) - dst.iter().map(f).fold(f64::MAX, f64::min) + s * 8.0 + 8.0;
+    let (w, h, source) = (span(|p| p.0), span(|p| p.1), (b.2 - b.0 + 5.0) * (b.3 - b.1 + 5.0) * fine * fine);
+    #[cfg(test)]
+    MOST.with(|m| { let o = m.get(); m.set((o.0.max(source), o.1.max(w * h))); });
+    // (no number at all is too big as well)
+    !(source <= SOURCE && w * h <= left && dst.iter().all(|p| p.0.abs() < 1e6 && p.1.abs() < 1e6))
+}
+#[cfg(test)]
+thread_local! { pub static MOST: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) }; }
+
 #[allow(clippy::too_many_arguments)]
 fn render(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s: f64, fallback: bool, ground_a: u8, part: Option<(f64, f64, f64, f64)>) -> Option<Picture> {
+    if too_big(b, SS, dst, s) { return None; }
     let (x0, y0) = (b.0 - 2.0, b.1 - 2.0);
     let (w, h) = ((b.2 - x0 + 3.0) as u32, (b.3 - y0 + 3.0) as u32);
     let mut pm = Pixmap::new(w * SS as u32, h * SS as u32)?;

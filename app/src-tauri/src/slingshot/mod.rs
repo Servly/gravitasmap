@@ -65,6 +65,18 @@ static SAVED: Mutex<Option<String>> = Mutex::new(None);
 /// one live look at a time; a look asked for meanwhile is made right after
 static STEERING: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
+/// The route was moved last from a second screen: the clipboard of this PC stays as it is until a press here or the next stop is reached.
+pub static QUIET: AtomicBool = AtomicBool::new(false);
+thread_local! { static FAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// Second Screen: what `f` does is asked from there.
+pub fn from_far<T>(f: impl FnOnce() -> T) -> T {
+    struct Over;
+    impl Drop for Over { fn drop(&mut self) { FAR.with(|x| x.set(false)); } }
+    FAR.with(|x| x.set(true));
+    let _over = Over;
+    f()
+}
+fn who_asks() { QUIET.store(FAR.with(|x| x.get()), Relaxed); }
 
 #[derive(Clone, Default, Debug)]
 pub struct Ship {
@@ -282,6 +294,7 @@ fn wanted(st: &State) -> Option<String> {
 /// Puts a stop's name on the clipboard. Called with the state's lock free: the clipboard may be busy for a moment.
 fn put(name: Option<String>) {
     let Some(name) = name else { return };
+    if QUIET.load(Relaxed) { return; }
     // (a test instance with a data folder of its own never writes over the player's clipboard)
     let done = if crate::devenv::var_os("GRAVITAS_DATA_DIR").is_some() { Ok(()) } else { set_clipboard(&name) };
     if let Err(e) = &done {
@@ -513,6 +526,7 @@ pub fn feed(v: &Value, live: bool) {
     if finished {
         auto_card();
     }
+    if copy.is_some() || look_copy { QUIET.store(false, Relaxed); }
     put(copy);
     if look {
         look_soon(look_copy);
@@ -907,6 +921,7 @@ pub fn pick_fuel_stars(v: &Value) -> Vec<steer::Fuel> {
 
 /// The game was just found running (GRAVITAS or the game started): the next stop goes on the clipboard, and the plotted route is read.
 pub fn game_started() {
+    QUIET.store(false, Relaxed);
     let name = STATE.lock().ok().and_then(|g| g.as_ref().and_then(wanted));
     if name.is_some() {
         put(name);
@@ -1273,6 +1288,12 @@ pub fn map_view(seen: u64, tr: &crate::i18n::I18n) -> Option<(u64, bool, String)
     Some((rev, open, v.to_string()))
 }
 
+/// The same without a `seen`, for the map of a second screen (second/).
+pub fn map_now(tr: &crate::i18n::I18n) -> String { STATE.lock().ok().and_then(|g| g.as_ref().map(|st| map_json(st, tr))).unwrap_or(Value::Null).to_string() }
+pub fn rev() -> u64 { REV.load(Relaxed) }
+/// "Show on the Map" was pressed since the last look.
+pub fn map_wanted() -> bool { SHOW_MAP.swap(false, Relaxed) }
+
 fn map_json(st: &State, tr: &crate::i18n::I18n) -> Value {
     let tx = |k: &str, v: &[(&str, String)]| crate::dbcard::tx(tr, k, v);
     let Some(r) = st.route.as_ref() else { return Value::Null };
@@ -1594,6 +1615,7 @@ fn plan_now(dest: &str, range: f64, mult: f64) -> Result<(), String> {
 
 /// A new route takes over: saved, its first stop copied.
 fn install(mut r: Route) -> Result<(), String> {
+    who_asks();
     let mut g = STATE.lock().map_err(|_| "sl.err.busy")?;
     let st = g.as_mut().ok_or("sl.err.busy")?;
     // a route that begins with where the ship is (a file's first line) starts after it
@@ -1722,6 +1744,7 @@ pub fn setting(key: &str, value: u64) {
 
 /// "copy", "skip", "back" or "clear" (the page's buttons and the two keys).
 pub fn action(what: &str) {
+    if what != "sc_reset" { who_asks(); }
     let Ok(mut g) = STATE.lock() else { return };
     let Some(st) = g.as_mut() else { return };
     let len = st.route.as_ref().map(|r| r.stops.len()).unwrap_or(0);

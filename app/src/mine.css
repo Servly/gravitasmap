@@ -1,0 +1,82 @@
+/* THE MINING PAGE: the question, the answer in one sentence, the sphere, two lists, your Journals. Only the theme's colours. */
+.mn{display:grid;gap:12px;--mn-mine:#6ab8ff}
+.mn [hidden]{display:none!important}
+.mn-tabs{margin:0}
+.mn-form{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end}
+.mn-f{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:100%}
+.mn-f small{font-size:12px;color:var(--dim)}
+.mn-f .sel{max-width:100%}
+.mn-sys{flex:1 1 300px;max-width:560px;position:relative}
+.mn-ask{position:relative;z-index:3}
+.mn-line{display:flex;gap:8px;align-items:center}
+.mn-line .txt{flex:1;min-width:0}
+.mn-line .btn{height:35px;white-space:nowrap}
+.mn-names{position:absolute;z-index:20;left:0;right:0;top:100%;margin:4px 0 0;padding:6px;list-style:none;border-radius:14px;background:var(--toast);border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(0,0,0,.55);max-height:300px;overflow:auto}
+.mn-names li{padding:7px 10px;border-radius:9px;cursor:pointer;font-size:13.5px;overflow-wrap:anywhere}
+.mn-names li[aria-selected=true],.mn-names li:hover{background:rgba(var(--cy-rgb),.13)}
+.mn-seg{display:flex;flex-wrap:wrap;border:1px solid var(--line-2);border-radius:12px;padding:2px;gap:2px}
+.mn-seg button{min-height:29px;padding:4px 12px;border-radius:10px;color:var(--dim);font-weight:600;font-size:13px}
+.mn-seg button[aria-checked=true]{background:rgba(var(--acc-rgb),.22);color:var(--text)}
+.mn-state{margin:10px 0 0;font-size:12.5px}
+.mn-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.mn-acts .btn.sm{height:auto;min-height:32px;font-size:12.5px;padding:5px 12px}
+.mn-opts{margin-top:12px}
+.mn-swf{min-height:58px;justify-content:space-between}
+.mn-out{display:grid;gap:12px;min-width:0}
+.mn-start{font-size:13px;margin:0 4px}
+.mn-say{margin:0;font-size:19px;line-height:1.45;max-width:78ch;overflow-wrap:anywhere;user-select:text;text-wrap:pretty}
+.mn-say b{color:var(--cyan);font-weight:700}
+:root[data-theme=graphite] .mn-say{color:var(--dim)}:root[data-theme=graphite] .mn-say b{color:var(--text)}   /* (its second colour is a grey: the values stay the brighter part) */
+.mn-sure{margin:8px 0 0;font-size:13.5px;max-width:90ch;user-select:text}
+.mn-ans .note{font-size:12.5px;max-width:90ch;margin-top:6px}
+.mn-age .btn{margin-left:6px;vertical-align:middle}
+.mn-near{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px;font-size:13.5px}
+.mn-map{display:grid;grid-template-columns:minmax(0,min(62%,900px)) minmax(0,1fr);gap:16px}
+.mn-sph{height:clamp(280px,46vh,620px);min-width:0;position:relative}
+.mn-sph canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;border-radius:14px}
+.mn-side{min-width:0}
+.mn-side h3{margin:0;font-size:17px;overflow-wrap:anywhere;user-select:text}
+.mn-side .note{font-size:12.5px;margin:4px 0 8px}
+.mn-one{margin:6px 0 4px;font-size:13px;overflow-wrap:anywhere;user-select:text}
+.mn-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--dim);margin-top:12px}
+.mn-leg span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;background:var(--mn-mine)}
+.mn-leg .mn-ls::before{border-radius:1px;background:var(--warn)}.mn-leg .mn-lb::before{background:var(--good)}.mn-leg .mn-lp::before{border-radius:1px;transform:rotate(45deg) scale(.85);background:var(--dim)}
+.mn-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;align-items:start}
+.mn-two .card{position:relative}
+.mn-sort{position:absolute;right:16px;top:9px;height:30px!important;padding:2px 8px!important;font-size:12.5px!important}
+.mn-list{display:grid;gap:2px}
+.mn-row{display:grid;grid-template-columns:minmax(0,1fr) auto 68px 88px;gap:10px;align-items:center;text-align:left;width:100%;padding:7px 10px;border-radius:10px;font-variant-numeric:tabular-nums}
+.mn-row:has(.mn-ls){grid-template-columns:minmax(0,1fr) auto 72px 68px 88px}
+.mn-row.own{grid-template-columns:minmax(0,1fr) auto 88px}
+/* a narrow card: the name has its own line, so that a long station name is not squeezed beside the figures */
+.mn-two .card{container-type:inline-size}
+@container (max-width:600px){.mn-row:has(.mn-ls){grid-template-columns:1.2fr 1fr 1fr 1fr;gap:2px 10px}.mn-row:has(.mn-ls) .mn-nm{grid-column:1/-1}.mn-row:has(.mn-ls) .mn-v{text-align:left}}
+.mn-row:hover{background:rgba(var(--cy-rgb),.08)}
+.mn-row.on{background:rgba(var(--acc-rgb),.14);box-shadow:inset 3px 0 0 var(--accent)}
+.mn-row.old .mn-v{color:var(--warn)}
+.mn-nm{min-width:0;display:grid;gap:1px}
+.mn-nm b{font-weight:600;overflow-wrap:anywhere}
+.mn-nm small{color:var(--dim);font-size:12px;overflow-wrap:anywhere}
+.mn-v{font-weight:700;text-align:right;white-space:nowrap}
+.mn-d{color:var(--dim);font-size:12.5px;text-align:right;white-space:nowrap}
+.mn-rings{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px 18px;margin-top:8px}
+.mn-ring{display:grid;gap:3px;align-content:start;padding-top:8px;border-top:1px solid var(--line);user-select:text}
+.mn-ring small{color:var(--dim);font-size:12px}
+.mn-chips{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0}
+.mn-chip{font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(var(--cy-rgb),.12)}
+.mn .mn-dim{color:var(--dim)}
+.mn-fold{min-height:32px;display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left}
+.mn-fold h2{margin:0}.mn-ar{font-style:normal;color:var(--dim)}.mn-fold[aria-expanded=true] .mn-ar{transform:rotate(180deg)}
+.mn-past{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.mn-past .mn-nm{flex:1 1 300px;user-select:text}
+.mn-past .mn-sold{color:var(--text)}
+@media (max-width:820px){
+  .mn-map{grid-template-columns:minmax(0,1fr)}
+  .mn-say{font-size:17px}
+}
+@media (max-width:560px){
+  .mn-row{grid-template-columns:minmax(0,1fr) auto}
+  .mn-row .mn-d{font-size:12px;text-align:left}
+  .mn-row .mn-nm{grid-row:span 1}
+  .mn-acts .btn{flex:1 1 auto}
+}

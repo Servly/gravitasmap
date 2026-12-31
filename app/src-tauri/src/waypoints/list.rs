@@ -2,8 +2,9 @@
 //! The file is GRAVITAS's own, in its data folder: waypoints.json, written whole in one step (store::write_atomic), a second copy in the backup
 //! folder (store::mirror), a damaged file set aside and the copy used (store::load_json). The game's files are never touched.
 use super::geo;
+use super::place::{Extra, CSV_HEADS};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "waypoints.json";
@@ -23,13 +24,17 @@ pub struct Wp {
     /// the game's own numbers when it was saved from live data (0 / -1 = none): a target can then match by id
     pub addr: u64,
     pub body_id: i64,
+    /// what the place holds besides (its ring, its shape, what is mined there ...), all optional: place.rs
+    pub x: Extra,
 }
 
 impl Wp {
-    pub fn blank(id: u64) -> Wp { Wp { id, on: true, system: String::new(), body: String::new(), note: String::new(), lat: None, lon: None, added: 0, addr: 0, body_id: -1 } }
+    pub fn blank(id: u64) -> Wp { Wp { id, on: true, system: String::new(), body: String::new(), note: String::new(), lat: None, lon: None, added: 0, addr: 0, body_id: -1, x: Extra::default() } }
     pub fn pos(&self) -> Option<(f64, f64)> { match (self.lat, self.lon) { (Some(a), Some(o)) if geo::valid(a, o) => Some((a, o)), _ => None } }
     pub fn to_json(&self) -> Value {
-        json!({"id": self.id, "on": self.on, "system": self.system, "body": self.body, "note": self.note, "lat": self.lat, "lon": self.lon, "added": self.added, "addr": self.addr, "bid": self.body_id})
+        let mut v = json!({"id": self.id, "on": self.on, "system": self.system, "body": self.body, "note": self.note, "lat": self.lat, "lon": self.lon, "added": self.added, "addr": self.addr, "bid": self.body_id});
+        self.x.write(&mut v);
+        v
     }
     fn from_json(v: &Value, id: u64) -> Option<Wp> {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
@@ -44,6 +49,7 @@ impl Wp {
         w.added = v.get("added").and_then(Value::as_i64).unwrap_or(0);
         w.addr = v.get("addr").and_then(Value::as_u64).unwrap_or(0);
         w.body_id = v.get("bid").and_then(Value::as_i64).unwrap_or(-1);
+        w.x = Extra::read(v);
         Some(w)
     }
 }
@@ -61,7 +67,7 @@ pub struct List {
 
 /// What an import did.
 #[derive(Default, Debug, PartialEq, Clone, Copy)]
-pub struct Imported { pub added: usize, pub already: usize, pub bad: usize }
+pub struct Imported { pub added: usize, pub already: usize, pub bad: usize, /** places that were there and got a ring, a shape ... they did not have */ pub filled: usize }
 
 impl List {
     pub fn new() -> List { List { items: Vec::new(), next_id: 1 } }
@@ -106,12 +112,20 @@ impl List {
     }
 
     /// One field changed from the page. Text fields are cut to a sane length; a position field takes a number (comma or point) or "" (cleared).
-    pub fn set_field(&mut self, id: u64, field: &str, value: &str) -> Result<(), String> {
-        let w = self.find_mut(id).ok_or("no such place")?;
+    pub fn set_field(&mut self, id: u64, field: &str, value: &str) -> Result<(), String> { self.find_mut(id).ok_or("no such place")?.set(field, value) }
+}
+
+impl Wp {
+    pub fn set(&mut self, field: &str, value: &str) -> Result<(), String> {
+        let w = self;
         let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
         match field {
             "system" => w.system = cut(value.trim(), 120),
-            "body" => w.body = cut(value.trim(), 120),
+            "body" => {
+                let b = cut(value.trim(), 120);
+                if !b.eq_ignore_ascii_case(w.body.trim()) { w.x.forget_body(); }
+                w.body = b;
+            }
             "note" => w.note = cut(value, 2000),
             "on" => w.on = matches!(value, "true" | "1" | "on"),
             "lat" | "lon" => {
@@ -120,21 +134,29 @@ impl List {
                 if field == "lat" { w.lat = v } else { w.lon = v }
                 // (one without the other is no place: the pair is kept as typed so a half-filled row is not lost, pos() says no)
             }
-            _ => return Err("no such field".into()),
+            _ => return w.x.set(field, value).unwrap_or_else(|| Err("no such field".into())),
         }
         Ok(())
     }
+}
 
+impl List {
     // ---------------------------------------------------------------------------------------- CSV
 
     /// System, Body, Notes, Latitude, Longitude (one row each, a header first). A text that starts with = + - @ gets a quote mark in front so a
     /// spreadsheet does not read it as a formula; numbers are written plain (a negative latitude starts with a minus and is a number).
+    /// When any place has a ring, a shape or another of place.rs's fields, their columns follow (without one the file is exactly the old one).
     pub fn csv(&self) -> String {
-        let mut out = String::from("System,Body,Notes,Latitude,Longitude\r\n");
+        let more = self.items.iter().any(|w| w.x.any());
+        let mut out = String::from("System,Body,Notes,Latitude,Longitude");
+        if more { for h in CSV_HEADS { out.push(','); out.push_str(h); } }
+        out.push_str("\r\n");
         for w in &self.items {
             let f = |s: &str| csv_field(s, true);
             let n = |v: Option<f64>| v.map(|x| format!("{x}")).unwrap_or_default();
-            out.push_str(&format!("{},{},{},{},{}\r\n", f(&w.system), f(&w.body), f(&w.note), n(w.lat), n(w.lon)));
+            out.push_str(&format!("{},{},{},{},{}", f(&w.system), f(&w.body), f(&w.note), n(w.lat), n(w.lon)));
+            if more { for c in w.x.cells() { out.push(','); out.push_str(&f(&c)); } }
+            out.push_str("\r\n");
         }
         out
     }
@@ -149,6 +171,7 @@ impl List {
         let lower: Vec<String> = first.iter().map(|c| c.trim().to_lowercase()).collect();
         let col = |names: &[&str]| lower.iter().position(|c| names.contains(&c.as_str()));
         let header = col(&["latitude", "lat"]).is_some() || col(&["system", "body", "notes", "note"]).is_some() && col(&["longitude", "lon", "long", "lng"]).is_some();
+        let extra: Vec<Option<usize>> = CSV_HEADS.iter().map(|h| if header { col(&[h.to_lowercase().as_str()]) } else { None }).collect();
         let (mut c_sys, mut c_body, mut c_note, mut c_lat, mut c_lon) = (0usize, 1usize, 2usize, 3usize, 4usize);
         if header {
             it.next();
@@ -166,6 +189,7 @@ impl List {
             w.system = unquote_formula(g(c_sys));
             w.body = unquote_formula(g(c_body));
             w.note = unquote_formula(row.get(c_note).map(String::as_str).unwrap_or("").trim());
+            w.x = Extra::from_cells(|i| extra[i].and_then(|c| row.get(c)).map(|s| unquote_formula(s.trim())).unwrap_or_default());
             match (sl.is_empty(), so.is_empty()) {
                 (true, true) => {}
                 (false, false) => match (geo::num(sl), geo::num(so)) {
@@ -207,10 +231,45 @@ impl List {
         self.import_csv(t)
     }
 
+    /// Nothing existing is changed; a place that is there already only gets what it does not have (a ring, a shape ... that an older GRAVITAS had dropped).
+    /// One spot can hold several places (saved twice with two rings, or places without a position that only have their location's number), so a place of the file
+    /// and one of the list are the same only one to one: first those that agree in everything, then those where nothing disagrees, then those that were changed
+    /// here since. What is left over is new. Two rows of the file that agree in everything are one place, as they always were.
     fn merge(&mut self, news: Vec<Wp>, r: &mut Imported) {
-        let mut keys: HashSet<_> = self.items.iter().map(key_of).collect();
-        for mut w in news {
-            if !keys.insert(key_of(&w)) { r.already += 1; continue; }
+        let (mut spots, mut same) = (HashMap::new(), HashMap::new());
+        for (i, w) in self.items.iter().enumerate() {
+            let k = key_of(w);
+            same.entry((k.clone(), w.x.held())).or_insert(i);
+            spots.entry(k).or_insert_with(Vec::new).push(i);
+        }
+        // the rows, each with the places of its spot and the one it is
+        let (mut taken, mut seen, mut rows) = (vec![false; self.items.len()], HashSet::new(), Vec::new());
+        for w in news {
+            let k = (key_of(&w), w.x.held());
+            let at = same.get(&k).copied();
+            let spot = spots.get(&k.0);
+            if !seen.insert(k) { r.already += 1; continue; }
+            if let Some(i) = at { taken[i] = true; }
+            rows.push((w, spot, at));
+        }
+        // (the row that says most chooses first)
+        let mut rest: Vec<usize> = (0..rows.len()).filter(|n| rows[*n].2.is_none() && rows[*n].1.is_some()).collect();
+        rest.sort_by_key(|n| std::cmp::Reverse(rows[*n].0.x.count()));
+        for changed in [false, true] {
+            for &n in &rest {
+                let (w, spot, at) = &mut rows[n];
+                if at.is_some() { continue; }
+                let best = spot.iter().flat_map(|v| v.iter()).filter(|i| !taken[**i]).filter_map(|i| self.items[*i].x.like(&w.x, changed, w.pos().is_some() || !w.note.trim().is_empty()).map(|k| (k, std::cmp::Reverse(*i)))).max();
+                if let Some((_, i)) = best { taken[i.0] = true; *at = Some(i.0); }
+            }
+        }
+        let rows: Vec<(Wp, Option<usize>)> = rows.into_iter().map(|(w, _, at)| (w, at)).collect();
+        for (mut w, at) in rows {
+            if let Some(i) = at {
+                r.already += 1;
+                if w.x.any() && self.items[i].x.fill(&w.x) { r.filled += 1; }
+                continue;
+            }
             if w.added == 0 { w.added = super::now_secs(); }
             self.add(w);
             r.added += 1;
@@ -354,7 +413,7 @@ mod tests {
         let l = sample();
         let mut m = List::new();
         let r = m.import_csv(&l.csv());
-        assert_eq!(r, Imported { added: 4, already: 0, bad: 0 });
+        assert_eq!(r, Imported { added: 4, ..Imported::default() });
         for (a, b) in l.items.iter().zip(&m.items) {
             assert_eq!((&a.system, &a.body, &a.note, a.lat, a.lon), (&b.system, &b.body, &b.note, b.lat, b.lon));
         }
@@ -376,7 +435,7 @@ mod tests {
         let text = "\u{feff}Star System;Planet;Description;Lat;Long\r\nLuchtaine;Luchtaine A 1 c;iridium;4,744758;23,822693\r\nX;Y;bad;abc;5\r\nZ;W;no position;;\r\n";
         let mut l = List::new();
         let r = l.import_csv(text);
-        assert_eq!(r, Imported { added: 2, already: 0, bad: 1 });
+        assert_eq!(r, Imported { added: 2, bad: 1, ..Imported::default() });
         assert_eq!(l.items[0].lat, Some(4.744758));
         assert_eq!(l.items[0].lon, Some(23.822693));
         assert_eq!(l.items[0].note, "iridium");
@@ -412,6 +471,100 @@ mod tests {
         let _ = z.import_any("{not json");
         let _ = z.import_any("");
         assert!(z.import_json("not json").is_none());
+    }
+
+    /// A file as GRAVITAS 0.9.88 wrote it (its own bytes: this text must never be changed).
+    const OLD_FILE: &str = r#"{"v":1,"next_id":4,"items":[{"id":1,"on":true,"system":"Luchtaine","body":"Luchtaine A 1 c","note":"Iridium, last mined 12:40","lat":4.7945,"lon":23.9225,"added":1766200000,"addr":123456789,"bid":17},{"id":3,"on":false,"system":"","body":"","note":"","lat":null,"lon":null,"added":0,"addr":0,"bid":-1}]}"#;
+
+    /// Every field a place can hold, in one list.
+    fn full_list() -> List {
+        use super::super::{place::Density, shape::{By, Shape}};
+        let mut l = sample();
+        let r = 1_036_862.4375;
+        l.items[0].x = Extra { ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::High), location_no: Some(17), shape: Shape::make(By::Driven, &[(4.79, 23.92), (4.8, 23.92), (4.8, 23.93), (4.79, 23.935)], Some(r)), body_r_m: Some(r) };
+        l.items[1].x = Extra { ring_m: Some(1_000.0), ..Extra::default() };
+        l.items[3].x = Extra { mined: "=1+1, \"x\"; y".into(), shape: Shape::make(By::Clicked, &[(-0.1, -0.5), (-0.1, -0.4), (0.0, -0.4)], None), ..Extra::default() };
+        l
+    }
+
+    #[test]
+    fn an_old_file_opens_and_is_written_again_byte_for_byte() {
+        let l = List::from_json(&serde_json::from_str(OLD_FILE).unwrap());
+        assert_eq!(l.items.len(), 2);
+        assert!(l.items.iter().all(|w| w.x == Extra::default()));
+        // (the order of the keys is serde_json's: compared as values, and as the text this program writes for a list without the new fields)
+        assert_eq!(serde_json::to_string(&l.to_json()).unwrap(), serde_json::to_string(&serde_json::from_str::<Value>(OLD_FILE).unwrap()).unwrap());
+    }
+
+    #[test]
+    fn a_new_file_has_every_old_key_with_the_old_meaning_so_an_older_gravitas_opens_it() {
+        // (0.9.88 reads id, on, system, body, note, lat, lon, added, addr, bid and does not look at anything else; tried with its own source too)
+        let l = full_list();
+        let v = l.to_json();
+        let was: Value = serde_json::from_str(OLD_FILE).unwrap();
+        assert_eq!((v["v"].clone(), v["next_id"].as_u64()), (json!(1), Some(5)));
+        for (it, w) in v["items"].as_array().unwrap().iter().zip(&l.items) {
+            for (k, old) in was["items"][0].as_object().unwrap() { assert_eq!(std::mem::discriminant(old), std::mem::discriminant(if it[k].is_null() { old } else { &it[k] }), "{k} has the old kind of value"); assert!(it.get(k).is_some(), "{k}"); }
+            assert_eq!((it["system"].as_str(), it["lat"].as_f64(), it["note"].as_str()), (Some(w.system.as_str()), w.lat, Some(w.note.as_str())));
+        }
+        assert_eq!(v["items"][2].as_object().unwrap().len(), 10, "a place without the new fields has only the old keys");
+        assert_eq!(List::from_json(&v), l, "and we read all of it back");
+        // through the text of a file
+        assert_eq!(List::from_json(&serde_json::from_str(&serde_json::to_string(&v).unwrap()).unwrap()), l);
+    }
+
+    #[test]
+    fn export_and_import_carry_everything_in_both_kinds_of_file() {
+        let l = full_list();
+        for text in [l.export_json(), l.csv()] {
+            let mut m = List::new();
+            assert_eq!(m.import_any(&text), Imported { added: 4, ..Imported::default() });
+            for (a, b) in l.items.iter().zip(&m.items) { assert_eq!((&a.system, &a.body, &a.note, a.lat, a.lon, &a.x), (&b.system, &b.body, &b.note, b.lat, b.lon, &b.x)); }
+            assert_eq!(m.import_any(&text), Imported { already: 4, ..Imported::default() }, "twice adds nothing and changes nothing");
+        }
+        // the five old columns are where they were, so an older GRAVITAS (it finds its columns by their names) reads the file
+        let c = l.csv();
+        assert!(c.starts_with("System,Body,Notes,Latitude,Longitude,Ring km,Area km2,Rigs,Mined,Density,Location No,Body Radius m,Shape\r\nLuchtaine,Luchtaine A 1 c,\"Iridium, last mined 12:40\",4.7945,23.9225,5,3.5,4,"), "{c}");
+        assert!(c.contains(",\"'=1+1, \"\"x\"\"; y\","), "a formula in the new text is guarded too: {c}");
+        for h in CSV_HEADS { assert!(!["system", "star system", "body", "planet", "moon", "notes", "note", "description", "name", "latitude", "lat", "longitude", "lon", "long", "lng"].contains(&h.to_lowercase().as_str())); }
+    }
+
+    #[test]
+    fn a_list_an_older_gravitas_had_saved_gets_its_rings_back_from_an_export() {
+        let l = full_list();
+        let file = l.export_json();
+        // (what 0.9.88 leaves of it: the ten old keys)
+        let mut old = full_list();
+        for w in old.items.iter_mut() { w.x = Extra::default(); }
+        old.items[1].x.ring_m = Some(2_000.0); // ... and one ring set again since
+        let r = old.import_any(&file);
+        assert_eq!((r.added, r.already, r.filled), (0, 4, 2));
+        assert_eq!(old.items[0].x, l.items[0].x);
+        assert_eq!(old.items[1].x.ring_m, Some(2_000.0), "what is there is not changed");
+        assert_eq!(old.items.len(), 4);
+    }
+
+    #[test]
+    fn damaged_new_fields_cost_only_themselves() {
+        let v = json!({"items": [{"id": 9, "body": "X 1", "lat": 1.0, "lon": 2.0, "note": "kept", "ring_m": "wide", "rigs": -3, "shape": {"by": "driven", "pts": "none"}, "mined": 5, "density": [], "location_no": 1e99, "body_r_m": "NaN", "area_km2": null}]});
+        let l = List::from_json(&v);
+        assert_eq!((l.items[0].note.as_str(), l.items[0].pos(), &l.items[0].x), ("kept", Some((1.0, 2.0)), &Extra::default()));
+        let mut m = List::new();
+        let r = m.import_csv("Body,Latitude,Longitude,Ring km,Shape,Rigs\r\nX 1,1,2,far,driven 1 2; 3,many\r\nX 2,1,2,2.3,,2\r\n");
+        assert_eq!((r.added, m.items[0].x.clone(), m.items[1].x.ring_m, m.items[1].x.rigs), (2, Extra::default(), Some(2_300.0), Some(2)));
+    }
+
+    #[test]
+    fn a_changed_body_name_forgets_the_old_body_s_size() {
+        let mut l = full_list();
+        let id = l.items[0].id;
+        l.set_field(id, "body", " luchtaine a 1 C ").unwrap();
+        assert!(l.items[0].x.body_r_m.is_some(), "the same body in other letters");
+        l.set_field(id, "body", "Luchtaine A 2").unwrap();
+        assert_eq!((l.items[0].x.body_r_m, l.items[0].x.shape.as_ref().map(|s| s.km2)), (None, Some(None)));
+        l.set_field(id, "ring_m", "10000").unwrap();
+        assert_eq!(l.items[0].x.ring_m, Some(10_000.0));
+        assert!(l.set_field(id, "ring_m", "1").is_err() && l.set_field(id, "size", "1").is_err());
     }
 
     #[test]

@@ -8,4 +8,6 @@
 .kbcap-hint{margin:0;font-size:12px;opacity:.7;max-width:34ch}
 .kbcap-err{margin:0;font-size:12px;color:var(--warn,#ffb347)}
 .kbcur{font-size:12px;opacity:.85}
+/* (a narrow window: the box with the keys gets shorter, it does not push out of its card) */
+.kbctl,.kbline{max-width:100%;min-width:0}.kbline .sel{min-width:0;flex:0 1 auto;text-overflow:ellipsis}
 .kbline{display:flex;gap:8px;align-items:center;justify-content:flex-end}

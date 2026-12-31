@@ -278,13 +278,18 @@ pub fn bounty(tr: &I18n, b: Option<&Value>, in_op: bool) -> Value {
     bounty_h(tr, b, in_op, None)
 }
 
+/// Bonds is still reading the older Journals (or tries again in a moment, bonds.rs view): a total now would be too low. No "ready" at all counts as ready.
+fn bonds_reading(b: &Value) -> bool {
+    b.get("bond_owed").and_then(|o| o.get("ready")) == Some(&Value::Bool(false))
+}
+
 pub fn bounty_h(tr: &I18n, b: Option<&Value>, in_op: bool, hints: Option<&Hints>) -> Value {
     let empty = json!({});
     let b = match b {
         Some(v) if truthy(Some(v)) => v,
         _ => &empty,
     };
-    let claim = b.get("claim").filter(|c| truthy(Some(c)));
+    let claim = b.get("claim").filter(|c| truthy(Some(c)) && !bonds_reading(b)); // (None: "reading Journal…")
     let wing_on = truthy(b.get("wing_bonus_on")) || (truthy(b.get("wing_bonus_op")) && in_op);
     let fight_bonus = if wing_on { n_or0(b.get("wing_bonus")) } else { 0.0 };
     let cr = n_or0(b.get("cr")) + fight_bonus;
@@ -295,7 +300,7 @@ pub fn bounty_h(tr: &I18n, b: Option<&Value>, in_op: bool, hints: Option<&Hints>
     let claim_n = |i: usize| claim.and_then(|c| c.get(i));
     let bonus = if claim.is_some() && wing_on { n_or0(claim_n(2)) } else { 0.0 };
     // the combat bonds you carry are Claims too (the game lists them there): added to the total, one line each below
-    let owed = b.get("bond_owed").filter(|o| truthy(Some(o)));
+    let owed = b.get("bond_owed").filter(|o| truthy(Some(o)) && !bonds_reading(b));
     let bond_total = owed.map(|o| n_or0(o.get("total")) + if wing_on { n_or0(o.get("bonus")) } else { 0.0 }).unwrap_or(0.0);
     tiles.push(match claim {
         Some(_) => json!([tr.t0("bounty.claims"), format!("{} cr", num(Some(&json!(n_or0(claim_n(0)) + bonus + bond_total))))]),
@@ -393,9 +398,9 @@ fn pymax(a: Value, b: Value) -> Value {
 }
 
 /// What the Claims tile of the Bounty counter shows: bounties not cashed in (+ the wing estimate when it counts) + combat bonds carried.
-/// None while Claims are still being read.
+/// None while Claims or the bonds are still being read.
 pub fn claims_total(b: Option<&Value>, wing_on: bool) -> Option<f64> {
-    let b = b.filter(|v| truthy(Some(v)))?;
+    let b = b.filter(|v| truthy(Some(v)) && !bonds_reading(v))?;
     let claim = b.get("claim").filter(|c| truthy(Some(c)))?;
     let bonus = if wing_on { n_or0(claim.get(2)) } else { 0.0 };
     let owed = b.get("bond_owed").filter(|o| truthy(Some(o)));
@@ -953,6 +958,30 @@ mod claims_note_tests {
         let unknown = json!({"cr": 0, "claim": null});
         assert_eq!(claims_before(&v, Some(&unknown), false), 0.0);
         assert_eq!(claims_before(&v, None, false), 0.0);
+    }
+    /// The bonds are still being read: no total anywhere, not even with Claims done. A "bond_owed" without "ready" (every recorded answer of the plugin) is a whole one.
+    #[test]
+    fn no_claims_total_while_the_bonds_are_read() {
+        let tr = I18n::new("en");
+        let (v, mut b) = case(6_239_630, 0, 5_669_929, 0, Some((2_500_000, 0)), 0);
+        let whole = (claims_total(Some(&b), false), bounty(&tr, Some(&b), false), claims_before(&v, Some(&b), false));
+        assert_eq!((whole.0, whole.2), (Some(8_739_630.0), 3_069_701.0));
+        assert_eq!(whole.1["tiles"][2][1], json!("8,739,630 cr"));
+        b["bond_owed"]["by"] = json!([["Red Ring", 2_500_000]]);
+        b["bond_owed"]["ready"] = json!(false);
+        assert_eq!(claims_total(Some(&b), false), None);
+        let m = bounty(&tr, Some(&b), false);
+        assert_eq!(m["tiles"][2][1], json!(tr.t0("bounty.reading")));
+        assert_eq!(m["tiles"][0], whole.1["tiles"][0], "this fight's money shows all the same");
+        assert!(!m["note"].as_str().unwrap().contains("Red Ring"), "and no part of a total: {m}");
+        // a fight that ends in that moment: its report leaves the line about earlier Claims out, and has it as soon as the bonds are read (the card is made anew at every draw)
+        let extra = claims_before(&v, Some(&b), false);
+        assert_eq!(extra, 0.0);
+        let without = note(&report(&tr, &v, 0.0, false, extra));
+        b["bond_owed"]["ready"] = json!(true);
+        let with = note(&report(&tr, &v, 0.0, false, claims_before(&v, Some(&b), false)));
+        assert!(with.contains("3,069,701") && !without.contains("Claims"), "{without} / {with}");
+        assert_eq!(with.replace(&tr.t("report.claims", &[("amount", json!("3,069,701"))]), "").trim(), without.trim(), "nothing else differs");
     }
     #[test]
     fn the_wing_estimate_counts_on_both_sides_and_bonds_only_when_claims_carry_them() {

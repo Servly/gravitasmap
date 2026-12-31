@@ -11,7 +11,7 @@ Local Instance reads three kinds of text files that Elite Dangerous itself write
 
 | File | Written by | What we take from it |
 |---|---|---|
-| `netLog.*.log` | the game | who joined or left your instance or wing (machine number and join time) |
+| `netLog.*.log` | the game | who joined or left your instance or wing (machine number and join time), the game's list of the group you join (user numbers) and whose voice session is whose |
 | `Journal.*.log` | the game | commander names (`WingAdd`, `WingJoin`), your own name (`Commander`), menu and mode events |
 | `bookmark.*.txt` (made when YOU press Ctrl+L in the game) | the game | per player, as the game itself measured it: the round trip (ms), how much it still moves (rttvar) and the packet loss |
 
@@ -23,14 +23,14 @@ Files are opened for reading only. We never write to, edit, rename, move, lock o
 - It does not capture or inspect network traffic. No packet capture, no sniffer, no proxy, no driver.
 - It does not send keys, mouse input or any command to the game.
 - It does not send anything over the network. It contains no network code.
-- It shows no country and reads no address. The netLog lines that hold other players' addresses are skipped unread. There is no country table in the app.
+- It shows no country and reads no address. From the netLog lines about joining and leaving only the numbers of the machine, the user and the session are taken. Other players' addresses stand further back in some of these lines: they are never taken, kept or sent. There is no country table in the app.
 
 ## What it writes
 
 - Two on/off settings (Local Instance, Always show) in GRAVITAS's own settings file.
 - A line in GRAVITAS's own log (`gravitas.log`) when the Logs folder or the netLog it reads changes, or when a name could not be matched: a folder and a file name, or numbers. No names, no addresses.
 
-Names, machine numbers and pings live only in memory and are gone when the app closes.
+Names, machine and user numbers and pings live only in memory and are gone when the app closes.
 
 ## Ping colours
 
@@ -47,7 +47,11 @@ Loss above 1 % is written next to the ms. Red uses Frontier's own limits from it
 
 ## How names are matched
 
-A commander name is first matched only when the logs make it certain: the name in the Journal and the machine in the netLog must be each other's nearest in time, with a clear lead. When several people join at the same moment (an Operations lobby, or a wing that was already there when you joined) the logs cannot tell them apart. Then, and only when there are as many waiting names as machines, the names are given in the order they arrived. Checked on 476 of the game's own netLogs: it was right 23 times in 30 where the true name became known later (7 in 11 inside an operation, 16 in 19 outside), so two names can swap. A certain match always replaces it, and it is forgotten when you leave the wing. A row with no name stays `Player N`.
+1. **A group you join.** The Journal lists the names, the netLog lists the same people in the same order by user number, and each of them has a voice session whose first visitor after you is its owner. That ties every name to its machine (`lookout/link.rs`). The names stay when the operation starts. Replayed on 29 joins of a group of 2 or 3 and the operations after them: the true name of 95 rows is known from other lines of the logs, and all 95 were right (before: 60 right, 6 wrong, 29 without a name). For 99 more rows it is known only with the help of this rule itself, they agree.
+2. **One who comes later.** The name in the Journal and the machine in the netLog must be each other's nearest in time, with a clear lead. This can still be wrong when two people come 2 seconds apart (2 players in the same logs).
+3. **Several who come later at the same moment.** The logs cannot tell them apart. Only when there are as many waiting names as machines, the names are given in the order they arrived and shown with a question mark (`? CMDR Name`): two of those can be swapped. A certain match always replaces it, and it is forgotten when you leave the wing.
+
+A row with no name stays `Player N`.
 
 ## How anyone can check this
 

@@ -10,16 +10,19 @@
   var EPICON = { F: "ShipTargeted", S: "Scan", M: "ProspectedAsteroid", B: "ColonisationConstructionDepot" };
   var el = {}, V = null, st = null, vl = null, ra = [], rb = [], rt = [], rn = [], rs = [], pool = [], first = -1, lastN = 0, PAL = [];
   var hitSet = null, findSet = null, qSaved = null, onClose = null, token = 0, txt = {}, txtN = 0, asked = {}, queue = [], busy = false, vis = {}, openMs = 0, foldMs = 0, err = "";
-  var gen = 0, dead = false, famSig = "", rm = { t: 0, busy: false, ms: 200, timer: 0 }, ord = null, inv = null;   // (Live: how often the volume has grown, the family chips drawn, the search checked again, the screen order of the rows)
-  function fresh() { return { mode: "runs", noise: false, off: {}, find: "", hitsOnly: false, sel: -1, line: -1, open: {}, raw: false, finding: false, end: false, rev: false }; }
+  var gen = 0, dead = false, famSig = "", ord = null, inv = null;   // (Live: how often the volume has grown, the family chips drawn, the screen order of the rows)
+  function fresh() { return { mode: "runs", noise: false, off: {}, find: "", hitsOnly: false, sel: -1, line: -1, open: {}, finding: false, end: false, rev: false, names: false, fnames: false, nz: "", live: false }; }
 
   function init() {
     ["room", "roomBack", "roomClose", "rmName", "rmSub", "rmBadges", "rmMode", "rmNoise", "rmFind", "rmHits", "rmCount", "rmFams", "mini", "rows", "rowsSp", "detail"].forEach(function (id) { el[id] = $(id); });
     el.roomClose.addEventListener("click", function () { R.close(); }); el.roomBack.addEventListener("click", function () { R.close(); });
     el.rmMode.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b || !V) return; st.mode = b.dataset.m; markMode(); rebuild(false); if (st.sel >= 0 && !followsEnd()) scrollToRow(st.sel); });
-    el.rmNoise.addEventListener("click", function () { if (!V) return; st.noise = !st.noise; rebuild(false); if (st.sel >= 0 && !followsEnd()) scrollToRow(st.sel); });
-    el.rmHits.addEventListener("click", function () { if (!V) return; st.hitsOnly = !st.hitsOnly; rebuild(true); });
-    var ft = 0; el.rmFind.addEventListener("input", function () { clearTimeout(ft); ft = setTimeout(function () { if (V) setFind(el.rmFind.value.trim().toLowerCase()); }, 220); });
+    el.rmNoise.addEventListener("click", function () { if (!V) return; st.noise = !st.noise; st.nz = "mine"; rebuild(false); if (st.sel >= 0 && !followsEnd()) scrollToRow(st.sel); });
+    el.rmHits.addEventListener("click", function () { if (!V) return; st.hitsOnly = !st.hitsOnly; st.rev = st.live || st.hitsOnly; loud(true); rebuild(true); });
+    // (how many more lines have the text of the find box only as a field name: a click shows them too)
+    el.rmFn = document.createElement("button"); el.rmFn.type = "button"; el.rmFn.className = "chip2b"; el.rmFn.hidden = true; el.rmFind.insertAdjacentElement("afterend", el.rmFn);
+    el.rmFn.addEventListener("click", function () { if (!V) return; st.fnames = !st.fnames; loud(true); rebuild(true); });
+    var ft = 0; el.rmFind.addEventListener("input", function () { clearTimeout(ft); ft = setTimeout(function () { if (V) setFind(U.low(el.rmFind.value.trim())); }, 220); });
     el.rmFams.addEventListener("click", function (e) { var b = e.target.closest(".fm"); if (!b || !V) return; var f = b.dataset.f; st.off[f] = !st.off[f]; rebuild(true); });
     var sch = 0;
     el.rows.addEventListener("scroll", function () { if (!sch) { sch = 1; requestAnimationFrame(function () { sch = 0; if (st && V) st.end = atBottom(); paint(); drawMini(); if (D.live) D.live.scrolled(); }); } });
@@ -33,9 +36,8 @@
       while (lo < hi) { var m = (lo + hi) >> 1; if (V.t[ra[m]] < tt) lo = m + 1; else hi = m; } scrollToRow(lo);
     });
     el.detail.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-go]"); if (b) { goLine(+b.dataset.go); return; }
-      var rw = e.target.closest("[data-raw]"); if (rw) { st.raw = rw.dataset.raw === "1"; showLine(st.line); return; }
-      if (e.target.closest("[data-full]")) loadFull(st.line);
+      var b = e.target.closest("[data-line]"); if (b) { goLine(+b.dataset.line); return; }   // (never data-go: app.js takes that name as a page to open)
+      if (e.target.closest("[data-full]")) { var f = txt[st.line]; if (f) f.bad = false; showLine(st.line); }
       else if (e.target.closest("[data-reload]")) reload();
     });
     el.rowsSp.addEventListener("click", function (e) { if (e.target.closest("[data-reload]")) reload(); });
@@ -59,13 +61,17 @@
   // from the list of event names (V.kt): the number of each name, its family, whether it is noise (made again whole when Live brings a new list)
   function kindTables() {
     var kt = V.kt, i, fi = {};
-    V.ki = {}; V.fams = []; V.kFam = new Uint8Array(kt.length); V.kNoise = new Uint8Array(kt.length);
+    V.ki = Object.create(null); V.fams = []; V.kFam = new Uint8Array(kt.length); V.kNoise = new Uint8Array(kt.length);
     for (i = 0; i < kt.length; i++) {
       var nm = kt[i], f = window.GVL ? GVL.fam(nm) : "other"; V.ki[nm] = i;
       if (fi[f] == null) { fi[f] = V.fams.length; V.fams.push(f); }
       V.kFam[i] = fi[f]; V.kNoise[i] = D.isNoiseName(nm) ? 1 : 0;
     }
   }
+  // the time of a line on this PC's clock, and its tip (the game's UTC, and how far into the file it is)
+  function clk(l) { return V.t0 ? U.hms(V.t0 + V.t[l]) : U.clock(V.t[l]); }
+  function clkTip(l) { return (V.t0 ? U.when(V.t0 + V.t[l]) + " " : "") + T("jl.time.into", { t: U.clock(V.t[l]) }); }
+  function tm(l) { return '<span class="tm" title="' + U.esc(clkTip(l)) + '">' + clk(l) + '</span>'; }
   function kname(l) { return V.kt[V.kind[l]] || ""; }
   function famOf(l) { return V.fams[V.kFam[V.kind[l]]]; }
   function idx() { var i = D.byName[V.name]; return i == null ? -1 : i; }
@@ -75,9 +81,9 @@
     if (!el.room) init();
     opts = opts || {}; var name = D.names[i], tok = ++token, pv = opts.keepView ? st : null; if (!name) return;
     st = fresh(); st.mode = opts.mode || "runs"; if (pv) { st.mode = pv.mode; st.noise = pv.noise; st.off = pv.off; } qSaved = opts.q || null; onClose = opts.onClose || null; hitSet = null; findSet = null; V = null; err = "";
-    st.rev = !!(D.live && D.live.wants && D.live.wants(i)); ord = null; inv = null;   // (Live is on and this is the newest Journal: the newest line is shown first)
+    st.rev = st.live = !!(D.live && D.live.wants && D.live.wants(i)); ord = null; inv = null;   // (Live is on and this is the newest Journal: the newest line is shown first)
     txt = {}; txtN = 0; asked = {}; queue = []; busy = false; vis = {};
-    el.rmFind.value = ""; markMode(); el.rmName.textContent = name; el.rmSub.textContent = T("jl.room.opening"); el.rmBadges.innerHTML = ""; el.rmFams.innerHTML = ""; el.rmHits.hidden = true; el.rmCount.textContent = "";
+    el.rmFind.value = ""; markMode(); el.rmName.textContent = name; el.rmSub.textContent = T("jl.room.opening"); el.rmBadges.innerHTML = ""; el.rmFams.innerHTML = ""; el.rmHits.hidden = true; el.rmFn.hidden = true; el.rmCount.textContent = "";
     el.rowsSp.innerHTML = '<div class="kind-empty">' + U.esc(T("jl.room.opening")) + '</div>'; el.detail.innerHTML = ""; pool = []; first = -1; el.rows.scrollTop = 0;
     el.room.hidden = false; el.room.setAttribute("aria-hidden", "false"); void el.room.offsetWidth; el.room.classList.add("on");
     if (!opts.keepView) el.roomClose.focus({ preventScroll: true });
@@ -106,13 +112,14 @@
   function reload() {
     if (!V && !D.names.length) return; var name = V ? V.name : el.rmName.textContent, i = D.byName[name], tok = ++token;
     if (i == null) { R.close(); return; }
-    var keep = { q: qSaved, onClose: onClose }; st = fresh(); st.rev = !!(D.live && D.live.wants && D.live.wants(i)); ord = null; inv = null; txt = {}; txtN = 0; asked = {}; queue = []; busy = false; hitSet = null; findSet = null;
+    var keep = { q: qSaved, onClose: onClose }; st = fresh(); st.rev = st.live = !!(D.live && D.live.wants && D.live.wants(i)); ord = null; inv = null; txt = {}; txtN = 0; asked = {}; queue = []; busy = false; hitSet = null; findSet = null;
     el.rowsSp.innerHTML = '<div class="kind-empty">' + U.esc(T("jl.room.opening")) + '</div>'; qSaved = keep.q;
     load(name, true, tok, performance.now(), i, {});
   }
   function subText(i) {
     var dt = new Date((V.t0 || D.t0[i] || 0) * 1000), dur = V.n ? Math.round(V.t[V.n - 1] / 60) : 0;
-    return U.date(dt) + " · " + U.hhmm(dt) + " UTC · " + U.dur(dur) + " · " + T("jl.room.lines", { n: U.n(V.n) }) + " · " + U.bytes(V.size);
+    el.rmSub.title = U.when(dt / 1000);
+    return U.date(dt) + " · " + U.hhmm(dt) + " (" + T("jl.time.note") + ") · " + U.dur(dur) + " · " + T("jl.room.lines", { n: U.n(V.n) }) + " · " + U.bytes(V.size);
   }
   function memHtml() { return T("jl.room.inmem") + ' <b>' + U.bytes(V.n * 14) + '</b> · ' + T("jl.room.cache", { a: U.bytes(V.cacheBytes), b: "32 MB" }); }
   function head(i) {
@@ -153,37 +160,86 @@
   R.relang = function () { if (!V || !R.isOpen()) return; head(idx()); famChips(); markMode(); rebuild(false); if (st.line >= 0) showLine(st.line); if (D.live) D.live.texts(); };
 
   /* ---------- what the question found, and the find box (both asked from Rust, which reads the file) ---------- */
+  // Two marks per line: HIT (what the game wrote has the words) and NAME (only a field name has them). A question that found lines by field names only, or a
+  // book opened from that list, marks those too (st.names); the find box does the same on its own (st.fnames) and says how many it left out.
+  // A mark set knows how many lines it was asked for (upTo): when the Journal grows only the new lines are asked, so it costs next to nothing.
+  var HIT = 1, NAME = 2, RETRY = [300, 700, 1500, 3000], fm = null;   // fm: the marks of what is in the find box
+  function marks(q, done) { var tz = D.zone(q.words); if (tz) q.tz = tz; return { q: q, done: done, a: new Uint8Array(V.n), upTo: 0, hits: 0, names: 0, busy: false, more: false, tm: 0, fails: 0, off: false }; }
+  function counts(m) { var i, h = 0, n = 0; for (i = 0; i < m.a.length; i++) if (m.a[i] === HIT) h++; else if (m.a[i] === NAME) n++; m.hits = h; m.names = n; }
+  function isIn(m, l, names) { var x = m.a[l]; return x === HIT || names && x === NAME; }
+  // the marks from line `upTo` on; m.done(changed) when they are in. The game or another program may hold the file for a moment: it is asked again a few times, and
+  // nothing is said about the answer until then. m.done(false, true): it could not be read at all
+  function match(m) {
+    if (m.busy) { m.more = true; return; }
+    m.busy = true; m.more = false; clearTimeout(m.tm); var tok = token, from = Math.max(0, m.upTo - 1);   // (the last line may have been half written)
+    var again = function (ms) { clearTimeout(m.tm); m.tm = setTimeout(function () { if (tok === token && V && !m.off) match(m); }, ms); };
+    var failed = function () { if (tok !== token || !V || m.off) return; var ms = RETRY[m.fails++]; if (ms) again(ms); else { m.fails = 0; m.done(false, true); } };
+    D.invoke("jlib_vmatch", { name: V.name, q: m.q, from: from }).then(function (r) {
+      m.busy = false; if (tok !== token || !V || m.off) return;
+      if (r && r.ok) {
+        m.fails = 0; var a = new Uint8Array(V.n), l, was = m.upTo, changed = !was; a.set(m.a.subarray(0, Math.min(from, m.a.length)));
+        r.hits.forEach(function (h) { if (h < V.n) a[h] = HIT; }); r.names.forEach(function (h) { if (h < V.n) a[h] = NAME; });
+        for (l = from; !changed && l < a.length; l++) changed = a[l] !== (m.a[l] || 0);
+        m.a = a; m.upTo = Math.min(r.n, V.n); counts(m); if (m.upTo > was && m.upTo < V.n) m.more = true;   // (the room has more lines than were looked at)
+        m.done(changed);
+      } else { failed(); return; }
+      if (m.more) { m.more = false; again(300); }
+    }).catch(function () { m.busy = false; failed(); });
+  }
+  function hitsOf(names) { var m = hitSet, i; for (i = m.a.length - 1; i >= 0; i--) if (isIn(m, i, names)) return i; return -1; }   // (the newest one)
   function askHits(tok, opts) {
-    D.invoke("jlib_vmatch", { name: V.name, q: qSaved }).then(function (r) {
-      if (tok !== token || !V) return;
-      if (r && r.ok && r.hits && r.hits.length) {
-        hitSet = new Uint8Array(V.n); r.hits.forEach(function (h) { if (h < V.n) hitSet[h] = 1; }); hitSet.count = r.hits.length; st.hitsOnly = !!(opts && opts.hitsOnly);
-        el.rmHits.hidden = false; rebuild(false);
-        if (opts && opts.line != null) goLine(opts.line); else goLine(r.hits[0]);
-      } else if (opts && opts.line != null) goLine(opts.line); else if (ra.length) select(firstRow(), ra[firstRow()]);
-    }).catch(function () { if (tok === token && ra.length && st.sel < 0) select(firstRow(), ra[firstRow()]); });
+    var firstTime = true, m = marks(qSaved, function (changed) {
+      if (!firstTime) { if (changed) remark(); return; }
+      firstTime = false; hitSet = m; if (!m.hits && m.names) st.names = true;
+      st.hitsOnly = !!(opts && opts.hitsOnly) && hitsOf(st.names) >= 0; st.rev = st.live || st.hitsOnly; loud(true);   // (the found lines alone are the list of the page going on: the newest first, with Live off too)
+      rebuild(false);
+      var l = opts && opts.line != null ? opts.line : hitsOf(st.names);
+      if (l >= 0) goLine(l); else if (ra.length) select(firstRow(), ra[firstRow()]);
+    });
+    st.names = !!(opts && opts.byName); match(m);
   }
+  // a line that was asked for is never hidden as noise: with only the found lines on, or a text in the find box, the noise events are shown when one of them is
+  // found, and hidden again afterwards. The reader's own click on the noise button stands until the next thing asked (`anew`).
+  function loud(anew) {
+    if (anew && st.nz === "mine" && !st.noise) st.nz = "";
+    var need = function (m, names) { for (var l = 0; l < m.a.length; l++) if (V.kNoise[V.kind[l]] && isIn(m, l, names)) return true; return false; };
+    var on = !!(st.hitsOnly && hitSet && need(hitSet, st.names) || long(st.find) && findSet && need(findSet, st.fnames));
+    if (on && !st.noise && !st.nz) { st.noise = true; st.nz = "auto"; } else if (!on && st.nz === "auto") { st.noise = false; st.nz = ""; }
+  }
+  // the marks changed while the Journal grew: the reader's place stays, the rows are painted again
+  function remark() {
+    if (hitSet && !hitSet.hits && hitSet.names) st.names = true;
+    if (findSet && !findSet.hits && findSet.names) st.fnames = true;
+    var bottom = atBottom(), held = !bottom && ra.length ? anchor() : null;
+    loud(false); rebuild(false); if (bottom && followsEnd()) R.toBottom(); else if (held) hold(held);
+  }
+  function long(s) { return s.length > 1 || !!s && D.typed(s).words.length > 0; }   // (two letters, or one sign of a script whose signs are words)
+  function relight() { if (st.line >= 0) { showLine.at = -1; showLine(st.line); } }   // (the open line lights what is in the find box too)
   function setFind(s) {
-    var tok = token; st.find = s;
-    if (s.length < 2) { findSet = null; st.finding = false; rebuild(true); return; }
+    noFind(); st.find = s;
+    if (!long(s)) { st.finding = false; loud(true); rebuild(true); relight(); return; }
     st.finding = true; el.rmCount.textContent = T("jl.room.searching");
-    D.invoke("jlib_vmatch", { name: V.name, q: { words: [s] } }).then(function (r) {
-      if (tok !== token || !V || st.find !== s) return;
-      st.finding = false; findSet = new Uint8Array(V.n);
-      if (r && r.ok) r.hits.forEach(function (h) { if (h < V.n) findSet[h] = 1; });
-      rebuild(true);
-    }).catch(function () { if (tok === token) { st.finding = false; findSet = null; rebuild(true); } });
+    var firstTime = true, m = fm = marks({ words: D.findWords(s), shown: D.shownFor([s]) }, function (changed, bad) {
+      if (bad) { if (firstTime) { st.finding = false; st.bad = true; rebuild(false); } return; }   // (all lines are shown, with a word that the box was not answered; the next line of the game asks again)
+      if (!firstTime) { if (changed) remark(); return; }
+      firstTime = false; st.finding = st.bad = false; findSet = m; if (!m.hits && m.names) st.fnames = true;
+      loud(true); rebuild(true); relight();
+    });
+    match(m);
   }
+  // the find box is empty, or has another text: what was asked for it is not waited for any more
+  function noFind() { if (fm) { fm.off = true; clearTimeout(fm.tm); fm = null; } st.find = ""; st.fnames = st.finding = st.bad = false; findSet = null; }
 
   /* ---------- the rows: filter, then fold (runs, episodes) ---------- */
-  function rebuild(resetScroll) {
-    var t0 = performance.now(), n = V.n, kd = V.kind, ts = V.t, l, k, noiseN = 0, fi = [], finding = st.find.length > 1 && findSet, keepEnd = !!(st.end && D.live && D.live.active());
+  function rebuild(resetScroll, sig) {
+    if (sig == null) sig = sigSel();
+    var t0 = performance.now(), n = V.n, kd = V.kind, ts = V.t, l, k, noiseN = 0, fi = [], finding = long(st.find) && findSet, hs = st.hitsOnly && hitSet, keepEnd = !!(st.end && D.live && D.live.active());
     for (l = 0; l < n; l++) {
       k = kd[l];
       if (V.kNoise[k]) { if (!st.noise) { noiseN++; continue; } }
       if (st.off[V.fams[V.kFam[k]]]) continue;
-      if (st.hitsOnly && hitSet && !hitSet[l]) continue;
-      if (finding && !findSet[l]) continue;
+      if (hs && !isIn(hitSet, l, st.names)) continue;
+      if (finding && !isIn(findSet, l, st.fnames)) continue;
       fi.push(l);
     }
     vl = Int32Array.from(fi);
@@ -201,7 +257,7 @@
           var e2 = i, lines = runs[i][2], q;
           while (e2 + 1 < runs.length && CLS[famOf(runs[e2 + 1][0])] === cls && ts[runs[e2 + 1][0]] - ts[runs[e2][1]] <= EPGAP[cls]) { e2++; lines += runs[e2][2]; }
           if (e2 - i + 1 >= 3 || lines >= 6) {
-            var cnt = {}, ord = [];
+            var cnt = Object.create(null), ord = [];
             for (q = i; q <= e2; q++) { var nme = kname(runs[q][0]); if (!cnt[nme]) { cnt[nme] = 0; ord.push(nme); } cnt[nme] += runs[q][2]; }
             ord.sort(function (x, y) { return cnt[y] - cnt[x]; });
             ra.push(runs[i][0]); rb.push(runs[e2][1]); rt.push(2); rn.push(lines);
@@ -219,8 +275,13 @@
     var nz = 0; for (l = 0; l < n; l++) if (V.kNoise[kd[l]]) nz++;
     el.rmNoise.hidden = !nz; el.rmNoise.textContent = T(st.noise ? "jl.room.noise.shown" : "jl.room.noise.hidden", { n: U.n(nz) });
     el.rmNoise.title = T(st.noise ? "tip.jl.room.noise.hide" : "tip.jl.room.noise.show");
-    if (hitSet) { el.rmHits.textContent = T(st.hitsOnly ? "jl.room.hits.only" : "jl.room.hits.show", { n: U.n(hitSet.count) }); el.rmHits.classList.toggle("on", st.hitsOnly); }
-    el.rmCount.textContent = T("jl.room.count", { rows: U.n(ra.length), lines: U.n(c), total: U.n(n) });
+    if (hitSet) {
+      var hc = hitSet.hits + (st.names ? hitSet.names : 0); el.rmHits.hidden = !hc && !st.hitsOnly;
+      el.rmHits.textContent = T(st.hitsOnly ? "jl.room.hits.only" : "jl.room.hits.show", { n: U.n(hc) }); el.rmHits.classList.toggle("on", st.hitsOnly);
+    }
+    var fn = finding && findSet.names > 0; el.rmFn.hidden = !fn;
+    if (fn) { el.rmFn.textContent = T("jl.room.fn", { n: U.n(findSet.names) }); el.rmFn.title = T("tip.jl.room.fn"); el.rmFn.classList.toggle("on", st.fnames); }
+    el.rmCount.textContent = st.finding ? T("jl.room.searching") : st.bad ? T("jl.q.err") : T("jl.room.count", { rows: U.n(ra.length), lines: U.n(c), total: U.n(n) });
     el.rmCount.title = T("tip.jl.room.count", { ms: U.ms(foldMs), vis: Math.ceil(el.rows.clientHeight / ROW) }) + (noiseN ? " " + T("tip.jl.room.count.noise", { n: U.n(noiseN) }) : "");
     if (resetScroll) el.rows.scrollTop = 0;
     if (keepEnd) el.rows.scrollTop = st.rev ? 0 : el.rows.scrollHeight;   // (Live and the reader at the end, or at the top when the newest line is shown first: that place stays in view)
@@ -229,13 +290,15 @@
     else { var ke = el.rowsSp.querySelector(".kind-empty"); if (ke) { el.rowsSp.innerHTML = ""; pool = []; } paint(true); }
     drawMini();
     st.sel = st.line >= 0 ? rowOfLine(st.line) : -1; if (st.sel >= 0 && ra.length) paint(true);
+    // the detail pane is made again only when what it shows changed (the row of its line folds other lines now, a link has a target)
+    if (st.line >= 0 && sigSel() !== sig) { var ds = el.detail.scrollTop; showLine(st.line); el.detail.scrollTop = ds; }
   }
 
   /* ---------- line texts (read on demand) ---------- */
-  function put(l, text, size) {
+  function put(l, text, size, made) {
     if (txtN > TXT_CAP) { var keep = txt[st.line]; txt = {}; txtN = 0; if (keep) { txt[st.line] = keep; txtN = 1; } }
     if (txt[l] === undefined) txtN++;
-    txt[l] = { raw: text, size: size, j: undefined };
+    txt[l] = { raw: text, size: size, j: undefined, made: made || "" };   // (made: the name GRAVITAS worked out for a Thargoid kill)
   }
   function parsed(e) {
     if (e.j === undefined) { try { e.j = e.raw == null ? null : JSON.parse(e.raw); } catch (x) { e.j = null; } }
@@ -257,18 +320,19 @@
       busy = false; if (tok !== token || !V) return;
       if (gn !== gen) { batch.forEach(function (l) { delete asked[l]; }); paint(true); return; }   // (the volume grew while this was asked: its last line may have changed, so the answer is not used, the rows ask again)
       if (!r || !r.ok) { batch.forEach(function (l) { delete asked[l]; }); if (r && r.changed) fail(r.error); return; }
-      r.rows.forEach(function (x) { put(x[0], x[1], x[2]); delete asked[x[0]]; });
+      r.rows.forEach(function (x) { put(x[0], x[1], x[2], x[3]); delete asked[x[0]]; });
       batch.forEach(function (l) { delete asked[l]; });
       paint(true); if (st.line >= 0 && txt[st.line] && !showLine.done) showLine(st.line);
       pump();
     }).catch(function () { busy = false; batch.forEach(function (l) { delete asked[l]; }); });
   }
+  // a line too long for the rows is read whole when it is the one that is looked at. When that fails the pane says so and has a button
   function loadFull(l) {
-    if (!V || l < 0) return; var tok = token;
+    var e = txt[l]; if (!V || l < 0 || !e || e.asked) return; e.asked = true; var tok = token, no = function () { if (tok !== token || !V) return; e.asked = false; e.bad = true; if (st.line === l) showLine(l); };
     D.invoke("jlib_line", { name: V.name, n: l }).then(function (r) {
       if (tok !== token || !V) return;
-      if (r && r.ok) { txt[l] = { raw: r.text, size: r.text.length, j: undefined, full: true }; if (st.line === l) showLine(l); }
-    }).catch(function () {});
+      if (r && r.ok) { txt[l] = { raw: r.text, size: r.text.length, j: undefined, full: true, made: txt[l] && txt[l].made || "" }; if (st.line === l) showLine(l); } else no();
+    }).catch(no);
   }
 
   /* ---------- the virtual list: a handful of rows, moved and refilled as you scroll ---------- */
@@ -276,14 +340,14 @@
     var a = ra[r], nm = kname(a), t = rt[r], e = txt[a], j, ev = nm || T("jl.room.noevent"), sm = "";
     if (t === 2) {
       var p = rs[r].split("|"), cls = p[1] ? p[0] : "F", sum = rs[r].slice(rs[r].indexOf("|") + 1);
-      return '<span class="cv">›</span>' + U.svg(EPICON[p[0]]) + '<span class="tm">' + U.clock(V.t[a]) + '</span><span class="ev">' + U.esc(T("jl.ep." + p[0])) + ' · ' + U.dur(Math.max(1, Math.round((V.t[rb[r]] - V.t[a]) / 60))) + '</span><span class="sm">' + U.esc(sum) + '</span><span class="xn">' + T("jl.room.lines", { n: U.n(rn[r]) }) + '</span>';
+      return '<span class="cv">›</span>' + U.svg(EPICON[p[0]]) + tm(a) + '<span class="ev">' + U.esc(T("jl.ep." + p[0])) + ' · ' + U.dur(Math.max(1, Math.round((V.t[rb[r]] - V.t[a]) / 60))) + '</span><span class="sm">' + U.esc(sum) + '</span><span class="xn">' + T("jl.room.lines", { n: U.n(rn[r]) }) + '</span>';
     }
     if (e) {
       j = parsed(e);
       if (j) sm = U.say(j); else if (e.raw == null) sm = T("jl.room.large", { size: U.bytes(e.size) }); else sm = e.raw.slice(0, 160);
     }
-    if (rt[r] === 1 || rt[r] === 3 && rn[r] > 1) sm = (sm ? sm + "  " : "") + T("jl.room.until", { t: U.clock(V.t[rb[r]]) });
-    return '<span class="tm">' + U.clock(V.t[a]) + '</span>' + U.svg(nm) + '<span class="ev">' + U.esc(ev) + '</span><span class="sm">' + U.esc(sm) + '</span>' + (rn[r] > 1 ? '<span class="xn">×' + U.n(rn[r]) + '</span>' : "");
+    if (rt[r] === 1 || rt[r] === 3 && rn[r] > 1) sm = (sm ? sm + "  " : "") + T("jl.room.until", { t: clk(rb[r]) });
+    return tm(a) + U.svg(nm) + '<span class="ev">' + U.esc(ev) + '</span>' + (e && e.made ? D.madeChip(nm, e.made) : "") + '<span class="sm">' + U.esc(sm) + '</span>' + (rn[r] > 1 ? '<span class="xn">×' + U.n(rn[r]) + '</span>' : "");
   }
   function paint(force) {
     if (!V || !ra.length) return; PAL = U.pal();
@@ -296,7 +360,7 @@
       if (i >= cnt) { d2.hidden = true; continue; }
       var r = rowAt(f + i), a = ra[r], t = rt[r]; d2.hidden = false; d2.dataset.r = r; d2.style.top = (f + i) * ROW + "px";
       if (t !== 2) { vis[a] = 1; if (txt[a] === undefined) miss.push(a); }
-      d2.className = "rw" + (t === 2 ? " ep" + (st.open[a] ? " open" : "") : t === 3 ? " ch" : "") + (r === st.sel ? " sel" : "") + (hitSet && hitSet[a] ? " hit" : "");
+      d2.className = "rw" + (t === 2 ? " ep" + (st.open[a] ? " open" : "") : t === 3 ? " ch" : "") + (r === st.sel ? " sel" : "") + (hitSet && a < hitSet.a.length && isIn(hitSet, a, st.names) ? " hit" : "");
       d2.style.setProperty("--rc", t === 2 ? "var(--accent)" : PAL[V.kFam[V.kind[a]] % 7]);
       d2.innerHTML = rowHtml(r);
     }
@@ -327,9 +391,11 @@
     }
     for (d = 0; d < n; d++) inv[ord[d]] = d;
   }
+  // the place of the first number that is not below `x` in a list that goes up
+  function firstIn(list, x) { var lo = 0, hi = list.length; while (lo < hi) { var m = (lo + hi) >> 1; if (list[m] < x) lo = m + 1; else hi = m; } return lo; }
   function goLine(l) {
     var r = rowOfLine(l);
-    if (r < 0 && (st.hitsOnly || st.find || Object.keys(st.off).some(function (x) { return st.off[x]; }) || !st.noise)) { st.hitsOnly = false; st.find = ""; findSet = null; el.rmFind.value = ""; st.off = {}; st.noise = true; rebuild(false); r = rowOfLine(l); }
+    if (r < 0 && (st.hitsOnly || st.find || Object.keys(st.off).some(function (x) { return st.off[x]; }) || !st.noise)) { st.hitsOnly = false; st.rev = st.live; noFind(); el.rmFind.value = ""; st.off = {}; st.noise = true; rebuild(false); r = rowOfLine(l); }
     if (r < 0) return; select(r, l); scrollToRow(r);
   }
   function select(r, l) { st.sel = r; st.line = l; first = -1; paint(true); showLine(l); }
@@ -357,38 +423,51 @@
       var v = o[k];
       if (v && typeof v === "object") {
         h += '<div class="kv" style="padding-left:' + dep * 12 + 'px"><i>' + U.esc(k) + '</i><span>' + (Array.isArray(v) ? "[" + v.length + "]" : "") + '</span></div>';
-        if (Array.isArray(v)) v.slice(0, 6).forEach(function (x, q) { if (x && typeof x === "object") h += tree(x, dep + 1) + '<div style="height:3px"></div>'; else h += '<div class="kv" style="padding-left:' + (dep + 1) * 12 + 'px"><i>' + q + '</i><span>' + U.esc(x) + '</span></div>'; });
+        if (Array.isArray(v)) { v.slice(0, 6).forEach(function (x, q) { if (x && typeof x === "object") h += tree(x, dep + 1) + '<div style="height:3px"></div>'; else h += '<div class="kv" style="padding-left:' + (dep + 1) * 12 + 'px"><i>' + q + '</i><span>' + U.esc(x) + '</span></div>'; });
+          if (v.length > 6) h += '<div class="kv" style="padding-left:' + (dep + 1) * 12 + 'px"><i>\u2026</i><span>+' + U.n(v.length - 6) + '</span></div>'; }   // (all of it stands in the line above)
         else h += tree(v, dep + 1);
       } else h += '<div class="kv" style="padding-left:' + dep * 12 + 'px"><i>' + U.esc(k) + '</i><span>' + U.esc(v) + '</span></div>';
     });
     return h;
   }
+  // the line as the game wrote it, all of it, with what was asked for lit up. A typed day or time is this PC's, so the game's own clock at the start is not lit for it
+  function rawHtml(e) {
+    var q = qSaved || {}, find = long(st.find) ? D.findWords(st.find) : [], ws = (q.words || []).concat(find), m = D.say.marks(D.say.lights({ words: ws, fields: q.fields, systems: q.systems, stations: q.stations }));
+    var cut = ws.some(D.isClock) && !ws.some(D.isUtc) ? /^\s*\{\s*"timestamp"\s*:\s*"[^"]*"/.exec(e.raw) : null, a = cut ? cut[0].length : 0;
+    return '<div class="sec">' + U.esc(T("jl.room.asgame")) + '</div><pre class="rawl" tabindex="0">' + U.esc(e.raw.slice(0, a)) + D.say.lit(e.raw.slice(a), m) + '</pre>';
+  }
   function showLine(l) {
+    var was = el.detail.querySelector(".rawl"), top = was && showLine.at === l ? was.scrollTop : -1; showLine.at = l;
+    paintLine(l); var p = el.detail.querySelector(".rawl"), ms = p ? p.querySelectorAll("mark") : [], i, mk = null, said = {}; if (!p) return;
+    // (every word that was asked for should be on the screen at once: the box starts at the first one that the part seen without scrolling does not have)
+    for (i = 0; i < ms.length && !mk; i++) { var w = U.low(ms[i].textContent); if (ms[i].offsetTop < p.clientHeight - 20) said[w] = 1; else if (!said[w]) mk = ms[i]; else if (i > 400) break; }
+    if (top >= 0) p.scrollTop = top; else if (mk) p.scrollTop = mk.offsetTop - p.clientHeight / 3;
+  }
+  function paintLine(l) {
     showLine.done = false;
     if (!V || l == null || l < 0) { el.detail.innerHTML = '<div class="kind-empty">' + U.esc(T("jl.room.pick")) + '</div>'; return; }
     var nm = kname(l), e = txt[l], r = st.sel, h = "", j = e ? parsed(e) : null;
-    h += '<h3>' + U.svg(nm) + U.esc(nm || T("jl.room.noevent")) + '</h3><div class="meta">' + T("jl.room.lineof", { l: U.n(l + 1), n: U.n(V.n), t: U.clock(V.t[l]) }) + (j && j.timestamp ? " · " + U.esc(j.timestamp) : "") + '</div>';
+    h += '<h3>' + U.svg(nm) + U.esc(nm || T("jl.room.noevent")) + '</h3><div class="meta">' + U.esc(T("jl.room.lineof", { l: U.n(l + 1), n: U.n(V.n) })) + (V.t0 ? " · " + U.esc(U.when(V.t0 + V.t[l])) : "") + " " + U.esc(T("jl.time.into", { t: U.clock(V.t[l]) })) + '</div>';
     if (!e) { need([l]); h += '<div class="kind-empty">' + U.esc(T("jl.room.loading")) + '</div>'; el.detail.innerHTML = h; return; }
     showLine.done = true;
     if (j) { var say = U.say(j); if (say) h += '<div class="say" title="' + U.esc(T("tip.jl.room.say")) + '">' + U.esc(say) + '</div>'; }
+    if (e.raw != null) h += rawHtml(e);
+    else if (!e.bad) { loadFull(l); h += '<div class="kind-empty">' + U.esc(T("jl.room.loading")) + '</div>'; }
+    else h += '<div class="why"><b>' + U.esc(T("jl.room.large", { size: U.bytes(e.size) })) + '</b>' + U.esc(T("jl.room.large.hint")) + '<br><button class="btn ghost sm" data-full="1" title="' + U.esc(T("tip.jl.room.large.load")) + '">' + U.esc(T("jl.room.large.load")) + '</button></div>';
+    if (e.made) h += '<div class="made">' + D.madeChip(nm, e.made) + '<span>' + U.esc(T("tip.jl.made.kill")) + '</span></div>';
     if (r >= 0 && rn[r] > 1) {
       h += '<div class="sec">' + U.esc(T("jl.room.folds", { n: U.n(rn[r]) })) + '</div><div class="fold">';
-      var shown = 0, kd = V.kind[l]; for (var q = ra[r]; q <= rb[r] && shown < 40; q++) if ((V.kind[q] === kd || rt[r] === 2) && (st.noise || !V.kNoise[V.kind[q]]) && !st.off[famOf(q)]) { h += '<button data-go="' + q + '">' + U.clock(V.t[q]) + ' · ' + U.esc(kname(q)) + '</button>'; shown++; }
+      // (the lines that are left with every filter, from the first to the last one of the row: those are what the row counted)
+      for (var x = firstIn(vl, ra[r]), end = Math.min(x + 40, x + rn[r]); x < end; x++) { var q = vl[x]; h += '<button data-line="' + q + '" title="' + U.esc(clkTip(q)) + '">' + clk(q) + ' · ' + U.esc(kname(q)) + '</button>'; }
       h += '</div>';
     }
-    var lk = links(l); if (lk.length) { h += '<div class="sec">' + U.esc(T("jl.room.linked")) + '</div><div class="lk">'; lk.forEach(function (x) { h += '<button class="btn ghost sm" data-go="' + x[1] + '">' + U.esc(T(x[0])) + '</button>'; }); h += '</div>'; }
+    var lk = links(l); if (lk.length) { h += '<div class="sec">' + U.esc(T("jl.room.linked")) + '</div><div class="lk">'; lk.forEach(function (x) { h += '<button class="btn ghost sm" data-line="' + x[1] + '">' + U.esc(T(x[0])) + '</button>'; }); h += '</div>'; }
     if (D.PATCH_EVENTS.indexOf(nm) >= 0) {
       var vi = idx(), later = vi >= 0 && D.verAtLeast(D.vers[D.ver[vi]], D.PATCH_VERSION);
       h += '<div class="why real"><b>' + U.esc(T(later ? "jl.patch.since" : "jl.patch.changed", { v: D.PATCH_VERSION })) + ' <span class="jtag real">' + U.esc(T("jl.tag.notes")) + '</span></b>' + U.esc(T("jl.patch." + nm)) + '</div>';
     }
-    if (j) {
-      h += '<div class="sec">' + U.esc(T("jl.room.fields")) + ' <span class="jtag" style="cursor:pointer" data-raw="' + (st.raw ? 0 : 1) + '">' + U.esc(T(st.raw ? "jl.room.showfields" : "jl.room.showraw")) + '</span></div>';
-      h += st.raw ? '<pre>' + U.esc(e.raw.length > 100000 ? e.raw.slice(0, 100000) + " …" : e.raw) + '</pre>' : tree(j, 0);
-    } else if (e.raw == null) {
-      h += '<div class="why"><b>' + U.esc(T("jl.room.large", { size: U.bytes(e.size) })) + '</b>' + U.esc(T("jl.room.large.hint")) + '<br><button class="btn ghost sm" data-full="1">' + U.esc(T("jl.room.large.load")) + '</button></div>';
-    } else {
-      h += '<div class="why"><b>' + U.esc(T("jl.room.notjson")) + '</b>' + U.esc(T("jl.room.notjson.hint")) + '</div><div class="sec">' + U.esc(T("jl.room.rawline")) + '</div><pre>' + U.esc(e.raw.length > 100000 ? e.raw.slice(0, 100000) + " …" : e.raw) + '</pre>';
-    }
+    if (j) h += '<div class="sec">' + U.esc(T("jl.room.fields")) + '</div>' + tree(j, 0);
+    else if (e.raw != null) h += '<div class="why"><b>' + U.esc(T("jl.room.notjson")) + '</b>' + U.esc(T("jl.room.notjson.hint")) + '</div>';
     el.detail.innerHTML = h;
   }
 
@@ -403,7 +482,7 @@
   function hold(a) { var r = rowOfLine(a.line); if (r >= 0) { el.rows.scrollTop = disp(r) * ROW + a.off; paint(); drawMini(); } }
   // Live turned on or off (or the room moved to another Journal): the list turns over and the reader keeps seeing the same rows
   R.setRev = function (flag) {
-    if (!V || !st || !!st.rev === !!flag) return;
+    if (!V || !st) return; st.live = !!flag; flag = flag || st.hitsOnly; if (!!st.rev === !!flag) return;
     var a = ra.length ? anchor() : null;
     st.rev = !!flag; rebuild(false);
     if (a) hold(a);
@@ -447,34 +526,13 @@
     }
     V.kind = kd; V.t = ts; V.n = n; V.size = r.size; if (r.t0) V.t0 = r.t0; V.trunc = !!r.trunc; V.kt = r.kt || V.kt;
     V.cacheBytes = r.cache_bytes || 0; V.cached = r.cached || 0; D.cacheInfo = { n: V.cached, bytes: V.cacheBytes };
-    gen++; kindTables(); famCounts(); rebuild(false); headLive();
+    gen++; kindTables(); famCounts(); rebuild(false, sig); headLive();
     if (held) hold(held);   // (the newest line is shown first and the reader is lower down: what they read does not move)
-    // the detail pane is made again only when what it shows changed (its fold grew, a link has a target now, the line itself was read again)
-    if (st.line >= 0 && (lostSel || sigSel() !== sig)) { var ds = el.detail.scrollTop; showLine(st.line); el.detail.scrollTop = ds; }
+    if (st.line >= 0 && lostSel) { var ds = el.detail.scrollTop; showLine(st.line); el.detail.scrollTop = ds; }
     if (wasBottom) R.toBottom();
-    if (n > oldN && ((hitSet && qSaved) || (st.find.length > 1 && findSet))) reMatch();
+    if (n > oldN) { if (hitSet) match(hitSet); if (fm) match(fm); }   // (the new lines are looked at too)
     return { added: Math.max(0, (vl ? vl.length : 0) - before), bottom: wasBottom };
   };
-  // a question or the find box marks lines by number, and a line that came after was never asked: the marks are made again (Rust reads the file),
-  // at most as often as 20 times what the last one cost (never below 1.5 s), so a long Journal does not keep the disk busy
-  function reMatch() {
-    if (!V || rm.busy) return;
-    var hasFind = st.find.length > 1 && !!findSet, hasHits = !!(hitSet && qSaved);
-    if (!hasFind && !hasHits) return;
-    var now = performance.now(), wait = Math.max(1500, Math.min(10000, rm.ms * 20));
-    if (now - rm.t < wait) { if (!rm.timer) { var tk = token; rm.timer = setTimeout(function () { rm.timer = 0; if (tk === token) reMatch(); }, wait - (now - rm.t) + 30); } return; }
-    rm.t = now; rm.busy = true; var tok = token, find = st.find;
-    var pa = hasHits ? D.invoke("jlib_vmatch", { name: V.name, q: qSaved }) : null, pb = hasFind ? D.invoke("jlib_vmatch", { name: V.name, q: { words: [find] } }) : null;
-    Promise.all([pa, pb]).then(function (rs) {
-      rm.busy = false; if (tok !== token || !V) return;
-      var a = rs[0], b = rs[1], bottom = atBottom();
-      if (a && a.ok && a.hits) { hitSet = new Uint8Array(V.n); a.hits.forEach(function (h) { if (h < V.n) hitSet[h] = 1; }); hitSet.count = a.hits.length; }
-      if (b && b.ok && b.hits && st.find === find) { findSet = new Uint8Array(V.n); b.hits.forEach(function (h) { if (h < V.n) findSet[h] = 1; }); }
-      rm.ms = Math.max((a && a.ms) || 0, (b && b.ms) || 0);
-      rebuild(false); if (bottom) R.toBottom();
-    }).catch(function () { rm.busy = false; });
-  }
-
   /* ---------- the strip: the whole volume in one picture ---------- */
   function drawMini() {
     if (!V || !el.mini) return;
@@ -482,7 +540,7 @@
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     var x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
     var B = Math.max(20, Math.min(160, Math.floor(W / 4))), cnt = new Uint16Array(B), hit = new Uint16Array(B), tot = V.t[V.n - 1] || 1, i, mx = 1;
-    for (i = 0; i < vl.length; i++) { var b = Math.min(B - 1, Math.floor(V.t[vl[i]] / tot * B)); cnt[b]++; if (hitSet && hitSet[vl[i]]) hit[b]++; }
+    for (i = 0; i < vl.length; i++) { var b = Math.min(B - 1, Math.floor(V.t[vl[i]] / tot * B)); cnt[b]++; if (hitSet && vl[i] < hitSet.a.length && isIn(hitSet, vl[i], st.names)) hit[b]++; }
     for (i = 0; i < B; i++) if (cnt[i] > mx) mx = cnt[i];
     var bw = W / B; x.fillStyle = "rgba(255,106,213,.55)";
     for (i = 0; i < B; i++) { var hh = Math.sqrt(cnt[i] / mx) * (H - 8); x.fillRect(i * bw, H - 2 - hh, Math.max(1, bw - 1), hh); }

@@ -28,7 +28,7 @@
 .wp-row .sw{width:38px;height:22px}.wp-row .sw::after{width:16px;height:16px;top:2px;left:2px}.wp-row .sw[aria-checked=true]::after{transform:translateX(16px)}
 .wp-row [data-a=on]{grid-area:on}.wp-row [data-a=go]{grid-area:go}.wp-row [data-f=sys]{grid-area:sys}.wp-row [data-f=body]{grid-area:body}.wp-row [data-f=note]{grid-area:note}.wp-row [data-f=lat]{grid-area:lat}.wp-row [data-f=lon]{grid-area:lon}.wp-row .wp-dist{grid-area:dist}.wp-row [data-a=more]{grid-area:more}
 .wp-cell{width:100%;min-width:0;height:32px;background:transparent;color:var(--text);border:1px solid transparent;border-radius:9px;padding:0 8px;font:inherit;font-size:13px;text-overflow:ellipsis;user-select:text}
-.wp-ac{position:fixed;z-index:70;margin:0;padding:6px;list-style:none;border-radius:14px;background:var(--toast);border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(0,0,0,.55);overflow:auto;box-sizing:border-box}
+.wp-ac{position:fixed;z-index:85;margin:0;padding:6px;list-style:none;border-radius:14px;background:var(--toast);border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(0,0,0,.55);overflow:auto;box-sizing:border-box}
 .wp-ac[hidden]{display:none}
 .wp-ac li{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:9px;cursor:pointer;font-size:13.5px}
 .wp-ac li .n{min-width:0;overflow-wrap:anywhere}
@@ -75,10 +75,28 @@
 .wm-ban{position:absolute;left:12px;top:12px;max-width:calc(100% - 90px);padding:6px 12px;border-radius:99px;font:700 11px var(--font-ui);letter-spacing:.12em;text-transform:uppercase;pointer-events:none;border:1px solid var(--line-2);background:rgba(8,10,20,.78);color:var(--dim)}
 .wm-read{position:absolute;right:10px;bottom:8px;max-width:calc(100% - 20px);font:12px Consolas,monospace;color:var(--dim);background:rgba(7,10,20,.72);border:1px solid var(--line);border-radius:9px;padding:3px 9px;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wm-read:empty{display:none}
-.wm-pop{position:absolute;z-index:5;width:264px;max-width:calc(100% - 16px);padding:12px;border-radius:16px;background:var(--win1);border:1px solid var(--line-2);box-shadow:0 12px 34px rgba(0,0,0,.55)}
-.wm-pop[hidden]{display:none}
-.wm-pop .ll{font:12px Consolas,monospace;color:var(--cyan);margin-bottom:8px;font-variant-numeric:tabular-nums}
-.wm-pop .txt{width:100%}.wm-pop .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.wm-stage.tool canvas,.wm-stage.tool canvas.hit{cursor:crosshair}.wm-stage.tool{border-color:rgba(var(--cy-rgb),.7)}
+/* what lies over the map: the tool that is on (wptool.js), and the edge being driven (wpedge.js) */
+.wm-top{position:absolute;z-index:4;left:12px;right:12px;top:44px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.wm-tool{pointer-events:auto;max-width:min(560px,100%);padding:9px 12px;border-radius:14px;background:var(--win1);border:1px solid rgba(var(--cy-rgb),.45);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px}
+.wm-tool{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.wm-tool[hidden],.we[hidden],.wq [hidden]{display:none!important}
+.we{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px;padding:10px 14px;border-radius:14px;background:var(--glass);border:1px solid rgba(var(--cy-rgb),.45);font-size:13px}.wm-wrap .we{margin:0 0 10px}.we-w{flex:1 1 300px;min-width:0}
+.we.paused{border-color:rgba(255,190,90,.6)}.we-t{font-weight:600;overflow-wrap:anywhere}.we-s{color:var(--dim);font-size:12.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+.we .row,.wm-tool .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.wm-bar .wm-add[aria-pressed=true]{outline:2px solid var(--cyan);outline-offset:1px}
+/* what a place holds besides its position (wpplace.js), in the map's side card and in its own window */
+.wq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);align-items:end}
+.wq-box{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:end}
+.wq-f{display:block;min-width:0;font-size:12px;color:var(--dim)}.wq-f>span{display:block;margin-bottom:4px}
+.wq-f.wide,.wq-warn{grid-column:1/-1}.wq>.wq-f.wide{grid-column:auto}
+.wq .txt,.wq .sel,.wm-place .wq .txt{width:100%;margin:0;min-width:0;min-height:36px;box-sizing:border-box}.wq .txt.bad{border-color:#ff8fa3}
+.wq-own{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12.5px;min-width:0}.wq-own em{font-style:normal}
+.wq-more{grid-column:1/-1;justify-self:start}
+.wq-warn{color:#ffbe5a;font-size:12.5px}.wq-sh{color:var(--text);font-size:12.5px;margin-bottom:8px}.wq-f .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.wq-card{width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--win1)}
+.wq-card h2{margin:0 0 2px}.wq-sub{margin:0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}.wq-end{display:flex;justify-content:flex-end;margin-top:16px}
+.wp-ib.has{color:var(--cyan)}
 .wm-side .card{margin-bottom:14px}.wm-side .card:last-child{margin-bottom:0}
 .wm-l{font:600 11px var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:8px}
 .wm-l.on{color:var(--accent)}

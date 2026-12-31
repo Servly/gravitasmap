@@ -2,7 +2,7 @@
 // system map, in 3D, in the System panel or in a body's panel) opens what Spansh knows about it: where it is, its
 // landing pads, its services, and its market, outfitting and shipyard as last reported by players' tools (EDDN).
 // v0.99.3: the system comes without the market, outfitting and shipyard lists (much smaller): the first time a
-// station opens, the same system is asked for once more in full (/api/system, as before v0.99.3). Nothing is sent.
+// station opens, or a player asks Mining for prices (53-mining.js mineAsk), the same system is asked for once more in full (/api/system). Nothing is sent.
 // When several stations share one mark on the map, the window first lists them.
 // v0.99.3: the full system for its lists, asked for once per system; added to the stations already here by their id
 const STWF = { s: null, err: "" };
@@ -15,7 +15,7 @@ function stwFull() {
     for (const x of stwAll()) { const f = by.get(x.id); if (f) { x.market = f.market; x.outfitting = f.outfitting; x.shipyard = f.shipyard; } }
     s.lite = false;
   }).catch(e => { if (S === s) STWF.err = `The market, outfitting and shipyard could not be loaded (${e.message}). Open the station again to retry.`; })
-    .then(() => { if (S === s && STW.el && STW.el.style.display === "block" && STW.st) stwRender(false, true); });
+    .then(() => { if (S === s && STW.el && STW.el.style.display === "block" && STW.st) stwRender(false, true); if (S === s && typeof mineFull === "function") mineFull(); });
 }
 var STW = { el: null, st: null, list: null, tab: "market", q: "", side: "all", sort: { k: "name", d: 1 }, back: null, tog: new Map(), all: {} };
 
@@ -82,7 +82,7 @@ function stwInit() {
     const tb = t.closest("[data-tab]"); if (tb) { STW.tab = tb.dataset.tab; stwRender(false); return; }
     const sd = t.closest("[data-side]"); if (sd) { STW.side = sd.dataset.side; stwRender(false); return; }
     const so = t.closest("[data-sort]"); if (so) { const k = so.dataset.sort; STW.sort = { k, d: STW.sort.k === k ? -STW.sort.d : (k === "name" ? 1 : -1) }; stwRender(false); return; }
-    const go = t.closest("[data-go]"); if (go) { const st = stwAll()[+go.dataset.go]; if (st) stnOpen(st); return; }
+    const go = t.closest("[data-go]"); if (go) { const st = stnByNo(go.dataset.go); if (st) stnOpen(st); return; }
     const bd = t.closest(".stbody"); if (bd) { const c = stnCtx(STW.st); if (c && c.body && c.body._obj) { stnClose(); select(c.body, !MAPMODE); } return; }
   });
   el.addEventListener("input", e => { if (e.target.matches(".stq")) { STW.q = e.target.value; stwRender(false, true); } });
@@ -168,10 +168,10 @@ function stwMarket(st, mk, c) {
   h += `</tbody></table>`;
   // v0.79: the same commodity elsewhere in this system: where it is cheapest to buy and where it pays most to sell
   if (q.length >= 3) {
-    const all = stwAll(), best = (want, better) => { let b = null; all.forEach((x, i) => { if (x === st || !x.market || !x.market.commodities) return;
-      for (const r of x.market.commodities) if (r.name.toLowerCase().includes(q) && want(r) && (!b || better(r, b.r))) b = { r, i, x }; }); return b; };
+    const all = stwAll(), best = (want, better) => { let b = null; all.forEach(x => { if (x === st || !x.market || !x.market.commodities) return;
+      for (const r of x.market.commodities) if (r.name.toLowerCase().includes(q) && want(r) && (!b || better(r, b.r))) b = { r, x }; }); return b; };
     const bb = best(sells, (a, b) => a.buyPrice < b.buyPrice), bs = best(buys, (a, b) => a.sellPrice > b.sellPrice);
-    if (bb || bs) h += `<div class="stelse"><b>Elsewhere in this system</b>${bb ? `<button data-go="${bb.i}">Buy ${esc(bb.r.name)} for ${cr(bb.r.buyPrice)} at <u>${esc(stnName(bb.x) || bb.x.name)}</u> <i>${fmt(bb.r.supply, 0)} in stock</i></button>` : ""}${bs ? `<button data-go="${bs.i}">Sell ${esc(bs.r.name)} for ${cr(bs.r.sellPrice)} at <u>${esc(stnName(bs.x) || bs.x.name)}</u></button>` : ""}</div>`;
+    if (bb || bs) h += `<div class="stelse"><b>Elsewhere in this system</b>${bb ? `<button data-go="${stnNo(bb.x)}">Buy ${esc(bb.r.name)} for ${cr(bb.r.buyPrice)} at <u>${esc(stnName(bb.x) || bb.x.name)}</u> <i>${fmt(bb.r.supply, 0)} in stock</i></button>` : ""}${bs ? `<button data-go="${stnNo(bs.x)}">Sell ${esc(bs.r.name)} for ${cr(bs.r.sellPrice)} at <u>${esc(stnName(bs.x) || bs.x.name)}</u></button>` : ""}</div>`;
   }
   const pro = st.market && st.market.prohibitedCommodities || [];
   if (pro.length) h += `<div class="stpro"><b>Illegal here</b> ${pro.map(esc).join(" · ")}</div>`;
@@ -310,10 +310,14 @@ function stwShips(ships) {
 }
 // a new system: the old window goes
 function stwSystem() { if (STW.el && STW.el.style.display === "block") stnClose(); }
-// a row, chip or mark that opens the window: data-sid is the station's place in the system's list
-function stnSid(st) { const i = stwAll().indexOf(st); return i >= 0 ? `data-sid="${i}" role="button" tabindex="0"` : ""; }
+// a row, chip or mark that opens the window: data-sid is the station's own number. It never changes while the page is open (its place in the list does, when the
+// player's own carrier arrives)
+const STN_NO = new WeakMap(); let stnCount = 0;
+function stnNo(st) { if (!STN_NO.has(st)) STN_NO.set(st, ++stnCount); return STN_NO.get(st); }
+const stnByNo = n => stwAll().find(x => STN_NO.get(x) === +n);
+function stnSid(st) { return stwAll().includes(st) ? `data-sid="${stnNo(st)}" role="button" tabindex="0"` : ""; }
 document.addEventListener("click", e => {
   const r = e.target.closest && e.target.closest("[data-sid]"); if (!r || r.closest("#stw")) return;
-  const st = stwAll()[+r.dataset.sid]; if (st) { e.stopPropagation(); stnOpen(st); }
+  const st = stnByNo(r.dataset.sid); if (st) { e.stopPropagation(); stnOpen(st); }
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-sid]")) { e.preventDefault(); e.target.click(); } });

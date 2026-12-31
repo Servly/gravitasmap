@@ -150,5 +150,14 @@
   "rd.team": "Wing: {names} · {n} of {total} kills shared",
   "rd.ff": "Friendly fire events recorded: {n}×",
   "rd.intd": "Interdiction: {what}{who}",
-  "past.none": "No fights yet. After each fight, its report is stored here (up to 30 reports)."
+  "past.none": "No fights yet. After each fight, its report is stored here (up to 30 reports).",
+  "ss.map.cut": "No connection to your gaming PC. What you see is from {time}.",
+  "ss.err.big": "This is too much to send from the second screen. Nothing was changed. Do it on your gaming PC.",
+  "ss.err.places": "Your list has 1,000 places or more, so the second screen adds no new ones. Delete some first, or add the place on your gaming PC.",
+  "ss.err.off": "Your gaming PC does not let the second screen change things. Turn it on there, on the Second Screen page.",
+  "ss.err.cut": "There is no connection to your gaming PC.",
+  "ss.err.much": "This is too much to show on the second screen. Look at it on your gaming PC.",
+  "ss.err.there": "This works only on your gaming PC. Do it there.",
+  "ss.err.fault": "Your gaming PC could not answer this. Try again.",
+  "ss.err.version": "The two devices have different versions of GRAVITAS. Update GRAVITAS on both, then the pages work here."
 }

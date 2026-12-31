@@ -6,9 +6,9 @@ let bodyScale = 1;
 function rebuildStylOrbits() {             // stylised orbit shapes depend on body scale (moon clearance)
   computeSpacing();
   for (const o of S.orbits) {
-    const par = S.byId.get(o.parent), arr = o.geoS.attributes.position.array;
+    const par = S.byId.get(o.parent), arr = o.geoS.pts.array;
     for (let i = 0; i <= 360; i++) { const q = stylise(relPos(o.b, 0, (i / 360) * 2 * Math.PI), par, o.b); arr[i * 3] = q.x; arr[i * 3 + 1] = q.z; arr[i * 3 + 2] = -q.y; }
-    o.baseS = Float32Array.from(arr); o.geoS.attributes.position.needsUpdate = true;
+    o.baseS = Float32Array.from(arr); o.geoS.pts.needsUpdate = true;
   }
   for (const B of S.belts || []) beltStylLayout(B);
 }
@@ -45,6 +45,20 @@ function moonAnchor(b) {   // the planet a moon system hangs from (a body that i
     const p = S.byId.get(S.parentOf.get(n.bodyId)); if (!p || p.type === "Star") return a;
     if (p.type === "Planet" && p._obj) a = p; n = p; }
 }
+// True scale: the points of an orbit are numbers of up to millions, which the graphics card rounds to about half a unit, so close to an outer
+// planet its line jumped with every turn of the camera. The points are kept in double precision and handed over measured from a spot near
+// the camera; written again only when the camera has moved away from that spot. (Not near the scene's zero point: in a system with companions
+// far apart the camera may be at the other one, and the lines there zigzagged)
+const _oa = new THREE.Vector3();
+function orbitAnchor(o) {
+  const L = o.line.position; _oa.copy(camera.position).sub(L);                               // the camera, seen from the parent
+  if (_oa.distanceTo(o.at) > Math.max(1, (SURF ? camera.position.length() : camera.position.distanceTo(controls.target)) * 20)) {
+    o.at.copy(_oa); const a = o.geoT.pts.array, p = o.ptsT;
+    for (let i = 0; i < p.length; i += 3) { a[i] = p[i] - _oa.x; a[i + 1] = p[i + 1] - _oa.y; a[i + 2] = p[i + 2] - _oa.z; }
+    o.geoT.pts.needsUpdate = true;
+  }
+  L.add(o.at);
+}
 function updateScene() {
   const nowMs = performance.now(), eclA = 1 - Math.exp(-Math.min(nowMs - _lastScene, 250) / 150); _lastScene = nowMs;
   computeWorld(simTime);
@@ -53,12 +67,12 @@ function updateScene() {
   if (styl) computeDisp(simTime);
   if (focus && !styl) setOrigin(S.world.get(focus.bodyId), !SURF);     // followFocus then moves the camera with the body
   for (const b of S.bodies) toScene(P.get(b.bodyId), b._obj.position);
-  for (const o of S.orbits) toScene(P.get(o.parent) || { x: 0, y: 0, z: 0 }, o.line.position);
+  for (const o of S.orbits) { toScene(P.get(o.parent) || { x: 0, y: 0, z: 0 }, o.line.position); if (!styl) orbitAnchor(o); }
   WELL_ON = $("vWell").checked;
   const lay = styl && $("vOrbits").checked, eps = (S.extentS || 1) * 2e-5;
   if (lay) wellSigTick(S.gridS, eps);
   if (lay) for (const o of S.orbits) {      // lay stylised orbits onto the well surface
-    const base = o.baseS || (o.baseS = Float32Array.from(o.geoS.attributes.position.array)), arr = o.geoS.attributes.position.array, px = o.line.position.x, pz = o.line.position.z;
+    const base = o.baseS || (o.baseS = Float32Array.from(o.geoS.pts.array)), arr = o.geoS.pts.array, px = o.line.position.x, pz = o.line.position.z;
     const py = TILT ? o.line.position.y : 0;                        // parent's height above the plane (true tilt)
     o.line.position.y = 0;
     const L = o._lay;                                                 // nothing that shapes this line moved: keep it as it is
@@ -71,7 +85,7 @@ function updateScene() {
       for (let i = 0; i < base.length; i += 3) arr[i + 1] = y0 + (TILT ? base[i + 1] + py : 0);
     } else
     for (let i = 0; i < base.length; i += 3) arr[i + 1] = wellY(S.gridS, base[i] + px, base[i + 2] + pz) + 0.04 + (TILT ? base[i + 1] + py : 0);
-    o.geoS.attributes.position.needsUpdate = true;
+    o.geoS.pts.needsUpdate = true;
   }
   const G = styl ? S.gridS : S.gridT, ext = styl ? S.extentS : S.extent;
   toScene({ x: 0, y: 0, z: 0 }, G.mesh.position); G.mesh.position.y -= styl ? 0 : ext * 0.004;
@@ -87,11 +101,11 @@ function updateScene() {
       b._tilt.updateMatrixWorld(); _rn.set(0, 1, 0).applyQuaternion(b._tilt.getWorldQuaternion(_rq));
       _rc.copy(camera.position).sub(b._obj.position).normalize();
       // how thick the ring band looks on screen: width × sin(view angle above the ring plane). Exactly edge-on it is
-      // invisible (as in the game seen from a moon in the ring plane); below ~1.5 px the flat mesh drops out, so the line takes over
+      // invisible (as in the game seen from a moon in the ring plane); the line takes over below ~1 px and fades out by 2.5 px (it used to switch off at once at 1.5 px: a flash)
       const dist = Math.max(camera.position.distanceTo(b._obj.position), 1e-9), pxPerRad = innerHeight / (2 * Math.tan(camera.fov * DEG / 2));
       const tPx = (b._ringOut - b._ringIn) * k(b) * Math.abs(_rn.dot(_rc)) / dist * pxPerRad;
       const hs = hostStar(b), sameSide = !hs || !hs._obj || _rn.dot(_rc) * _rn.dot(_rq2.copy(hs._obj.position).sub(b._obj.position)) >= 0;
-      const op = (tPx < 1.5 ? Math.min(1, tPx) * 0.85 : 0) * (sameSide ? 1 : 0.25), on = op > 0.02 && $("vRings").checked;
+      const op = Math.min(1, tPx) * 0.85 * (1 - THREE.MathUtils.smoothstep(tPx, 1, 2.5)) * (sameSide ? 1 : 0.25), on = op > 0.02 && $("vRings").checked;
       b._ex.rings.forEach(r => r.material.uniforms && r.material.uniforms.uRN.value.copy(_rn));
       b._ex.ringEdgeMat.opacity = op; for (const l of b._ex.ringEdge) l.visible = on;
     }
@@ -109,12 +123,12 @@ function updateScene() {
       if (px > 12 && px < innerHeight * 4) { _bcam.copy(b._obj.position).project(camera); if (Math.abs(_bcam.x) < 1.3 && Math.abs(_bcam.y) < 1.3 && _bcam.z < 1) STAR_ANIM.on = true; } } }
   for (const b of S.stars) if (b._halo) b._halo.material.opacity = (b._haloOp ?? 1) * 0.18 * THREE.MathUtils.smoothstep(camera.position.distanceTo(b._obj.position) / (b._r * k(b) * (b._haloK ?? 6)), 0.9, 2.2);   // fades when the camera is inside the glow (after the well lift)
   if (S.dropGeo) {                                                    // true tilt: a thin line from each body down (or up) to the grid
-    const arr = S.dropGeo.attributes.position.array; let n = 0;
+    const arr = S.dropGeo.pts.array; let n = 0;
     if (styl && TILT && $("vGrid").checked) for (const b of S.bodies) {
       const p = b._obj.position, gy = wellY(G, p.x + O.x, p.z) + b._vis * bodyScale * 0.6;
       if (Math.abs(p.y - gy) > 0.15 && n < 256) { arr.set([p.x, p.y, p.z, p.x, gy - b._vis * bodyScale * 0.6, p.z], n * 6); n++; }
     }
-    S.dropGeo.setDrawRange(0, n * 2); S.dropGeo.attributes.position.needsUpdate = true;
+    S.dropGeo.instanceCount = n; S.dropGeo.pts.needsUpdate = true;
   }
   const stars = S.stars.slice(0, MAX_STARS), shadows = $("vShadows").checked, night = Math.pow($("vNight").value / 30, 2) * 0.25;
   for (const B of S.belts || []) beltFrame(B, styl, G, stars, night);   // v0.63 belts: label, guides, rock field, starlight
@@ -158,7 +172,7 @@ function updateScene() {
     }
   }
   // a line from the body casting the shadow to the body in its shadow, and a tag on the label
-  try { const arr = S.shadowGeo.attributes.position.array; let n = 0;
+  try { const arr = S.shadowGeo.pts.array; let n = 0;
     for (const b of S.bodies) {
       const by = shadows ? b._eclBy : null;
       if (by && by._obj && n < 32 && !SURF) { const p = by._obj.position, q = b._obj.position; arr.set([p.x, p.y, p.z, q.x, q.y, q.z], n * 6); n++; }
@@ -173,7 +187,7 @@ function updateScene() {
       if (b._shTag !== tag) { b._shTag = tag; b._sh.textContent = tag ? "◐ " + tag : ""; b._sh.style.display = tag ? "block" : "none";
         b._sh.title = tag ? "Times are for the centre of the body: the first is when the star's edge appears from behind, the second when it is fully clear. A spot on the surface can see this a few minutes earlier or later." : ""; }
     }
-    S.shadowGeo.setDrawRange(0, n * 2); S.shadowGeo.attributes.position.needsUpdate = true; } catch (e) { console.warn("shadow lines:", e); }
+    S.shadowGeo.instanceCount = n; S.shadowGeo.pts.needsUpdate = true; } catch (e) { console.warn("shadow lines:", e); }
   if ($("vSpin").checked) for (const b of S.bodies) { const P = b.rotationalPeriod; if (P) b._mesh.rotation.y = ((simTime / 86400000) / P % 1) * 2 * Math.PI; }
   if (typeof DN3D !== "undefined" && DN3D) for (const b of S.bodies) if (dn3dOn(b)) dn3dTurn(b);   // locked: the face to the parent stays put
   const showM = $("vMoonLabels").checked;

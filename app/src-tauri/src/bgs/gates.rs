@@ -111,6 +111,7 @@ pub fn build(mut pages: Vec<PageIn>, ctx: &Ctx) -> Proposal {
     p.id = fmt_id(first.taken);
 
     snap_names(&mut cells, ctx.known, &mut issues);
+    if let Ok(t) = super::tpl::bundled() { super::twins::settle(&mut cells, ctx.known, ctx.prev, t); }
     order_gate(&mut cells, &mut issues);
     order_clears_look_alikes(&mut cells);
     continuity(&mut cells, ctx, &mut issues, p.complete);
@@ -138,7 +139,7 @@ fn cell_from(r: &RowRead) -> Cell {
         name_conf: score(r.name_cost, r.name_margin), name_alts: r.name_alts.clone(),
         inf: r.inf.clone(), inf_x10: r.inf_x10, inf_conf: score(r.inf_cost, r.inf_margin), inf_alts: alts_with(&r.inf_b, !r.inf_agree, &r.inf_alts), inf_unsure: inf_weak,
         inf_second: (!r.inf_agree).then(|| r.inf_b.clone()),
-        name_box: r.name_box, inf_box: r.inf_box, name_glyphs: r.name_glyphs.clone(), inf_glyphs: r.inf_glyphs.clone(), cap_h: r.cap_h,
+        name_box: r.name_box, inf_box: r.inf_box, name_glyphs: r.name_glyphs.clone(), name_spots: r.name_spots.clone(), inf_glyphs: r.inf_glyphs.clone(), cap_h: r.cap_h,
         star: r.star, reasons, ..Default::default()
     }
 }
@@ -184,7 +185,8 @@ fn snap_names(cells: &mut [Cell], known: &[String], issues: &mut Vec<Issue>) {
                 c.reasons.retain(|r| *r != "name_weak");
                 c.reasons.push("snapped");
                 c.name_alts.insert(0, c.read_name.clone());
-                let _ = d;
+                // only the ending of the name was read right (snap.rs step 4): a guess, the player is asked
+                if d == 9 { c.reasons.push("name_ending"); }
             }
             Hit::None => {
                 c.name_state = "not_in_list";
@@ -294,6 +296,8 @@ fn continuity(cells: &mut [Cell], ctx: &Ctx, issues: &mut Vec<Issue>, complete: 
         match map.get(&key) {
             Some(Some(pv)) => {
                 c.prev_x10 = Some(*pv);
+                // this row may belong to another system (its twin, or a name guessed from its ending): that system's last value proves nothing about this one's
+                if c.reasons.contains(&"name_twin") || c.reasons.contains(&"name_ending") { if c.inf_x10.map_or(false, |v| (v - pv).abs() > ctx.jump_x10) { c.reasons.push("jump"); } continue; }
                 if let Some(v) = c.inf_x10 {
                     // The value hardly ever changes between two snapshots (96 % of the steps in real histories are zero). A reading the reader doubted whose
                     // runner-up is exactly the last value is much more likely that value: it is taken, and stays marked.
@@ -325,18 +329,22 @@ fn continuity(cells: &mut [Cell], ctx: &Ctx, issues: &mut Vec<Issue>, complete: 
     }
 }
 
+/// The player was asked about the NAME of this row (not only about its value): only then does "Looks Correct" confirm the name. bgs-confirm.js has the same rule (nameAsked).
+pub fn name_asked(c: &Cell) -> bool { matches!(c.name_state, "unsure" | "not_in_list") || NAME_REASONS.iter().any(|r| c.reasons.contains(r)) }
+const NAME_REASONS: [&str; 3] = ["name_twin", "only_name_left", "name_ending"];
+
 fn finish(c: &mut Cell) {
     let name_unsure = matches!(c.name_state, "unsure" | "not_in_list");
     c.state = if c.reasons.contains(&"jump") { "jump" } else if c.reasons.contains(&"order") { "order" }
         else if name_unsure || c.inf_unsure { "unsure" } else if c.name_state == "snapped" { "snapped" } else { "sure" };
-    c.uncertain = matches!(c.state, "jump" | "order" | "unsure") || (c.state == "snapped" && (c.reasons.contains(&"name_twin") || c.reasons.contains(&"only_name_left")));
+    c.uncertain = matches!(c.state, "jump" | "order" | "unsure") || (c.state == "snapped" && NAME_REASONS.iter().any(|r| c.reasons.contains(r)));
 }
 
 pub fn snapshot_of(p: &Proposal) -> Snapshot {
     Snapshot {
         v: 1, id: p.id.clone(), taken_utc: p.taken_utc.clone(), data_utc: p.data_utc.clone(), legacy_minutes: None, resolution: p.resolution.clone(),
         sources: p.files.clone(), pages: p.pages_total, complete: p.complete,
-        rows: p.rows.iter().map(|c| super::model::StoredRow { system: c.system.clone(), inf_x10: c.inf_x10, star: c.star, conf: c.name_conf.min(c.inf_conf), confirmed: false, accepted_unchecked: false, edited: false, flagged: false, pos: 0 }).collect(),
+        rows: p.rows.iter().map(|c| super::model::StoredRow { system: c.system.clone(), inf_x10: c.inf_x10, star: c.star, conf: c.name_conf.min(c.inf_conf), confirmed: false, accepted_unchecked: false, edited: false, told_from: Vec::new(), flagged: false, name_ok: false, pos: 0 }).collect(),
         reader: "bgs1".into(), imported: false, proposal_id: p.id.clone(),
     }
 }

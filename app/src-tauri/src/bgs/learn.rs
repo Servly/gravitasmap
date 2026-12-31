@@ -77,6 +77,46 @@ pub fn add(learned: &mut Templates, kind: FontKind, ch: char, w: f32, canvas: &[
     true
 }
 
+/// names in upper case without spaces, for `name_lesson`
+pub fn plain_names<'a>(names: impl Iterator<Item = &'a String>) -> std::collections::HashSet<String> {
+    names.map(|n| n.chars().filter(|c| !c.is_whitespace()).flat_map(|c| c.to_uppercase()).collect()).collect()
+}
+
+/// What a confirmed name may teach. `decided` = the player chose this name himself: everything. Else GRAVITAS had matched it to a known name, which may be the
+/// twin's: a digit that was read as another digit is left out, and so is any character with which the name would be another known one (CR-J read as DR-J).
+/// What is left out stays as read, so nothing is learned from it.
+pub fn name_lesson(read: &[char], truth: &[char], decided: bool, known: &std::collections::HashSet<String>) -> Vec<char> {
+    if decided || read.len() != truth.len() { return truth.to_vec(); }
+    (0..read.len()).map(|i| {
+        if read[i] == truth[i] { return truth[i]; }
+        if read[i].is_ascii_digit() && truth[i].is_ascii_digit() { return read[i]; }
+        let mut other = truth.to_vec();
+        other[i] = read[i];
+        if known.contains(&other.into_iter().collect::<String>()) { read[i] } else { truth[i] }
+    }).collect()
+}
+
+/// a learned digit of a name that the built-in shapes see this clearly as ANOTHER digit is the trace of two names that changed places
+const SWAPPED_GAP: f32 = 0.06;
+const SWAPPED_FIT: f32 = 0.10;
+
+/// The learned shapes without the digits an older version learned from a swapped name (an 8 kept as a 6: every later C12-8 was then read as C12-6).
+/// The file is not touched, they are only not used.
+pub fn without_swapped_digits(base: &Templates, mut l: Templates) -> Templates {
+    let keep: Vec<bool> = (0..l.name.ch.len()).map(|i| {
+        let ch = l.name.ch[i] as char;
+        if !ch.is_ascii_digit() { return true; }
+        let g = (l.name.canv[i * NPIX..(i + 1) * NPIX].to_vec(), l.name.w[i]);
+        let own = super::twins::cost(base, &g, ch);
+        let other = ('0'..='9').filter(|c| *c != ch).map(|c| super::twins::cost(base, &g, c)).fold(9.0f32, f32::min);
+        !(other <= SWAPPED_FIT && own - other >= SWAPPED_GAP)
+    }).collect();
+    if keep.iter().all(|k| *k) { return l; }
+    let f = std::mem::take(&mut l.name);
+    for i in (0..f.ch.len()).filter(|&i| keep[i]) { l.name.push(f.ch[i], f.w[i], &f.canv[i * NPIX..(i + 1) * NPIX]); }
+    l
+}
+
 /// The glyphs of a corrected cell: where the character the reader gave differs from the one the player confirmed, that glyph's shape is learned
 /// under the confirmed character. Only when both texts have one character per glyph. Returns how many shapes were added.
 pub fn learn_cell(learned: &mut Templates, kind: FontKind, read: &[char], truth: &[char], glyphs: &[(Vec<u8>, f32)]) -> usize {

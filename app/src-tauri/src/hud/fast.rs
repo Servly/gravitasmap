@@ -250,6 +250,7 @@ fn is_flat(d: &[P2; 4]) -> bool {
 
 /// One window as a picture, the quick way (see the top of this file). Arguments as paint.rs's `picture_with`.
 pub fn picture(pieces: &[Piece], b: (f64, f64, f64, f64), dst: &[P2; 4], s: f64, fallback: bool, ground_a: u8) -> Option<Picture> {
+    if super::paint::too_big(b, 2.0, dst, s) { return None; }
     let (x0, y0) = (b.0 - 2.0, b.1 - 2.0);
     let (w, h) = ((b.2 - x0 + 3.0) as u32, (b.3 - y0 + 3.0) as u32);
     let pad = (4.0 * s).round().max(2.0) as i64;

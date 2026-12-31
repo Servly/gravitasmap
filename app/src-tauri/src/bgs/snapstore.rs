@@ -149,7 +149,7 @@ impl Store {
         if new_id != old_id && (self.snap_path(&new_id).exists() || self.ids().iter().any(|i| *i == new_id)) { return Err("a snapshot already exists at that time".into()); }
         s.id = new_id.clone();
         if !self.write(&self.snap_path(&new_id), &serde_json::to_value(&s).map_err(|e| e.to_string())?) { return Err("the snapshot could not be saved".into()); }
-        if new_id != old_id { self.remove_files(old_id); }
+        if new_id != old_id { self.remove_files(old_id); self.move_copies(old_id, &new_id); }
         // the index is rebuilt from what is stored now (the old index still names the old id and not the new one)
         let mut all: Vec<Snapshot> = self.all().into_iter().filter(|x| x.id != old_id && x.id != new_id).collect();
         all.push(s);
@@ -162,9 +162,83 @@ impl Store {
     pub fn delete(&self, id: &str) -> Result<(), String> {
         if !id_ok(id) || self.get(id).is_none() { return Err("snapshot not found".into()); }
         self.remove_files(id);
+        self.remove_copies(id);
         let all: Vec<Snapshot> = self.all().into_iter().filter(|x| x.id != id).collect();
         self.write_index(&all);
         Ok(())
+    }
+
+    /// Writes changed VALUES of stored snapshots (id and time stay). The index is written once at the end: `replace` for each would read every snapshot each time.
+    pub fn rewrite(&self, list: &[Snapshot]) -> Result<(), String> {
+        for s in list {
+            if self.get(&s.id).is_none() { return Err("snapshot not found".into()); }
+            if !self.write(&self.snap_path(&s.id), &serde_json::to_value(s).map_err(|e| e.to_string())?) { return Err("the snapshot could not be saved".into()); }
+        }
+        let all = self.all();
+        self.write_index(&all);
+        Ok(())
+    }
+
+    fn copy_path(&self, id: &str, stamp: &str) -> Option<PathBuf> { (id_ok(id) && id_ok(stamp)).then(|| self.dir.join(format!("snap-{id}.json.twins-{stamp}"))) }
+
+    /// A copy of a stored snapshot before two of its systems change values (twinfix.rs). It lies beside the snapshot, is never read as one, and goes with it (delete, forget).
+    pub fn keep_copy(&self, id: &str, stamp: &str) -> bool {
+        self.copy_path(id, stamp).map_or(false, |c| std::fs::copy(self.snap_path(id), c).is_ok())
+    }
+
+    pub fn copy_of(&self, id: &str, stamp: &str) -> Option<Snapshot> { serde_json::from_str(&std::fs::read_to_string(self.copy_path(id, stamp)?).ok()?).ok() }
+
+    /// the copies follow a snapshot whose time was edited, so that Undo and Delete still find them
+    fn move_copies(&self, old: &str, new: &str) {
+        let start = format!("snap-{old}.json.twins-");
+        if let Ok(rd) = std::fs::read_dir(&self.dir) {
+            for e in rd.filter_map(|e| e.ok()) {
+                if let Some(to) = e.file_name().to_string_lossy().strip_prefix(&start).and_then(|stamp| self.copy_path(new, stamp)) { let _ = std::fs::rename(e.path(), to); }
+            }
+        }
+    }
+
+    /// the times (stamps) of the repairs that still have copies, oldest first
+    pub fn stamps(&self) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(&self.dir).into_iter().flatten().filter_map(|e| e.ok()).filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let (id, stamp) = n.strip_prefix("snap-")?.split_once(".json.twins-")?;
+            (id_ok(id) && super::twinfix::time_of(stamp).is_some()).then(|| stamp.to_string())
+        }).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// the ids of the snapshots that have a copy of this repair (the snapshot itself may be gone)
+    pub fn copies(&self, stamp: &str) -> Vec<String> {
+        let end = format!(".json.twins-{stamp}");
+        std::fs::read_dir(&self.dir).into_iter().flatten().filter_map(|e| e.ok())
+            .filter_map(|e| Some(e.file_name().to_string_lossy().strip_prefix("snap-")?.strip_suffix(end.as_str())?.to_string())).filter(|id| id_ok(id)).collect()
+    }
+
+    /// removes the copies of one repair (only files this module made)
+    pub fn drop_stamp(&self, stamp: &str) {
+        if !id_ok(stamp) { return; }
+        let end = format!(".json.twins-{stamp}");
+        for e in std::fs::read_dir(&self.dir).into_iter().flatten().filter_map(|e| e.ok()) {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with("snap-") && n.ends_with(&end) { let _ = std::fs::remove_file(e.path()); }
+        }
+    }
+
+    /// Brings stored snapshots back to `old`, each on its own (one that cannot be written does not stop the others). True = all of them hold the old content now.
+    pub fn put_back(&self, old: &[Snapshot]) -> bool {
+        let same = |s: &Snapshot| self.get(&s.id).map_or(false, |x| serde_json::to_value(&x).ok() == serde_json::to_value(s).ok());
+        for s in old { if !same(s) { if let Ok(v) = serde_json::to_value(s) { self.write(&self.snap_path(&s.id), &v); } } }
+        old.iter().all(same)
+    }
+
+    fn remove_copies(&self, id: &str) {
+        let start = format!("snap-{id}.json.twins-");
+        if let Ok(rd) = std::fs::read_dir(&self.dir) {
+            for e in rd.filter_map(|e| e.ok()) { if e.file_name().to_string_lossy().starts_with(&start) { let _ = std::fs::remove_file(e.path()); } }
+        }
     }
 
     fn remove_files(&self, id: &str) {

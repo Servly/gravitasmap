@@ -4,7 +4,7 @@
 (function () {
   var T = window.__TAURI__ || {}, invoke = T.core && T.core.invoke, BG = window.BG = window.BG || {}, S = BG.svg, V = BG.views, C = BG.calc, esc = S.esc;
   var t = function (k, v) { return BG.tr(k, v); };
-  var ui = BG.ui = { res: "auto", tmode: "top", base: "24h", minor: 0.1, tickPct: 20, days: 0, msort: "drop", rfilter: "all", tsort: "low", hsort: "low", hmode: "chg", q: "", sel: null, faction: "", rep: { att: 1, drops: 1, gains: 1, cross: 1, tick: 1 } };
+  var ui = BG.ui = { res: "auto", tmode: "top", base: "24h", minor: 0.1, tickPct: 20, days: 0, msort: "drop", rfilter: "all", tsort: "low", hsort: "low", hmode: "chg", q: "", sel: null, faction: "", rep: { att: true, drops: true, gains: true, cross: true, tick: true } };
   var store = BG.store = { sig: "", data: null, M: null, rev: 0, last: 0, busy: false, g: null };
   var panes = [];
 
@@ -46,19 +46,38 @@
     return { squad: d.squad, snaps: snaps, sys: sys };
   }
   // 0.9.52: what the player left in the bar (compare with, view, show, sorting...) is saved and comes back as it was
-  var UI_KEYS = ["res", "tmode", "base", "days", "msort", "rfilter", "tsort", "hsort", "hmode", "tmore"], uiSaved = {};
+  var UI_KEYS = ["res", "tmode", "base", "days", "msort", "rfilter", "tsort", "hsort", "hmode", "tmore", "rep", "faction"], uiSaved = {}, facT = 0;
+  function uiNow(k) { return k === "rep" ? JSON.stringify(ui.rep) : ui[k]; }   // (rep is one object that changes in place: compared as text)
+  // the Faction Name as it is kept: what was typed, without what the saved value may not hold (bgs/settings.rs ui_ok): control characters, the backtick (it would end
+  // the report's block in Discord) and half an emoji (a lone surrogate: the save would be refused as broken JSON)
+  function facText(v) { return Array.from(String(v).replace(/[\u0000-\u001f\u007f-\u009f`]/g, "")).filter(function (c) { return c.length > 1 || c < "\ud800" || c > "\udfff"; }).slice(0, 60).join(""); }
   function restoreUi(saved) {
     saved = saved || {};
-    UI_KEYS.forEach(function (k) { if (saved[k] != null) ui[k] = k === "days" ? +saved[k] : String(saved[k]); uiSaved[k] = ui[k]; });
+    UI_KEYS.forEach(function (k) {
+      var v = saved[k];
+      if (k === "rep") Object.keys(ui.rep).forEach(function (s) { if (v && typeof v[s] === "boolean") ui.rep[s] = v[s]; });   // (a section the file does not know stays ticked)
+      else if (k === "faction") { if (typeof v === "string") ui.faction = facText(v); }
+      else if (v != null) ui[k] = k === "days" ? +v : String(v);
+      uiSaved[k] = uiNow(k);
+    });
   }
   function persistUi() {
     if (!invoke || !ui.uiSeen) return;
     UI_KEYS.forEach(function (k) {
-      if (ui[k] == null || uiSaved[k] === ui[k]) return;
-      uiSaved[k] = ui[k];
-      invoke("bgs_settings_set", { key: "ui." + k, value: ui[k] });
+      var now = uiNow(k);
+      // a save that failed (settings.json held by another program) is forgotten here, so the next choice or leaving the Faction Name box tries it again. Only while it is still the last one sent: a late answer never undoes a newer save
+      function done(r) { if (!(r && r.ok) && uiSaved[k] === now) uiSaved[k] = undefined; }
+      if (ui[k] == null || uiSaved[k] === now) return;
+      uiSaved[k] = now;
+      invoke("bgs_settings_set", { key: "ui." + k, value: k === "rep" ? Object.assign({}, ui.rep) : ui[k] }).then(done, done);
     });
   }
+  // the Faction Name is saved after a short pause in the typing, not at every letter, and at once when the box or the window is left or Alt goes down (Alt+F4
+  // can end the app before the pause is over)
+  function facSoon() { clearTimeout(facT); facT = setTimeout(facNow, 400); }
+  function facNow() { clearTimeout(facT); persistUi(); }   // (persistUi sends only what is not saved yet: most times nothing)
+  window.addEventListener("blur", facNow); window.addEventListener("pagehide", facNow);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) facNow(); });
   // 0.9.59: a number typed with a point OR a comma ("62.5" or "62,5"), whatever the keyboard or the Windows region says
   function num(v) {
     var x = String(v == null ? "" : v).replace(/\s/g, "");
@@ -198,7 +217,21 @@
     var k2 = p.el.querySelector(".bg-scroll"); if (k2) k2.scrollLeft = sx;
     if (ui.sel && drawer && drawer.classList.contains("on")) drawer.innerHTML = V.detail(M, ui.sel);
   }
-  function renderAll() { panes.forEach(function (p) { if (!p.el.isConnected) return; if (GVC.onScreen(p.el)) renderPane(p); else p.rev = -1; }); }
+  // a redraw that nobody asked for (the population answer, a new reading) must not take the Faction Name box away from somebody who types in it, and a box
+  // that was ticked, or a list one chose from, keeps the keyboard when the pane is drawn again
+  function keepFac(p) {
+    var a = document.activeElement, fac = !!a && a.id === "rfac", at = !a || !p.el.contains(a) ? "" : fac || a.tagName === "SELECT" && a.id ? "#" + a.id : a.dataset.rep ? '[data-rep="' + a.dataset.rep + '"]' : "";
+    if (!at) return renderPane(p);
+    var from = fac ? a.selectionStart : 0, to = fac ? a.selectionEnd : 0; renderPane(p);
+    var b = p.el.querySelector(at); if (b) { b.focus({ preventScroll: true }); if (fac) b.setSelectionRange(from, to); }
+  }
+  // the report and its letter counter follow the Faction Name while it is typed, without a redraw
+  function facShow() {
+    var pre = document.getElementById("reptxt"); if (!pre) return;
+    var txt = V.reportText(store.M, ui), c = pre.nextElementSibling; pre.textContent = txt;
+    if (c && c.classList.contains("bg-cnt")) { c.textContent = t("bgs.rep.cnt", { n: txt.length }); c.classList.toggle("bg-dn", txt.length > 2000); }
+  }
+  function renderAll() { panes.forEach(function (p) { if (!p.el.isConnected) return; if (GVC.onScreen(p.el)) keepFac(p); else p.rev = -1; }); }
   BG.render = renderAll;
 
   // the search box: a name (or the start of one) opens that system. Enter does it, and so does Tab (the focus then stays in the box: it must not jump into the Band fields)
@@ -226,7 +259,9 @@
   }
 
   function wire(el, p) {
+    el.addEventListener("focusout", function (e) { if (e.target.id === "rfac") facNow(); });
     el.addEventListener("keydown", function (e) {
+      if (e.key === "Alt") facNow();
       var x = e.target; if (!x || x.id !== "bgq") return;
       if (e.key === "Enter") { e.preventDefault(); searchSys(x, p); }
       else if (e.key === "Tab" && !e.shiftKey) { var hit = findSys(x.value); if (hit && (p && p.tab === "pin" ? hit !== p.found : hit !== ui.sel)) { e.preventDefault(); searchSys(x, p); } }
@@ -267,7 +302,7 @@
         if (id === "bmin") { ui.minor = Math.max(0.1, Math.min(5, Math.round(nv * 10) / 10)); invoke("bgs_settings_set", { key: "minor", value: ui.minor }); }
         else { ui.tickPct = Math.max(2, Math.min(90, nv)); invoke("bgs_settings_set", { key: "tick_pct", value: ui.tickPct }); }
       } else if (id === "bbase") ui.base = x.value; else if (id === "bdays") ui.days = +x.value; else if (id === "bres") ui.res = x.value;
-      else if (x.dataset.rep) ui.rep[x.dataset.rep] = x.checked ? 1 : 0; else return;
+      else if (x.dataset.rep) ui.rep[x.dataset.rep] = x.checked; else return;
       persistUi();
       build(); store.rev++; renderAll();
     });
@@ -281,7 +316,7 @@
         return;
       }
       if (x.id === "tq") { ui.q = x.value; renderAll(); var i = document.getElementById("tq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-      else if (x.id === "rfac") { ui.faction = x.value.replace(/[`\r\n]/g, ""); var pre = document.getElementById("reptxt"); if (pre) { pre.textContent = V.reportText(store.M, ui); } }
+      else if (x.id === "rfac") { ui.faction = facText(x.value); facSoon(); facShow(); }
     });
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ui.sel) closeSys(); });
@@ -292,7 +327,7 @@
     var p = { el: el, tab: tab, rev: -1, sc: null }; panes.push(p); wire(el, p);
     panes = panes.filter(function (q) { return q.el.isConnected; });
     el.innerHTML = tab === "pin" ? "" : '<div class="bg-empty">' + t("bgs.e.load") + "</div>";
-    function tick() { var stale = Date.now() - store.last > 6000; (stale ? load() : Promise.resolve()).then(function () { if (p.rev !== store.rev) renderPane(p); }); }
+    function tick() { var stale = Date.now() - store.last > 6000; (stale ? load() : Promise.resolve()).then(function () { if (p.rev !== store.rev) keepFac(p); }); }
     tick(); BG.poll(el, tick, 2000);
   }
   if (window.GVC) GVC.add("bgsview", function (parent, tab) { mount(parent, tab, GVC.h); });

@@ -17,7 +17,7 @@ function bodyCharts(b) {
     Orbit: () => (phaseDiagram(b) || orbitDiagram(b)) + starlightChart(b) + distanceChart(b),
     Sky: () => skyPanorama(b) + skyView(b) + eclipseCalendar(b) + (b.type !== "Star" ? (dnSky(b) || sunriseNote()) : ""),   // v0.90: day and night at the settlements
     Physics: () => habitableChart(b) + atmosphereProfile(b) + derivedTiles(b),
-    Composition: () => (b.solidComposition ? chart("Solid composition", stackedBar(Object.entries(b.solidComposition))) : "") +
+    Composition: () => (typeof mineBox === "function" ? mineBox(b) : "") + (b.solidComposition ? chart("Solid composition", stackedBar(Object.entries(b.solidComposition))) : "") +
       (b.atmosphereComposition && Object.keys(b.atmosphereComposition).length ? chart(`Atmosphere${b.atmosphereType ? " · " + esc(b.atmosphereType) : ""}`, stackedBar(Object.entries(b.atmosphereComposition))) : "") +
       (b.materials && Object.keys(b.materials).length ? chart("Surface materials", materialBars(b.materials)) : "") + materialHeatmap(),
     Signals: () => signalsChart(b) + ringProfile(b) + station(),
@@ -104,7 +104,7 @@ function select(b, doFocus) {
   const tabs = bodyCharts(b), dataHtml = `<table>${rows.join("")}</table>`; tabs.Data = () => dataHtml;
   tabBuilders = tabs; setTimeout(updateUrl, 0);
   if (!tabs[infoTab]) infoTab = "Overview";
-  $("infoBody").innerHTML = `<h2>${shortName(b, S.sys.name)}</h2><div class="kind">${b.subType || b.type}${badges(b)}</div>
+  $("infoBody").innerHTML = `<h2>${esc(shortName(b, S.sys.name))}</h2><div class="kind">${esc(b.subType || b.type)}${badges(b)}</div>
     <div class="livegrid">${live.join("")}</div>${warn}${b.type !== "Star" ? `<button id="surfGo" class="btn" title="Stand on this body and look at the sky at true scale">⛰ View from the surface (true scale)</button>` : ""}${b.type !== "Star" ? `<div class="illus">Surface details and spin angle in the 3D view are illustrative.${isGiant(b) ? ` Its colours follow the game's cloud layer model, as worked out by the <a href="https://ed-ggg.github.io/edggg/" target="_blank" rel="noopener">EDGGG</a> team.` : ""}${verifiedLook(b) ? " Its colour was checked against the game." : ""} Size, rings, axial tilt, position and lighting come from the data.</div>` : ""}
     <div class="tabs">${Object.keys(tabs).map(t => `<button data-tab="${t}" class="${t === infoTab ? "on" : ""}">${t}</button>`).join("")}</div>
     ${Object.keys(tabs).map(t => `<div class="tabp" data-p="${t}" style="display:${t === infoTab ? "block" : "none"}"></div>`).join("")}`;

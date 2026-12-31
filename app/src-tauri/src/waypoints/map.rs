@@ -194,7 +194,8 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
     let heading = s.fix.heading.unwrap_or(0.0);
     let rot = if up { heading } else { 0.0 };
     let guided = s.guide.and_then(|id| s.list.find(id)).filter(|w| s.in_scope(w, &sc));
-    let places: Vec<(&super::list::Wp, geo::Aim)> = s.here_list().into_iter().filter_map(|(w, a)| a.map(|a| (w, a))).collect();
+    let here = s.here_list();
+    let places: Vec<(&super::list::Wp, geo::Aim)> = here.iter().filter_map(|(w, a)| a.map(|a| (*w, a))).collect();
     let step = s.step_m();
     let arrive = step.unwrap_or(0.0).max(ARRIVE_MIN_M);
     let ga = guided.and_then(|g| s.aim_of(g));
@@ -234,7 +235,13 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
         // (the words say the range the map is going to, a round number, not the one it has on the way)
         "labels": [tx(tr, if up { "wp.map.head" } else { "wp.map.north" }, &[]), tx(tr, "wp.map.range", &[("d", super::card::dist_text(target))])],
     });
+    // the rings and shapes of the places and the edge being driven (lines.rs): the range is not theirs, they are drawn as far as the map reaches
+    let (lines, ring_off) = super::lines::layer(s, &here, from, rot, range);
+    for (k, l) in lines { m[k] = l; }
     let mut info: Vec<Value> = Vec::new();
+    if let Some(e) = &s.edge { info.push(json!(if e.paused.is_some() { tx(tr, "wp.edge.wait", &[]) } else { tx(tr, "wp.edge", &[("d", super::card::dist_text(e.len))]) })); }
+    // (inside a big ring, its edge farther than the map reaches: the way to it in a number, the map does not zoom out for it)
+    if let Some(d) = ring_off { info.push(json!(tx(tr, "wp.ring.edge", &[("d", super::card::dist_text(d))]))); }
     if let Some((t, e)) = site_here {
         if let Some(l) = t.layer(&site::View { e: e.0, n: e.1, rot, range, units: UNITS }) { m["site"] = l; }
         if t.inside(e.0, e.1) {

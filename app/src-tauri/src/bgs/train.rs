@@ -13,7 +13,8 @@ pub const DEDUPE: f32 = 0.05;
 /// synthetic sizes: none of them is a size used by the unseen-size test (720p 900p 1800p 2160p)
 pub fn aug_scales(res: &str) -> &'static [f64] { if res != "1080" { &[0.7, 0.85, 1.0, 1.1] } else { &[0.8, 0.9, 1.0, 1.2, 1.4] } }
 
-pub fn root() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..") }
+/// the project root with the local pictures (inbox, research). GV_DATA_ROOT names it when the tests run in a git worktree, which has neither.
+pub fn root() -> PathBuf { std::env::var_os("GV_DATA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")) }
 
 pub struct Gt { pub pages: Vec<Vec<(String, String)>> }
 

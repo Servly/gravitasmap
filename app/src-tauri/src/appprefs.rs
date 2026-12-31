@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// Keys that never leave this PC in an export and are never taken from an import (they belong to this PC or hold a secret).
-const PRIVATE_KEYS: &[&str] = &["pairing", "seen_version", "claims_base", "claims_base_stack", "update_floor"];
+const PRIVATE_KEYS: &[&str] = &["pairing", "seen_version", "claims_base", "claims_base_stack", "update_floor", crate::second::KEY];
 /// An imported file may not be bigger than this
 const MAX_IMPORT: usize = 2 * 1024 * 1024;
 
@@ -85,14 +85,24 @@ fn explorer() -> PathBuf {
     sys.join("explorer.exe")
 }
 
+/// Every program and folder GRAVITAS opens for the player is started here. In a test nothing is opened: what would have been is only written down.
+pub fn launch(c: &mut std::process::Command) -> std::io::Result<()> {
+    #[cfg(test)]
+    { STARTED.lock().unwrap().push(format!("{c:?}")); return Ok(()); }
+    #[cfg(not(test))]
+    c.spawn().map(|_| ())
+}
+#[cfg(test)]
+pub static STARTED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
 /// Shows a file of ours in Explorer, selected.
 pub fn show_file(p: &std::path::Path) {
-    let _ = std::process::Command::new(explorer()).arg(format!("/select,{}", p.display())).spawn();
+    let _ = launch(std::process::Command::new(explorer()).arg(format!("/select,{}", p.display())));
 }
 
 /// Opens a folder of ours in Explorer.
 pub fn show_folder(p: &std::path::Path) -> bool {
-    std::process::Command::new(explorer()).arg(p).spawn().is_ok()
+    launch(std::process::Command::new(explorer()).arg(p)).is_ok()
 }
 
 /// Writes GRAVITAS-settings-<date>.json into the Documents folder and shows it in Explorer. Returns the file's full path.
@@ -108,7 +118,7 @@ pub fn export_file() -> Result<String, String> {
     let mut n = 2;
     while path.exists() { path = dir.join(format!("GRAVITAS-settings-{stamp}-{n}.json")); n += 1; }
     if !crate::store::write_atomic(&path, &export_text(&crate::store::read())) { return Err("could not write the file".into()); }
-    let _ = std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())).spawn();
+    let _ = launch(std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())));
     Ok(path.display().to_string())
 }
 
@@ -126,7 +136,7 @@ pub fn save_text_file(kind: &str, text: &str) -> Result<String, String> {
     let mut n = 2;
     while path.exists() { path = dir.join(format!("GRAVITAS-{kind}-{stamp}-{n}.{ext}")); n += 1; }
     if !crate::store::write_atomic(&path, text) { return Err("could not write the file".into()); }
-    let _ = std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())).spawn();
+    let _ = launch(std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())));
     Ok(path.display().to_string())
 }
 
@@ -163,7 +173,7 @@ pub fn save_png_file(kind: &str, b64: &str) -> Result<String, String> {
     let tmp = path.with_extension("png.tmp");
     std::fs::write(&tmp, &bytes).map_err(|_| "could not write the file".to_string())?;
     std::fs::rename(&tmp, &path).map_err(|_| "could not write the file".to_string())?;
-    let _ = std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())).spawn();
+    let _ = launch(std::process::Command::new(explorer()).arg(format!("/select,{}", path.display())));
     Ok(path.display().to_string())
 }
 
@@ -234,7 +244,7 @@ pub fn open_folder(which: &str) -> bool {
         PathBuf::from(p)
     };
     if !p.is_dir() { return false; }
-    std::process::Command::new(explorer()).arg(&p).spawn().is_ok()
+    launch(std::process::Command::new(explorer()).arg(&p)).is_ok()
 }
 
 // ---------------------------------------------------------------- colour theme of the app window and the menu (settings key "theme")

@@ -165,5 +165,14 @@
   "rd.team": "Équipe : {names} · {n} éliminations sur {total} partagées",
   "rd.ff": "Tirs amis enregistrés par le jeu : {n}×",
   "rd.intd": "Interdiction: {what}{who}",
-  "past.none": "Aucun combat pour l'instant. Après un combat, son rapport est conservé ici (les 30 derniers)."
+  "past.none": "Aucun combat pour l'instant. Après un combat, son rapport est conservé ici (les 30 derniers).",
+  "ss.map.cut": "Pas de connexion à votre PC de jeu. Ce que vous voyez date de {time}.",
+  "ss.err.big": "C'est trop à envoyer depuis le second écran. Rien n'a été modifié. Faites-le sur votre PC de jeu.",
+  "ss.err.places": "Votre liste contient 1 000 lieux ou plus, le second écran n'en ajoute donc pas de nouveaux. Supprimez-en d'abord, ou ajoutez le lieu sur votre PC de jeu.",
+  "ss.err.off": "Votre PC de jeu ne laisse pas le second écran modifier quoi que ce soit. Activez-le là-bas, sur la page Second écran.",
+  "ss.err.cut": "Il n'y a pas de connexion à votre PC de jeu.",
+  "ss.err.much": "C'est trop pour le second écran. Regardez-le sur votre PC de jeu.",
+  "ss.err.there": "Cela ne fonctionne que sur votre PC de jeu. Faites-le là-bas.",
+  "ss.err.fault": "Votre PC de jeu n'a pas pu répondre. Réessayez.",
+  "ss.err.version": "Les deux appareils ont des versions différentes de GRAVITAS. Mettez GRAVITAS à jour sur les deux, et les pages fonctionneront ici."
 }

@@ -165,5 +165,14 @@
   "rd.team": "Equipe: {names} · {n} de {total} abates compartilhados",
   "rd.ff": "Fogo amigo registrado pelo jogo: {n}×",
   "rd.intd": "Interdiction: {what}{who}",
-  "past.none": "Nenhum combate ainda. Depois de um combate, o relatório fica guardado aqui (os últimos 30)."
+  "past.none": "Nenhum combate ainda. Depois de um combate, o relatório fica guardado aqui (os últimos 30).",
+  "ss.map.cut": "Sem conexão com seu PC de jogo. O que você vê é de {time}.",
+  "ss.err.big": "Isso é demais para enviar da segunda tela. Nada foi alterado. Faça isso no seu PC de jogo.",
+  "ss.err.places": "Sua lista tem 1.000 locais ou mais, por isso a segunda tela não adiciona novos. Exclua alguns primeiro ou adicione o local no seu PC de jogo.",
+  "ss.err.off": "Seu PC de jogo não deixa a segunda tela alterar nada. Ative lá, na página Segunda tela.",
+  "ss.err.cut": "Não há conexão com seu PC de jogo.",
+  "ss.err.much": "Isso é demais para a segunda tela. Veja no seu PC de jogo.",
+  "ss.err.there": "Isso só funciona no seu PC de jogo. Faça lá.",
+  "ss.err.fault": "Seu PC de jogo não conseguiu responder. Tente de novo.",
+  "ss.err.version": "Os dois dispositivos têm versões diferentes do GRAVITAS. Atualize o GRAVITAS nos dois, e as páginas funcionarão aqui."
 }

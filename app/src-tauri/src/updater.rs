@@ -213,7 +213,7 @@ fn run_installer(installer: &std::path::Path) -> Result<(), String> {
     // CREATE_NO_WINDOW: not even a console flash (the installer is a program with a window of its own, which /S keeps hidden)
     // (a file that is gone or cannot be opened right after it was written: Windows or an antivirus took it)
     if std::fs::metadata(installer).is_err() { return Err("blocked: the installer file is gone".into()); }
-    std::process::Command::new(installer).args(["/S", "/R", "/UPDATE"]).creation_flags(0x0800_0000).spawn().map_err(|e| format!("blocked: {e}"))?;
+    crate::appprefs::launch(std::process::Command::new(installer).args(["/S", "/R", "/UPDATE"]).creation_flags(0x0800_0000)).map_err(|e| format!("blocked: {e}"))?;
     Ok(())
 }
 
@@ -221,7 +221,8 @@ fn run_installer(installer: &std::path::Path) -> Result<(), String> {
 pub const STORE: bool = cfg!(feature = "store");
 
 pub fn start(app: tauri::AppHandle, auto_default: bool) {
-    if STORE { set(|u| { u.status = "store".into(); u.auto = false; }); return; }
+    // (a test program of Second Screen never looks for updates: it leaves nothing of this PC, see Cargo.toml)
+    if STORE || cfg!(feature = "g2g-probe") { set(|u| { u.status = "store".into(); u.auto = false; }); return; }
     set(|u| u.auto = auto_default);
     std::thread::Builder::new()
         .name("GRAVITAS updates".into())

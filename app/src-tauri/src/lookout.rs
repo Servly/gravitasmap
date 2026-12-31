@@ -1,13 +1,16 @@
 //! LOCAL INSTANCE (was LOOKOUT): who is in your instance right now, one line per commander: `CMDR Name   (NN ms) In local`.
 //! v0.9.78: no country any more (Burak, 7 Dec 2026: players could insult each other over where someone connects from). The address lines of the
-//! netLog are not read at all and the app has no country table.
+//! netLog are not used (an address is never taken from any line) and the app has no country table.
 //!
 //! Sources (all READ ONLY, never written, renamed, moved, locked or deleted):
 //! - the game's netLog (Logs folder of the game), followed by byte offset, newest file only: who joins and leaves your Island (the game's word for an
-//!   instance) and their machine id. Address lines are skipped unread.
-//! - the Journal: names (WingAdd, WingJoin). A name is bound to a machine only when it is unambiguous (one name, one candidate), never guessed.
+//!   instance) and their machine id. Many lines hold an address behind the machine number: it is never taken, kept or sent.
+//! - the Journal: names (WingAdd, WingJoin). A group I join: link.rs ties each name to its machine. One who comes later: by the time, only when it is
+//!   unambiguous. What is left of people who came together goes by the order and is shown with a question mark (`? CMDR Name`).
 //! Without a sure name a commander shows as `Player N`.
 //! It is a normal HUD window ("lookout", off by default), drawn like the others.
+
+mod link;
 
 use crate::i18n::I18n;
 use serde_json::{json, Value};
@@ -250,6 +253,9 @@ pub struct Lookout {
     /// the log time (seconds of the day) of the last packet from a machine (only a verbose log has packets)
     seen: HashMap<u64, u32>,
     names: HashMap<u64, String>,
+    /// 28 Dec 2026: the sure way for a group that is there at once (link.rs), and the names it gives right now (they come before all others)
+    link: link::Link,
+    linked: HashMap<u64, String>,
     pending: Vec<(String, Instant)>,
     /// the log's clock laid on the steady clock once: (a log time of day, the instant it was read). Names and joins are dated by their own log times, so a late read of either does not move them apart
     epoch: Option<(u32, Instant)>,
@@ -275,7 +281,7 @@ pub struct Lookout {
     unsure_m: HashSet<u64>,
     /// v0.9.85: names for machines that came together with their names (a lobby, a wing that was there when I joined): the i-th name to the i-th machine,
     /// the old way. Measured on 476 netLogs it was right 23 times of 30 (77 %, 84 % outside an operation). It never takes the place of a sure name
-    /// (`names`), is dropped with the wing, and is shown like a told name (Burak, 15 Dec: a name if there is one, Player N if not).
+    /// (`names`), is dropped with the wing, and is shown with a question mark (Burak, 15 Dec: a name if there is one, Player N if not; 28 Dec: told apart from a sure one).
     guessed: HashMap<u64, String>,
     /// recent joins: (machine, when, a Talk session)
     joins: Vec<(u64, Instant, bool)>,
@@ -335,6 +341,8 @@ impl Lookout {
         self.unseen = false;
         self.ping.clear();
         self.names.clear();
+        self.link = Default::default();
+        self.linked.clear();
         self.guessed.clear();
         self.joins.clear();
         self.changed = None;
@@ -490,6 +498,10 @@ impl Lookout {
             Some("WingJoin") => { self.pending.clear(); self.added.clear(); self.guessed.clear(); }
             _ => {}
         }
+        if let (Some("WingJoin"), Some(t)) = (e.get("event").and_then(Value::as_str), stamp) {
+            let names = e.get("Others").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+            self.link.joined(t, names.map(|s| s.trim().trim_start_matches("CMDR ").trim().to_string()).collect());
+        }
         let mut add = |s: &str| {
             let s = s.trim().trim_start_matches("CMDR ").trim();
             if !s.is_empty() && self.cmdr.as_deref() != Some(s) && !self.pending.iter().any(|(n, _)| n == s) { self.pending.push((s.to_string(), now)); }
@@ -511,28 +523,29 @@ impl Lookout {
     /// Machines that came into the wing at the same moment (the ones who were already in a wing I joined) cannot be told apart: they wait, no guess.
     fn bind(&mut self, now: Instant) {
         self.pending.retain(|(_, t)| now.duration_since(*t) < NAME_LIFE);
+        self.follow_link(now);
         if self.op.is_some_and(|o| now < o + OP_BIND_WAIT) { return; }
         // v0.9.78: by time, not by order. A name goes to a wing machine only when each is the other's nearest in time (within NAME_NEAR), with
         // a clear lead (the next name, or the next machine, at least NAME_LEAD further), and the machine has settled. Anything less sure
         // stays Player N (machines that came together with names said together, as in a WingJoin, are never told apart).
         let gap = |a: Instant, b: Instant| if a > b { a - b } else { b - a };
         loop {
-            let taken: HashSet<String> = self.names.values().cloned().collect();
+            let taken = self.in_use();
             let free: Vec<(String, Instant)> = self.pending.iter().filter(|(n, _)| !taken.contains(n)).cloned().collect();
             let me = self.me;
             let unnamed: Vec<(u64, Instant)> = self.wing.iter().copied()
-                .filter(|m| Some(*m) != me && !self.names.contains_key(m))
+                .filter(|m| Some(*m) != me && !self.names.contains_key(m) && !self.linked.contains_key(m))
                 .filter_map(|m| self.wing_t.get(&m).map(|t| (m, *t))).collect();
             if free.is_empty() || unnamed.is_empty() { return; }
             let mut hit: Option<(u64, String)> = None;
             for (m, tm) in &unnamed {
                 if now < *tm + SETTLE { continue; }
-                let mut by_name: Vec<(Duration, &String, Instant)> = free.iter().map(|(n, t)| (gap(*t, *tm), n, *t)).collect();
+                let mut by_name: Vec<(Duration, &String, Instant)> = free.iter().filter(|(n, _)| self.link.may_be(*m, n)).map(|(n, t)| (gap(*t, *tm), n, *t)).collect();
                 by_name.sort();
-                let (d, n, tn) = by_name[0];
+                let Some(&(d, n, tn)) = by_name.first() else { continue };
                 if d > NAME_NEAR { continue; }
                 if by_name.get(1).is_some_and(|x| x.0 < d + NAME_LEAD) { continue; } // (another name almost as near: no guess)
-                let mut by_m: Vec<(Duration, u64)> = unnamed.iter().map(|(o, t)| (gap(*t, tn), *o)).collect();
+                let mut by_m: Vec<(Duration, u64)> = unnamed.iter().filter(|(o, _)| self.link.may_be(*o, n)).map(|(o, t)| (gap(*t, tn), *o)).collect();
                 by_m.sort();
                 if by_m[0].1 != *m || by_m.get(1).is_some_and(|x| x.0 < by_m[0].0 + NAME_LEAD) { continue; } // (the name is as near to another machine)
                 hit = Some((*m, n.clone()));
@@ -540,20 +553,46 @@ impl Lookout {
             }
             let Some((m, name)) = hit else { self.diag(free.len(), unnamed.len()); self.guess_group(now); return };
             self.names.insert(m, name.clone());
+            self.link.learn(m, &name);
             self.pending.retain(|(n, _)| *n != name);
         }
+    }
+
+    /// The names link.rs is sure of come first: a name that another rule gave to the wrong machine goes, and nobody else can get it.
+    fn follow_link(&mut self, now: Instant) {
+        let mut got: Vec<(Instant, u64, String)> = self.link.machines().into_iter().filter_map(|m| self.link.name(m, now).map(|(n, t)| (t, m, n.clone()))).collect();
+        got.sort();
+        self.linked.clear();
+        for (_, m, n) in got {
+            // (one player with two machines in my wing at once: the older one, until it is gone. A player who restarted the game has a new machine)
+            if self.wing.contains(&m) && self.linked.iter().any(|(o, x)| *x == n && self.wing.contains(o)) { continue; }
+            let here = self.wing.contains(&m);
+            self.names.retain(|o, x| *o != m && (*x != n || !here));
+            self.linked.insert(m, n);
+        }
+        let (l, w) = (&self.linked, &self.wing);
+        self.pending.retain(|(n, _)| !l.iter().any(|(m, x)| x == n && w.contains(m)));
+    }
+
+    /// Names nobody else can get: the ones bound by time, and the ones link.rs gives to a machine that is in my wing now. One whose machine is gone is free:
+    /// the player may be back with another machine (the game was restarted), and even if not, the name counts as a rival of the others.
+    fn in_use(&self) -> HashSet<String> {
+        self.names.values().chain(self.linked.iter().filter(|(m, _)| self.wing.contains(m)).map(|x| x.1)).cloned().collect()
     }
 
     /// v0.9.85: what is left after the sure rule are machines and names that came together, in equal numbers: the i-th name (the Journal's order) goes to the
     /// i-th machine (the order they came in), as it did before 0.9.78. Not kept as a sure name: a later sure name or a new wing replaces it.
     fn guess_group(&mut self, now: Instant) {
-        let taken: HashSet<String> = self.names.values().cloned().collect();
+        let taken = self.in_use();
         let free: Vec<String> = self.pending.iter().filter(|(n, _)| !taken.contains(n)).map(|(n, _)| n.clone()).collect();
         let me = self.me;
         let unnamed: Vec<u64> = self.wing.iter().copied()
-            .filter(|m| Some(*m) != me && !self.names.contains_key(m) && self.wing_t.get(m).is_some_and(|t| now >= *t + SETTLE)).collect();
-        self.guessed.retain(|m, _| self.wing.contains(m) && !self.names.contains_key(m));
-        if unnamed.len() >= 2 && unnamed.len() == free.len() {
+            .filter(|m| Some(*m) != me && !self.names.contains_key(m) && !self.linked.contains_key(m) && self.wing_t.get(m).is_some_and(|t| now >= *t + SETTLE)).collect();
+        self.guessed.retain(|m, _| self.wing.contains(m) && !self.names.contains_key(m) && !self.linked.contains_key(m));
+        // (link.rs knows better: a machine it is in doubt about, or a name that is somebody else's, and nobody is guessed)
+        let doubt = unnamed.iter().zip(free.iter()).any(|(m, n)| self.link.is_torn(*m) || !self.link.may_be(*m, n));
+        if doubt { self.guessed.clear(); }
+        else if unnamed.len() >= 2 && unnamed.len() == free.len() {
             for (m, n) in unnamed.iter().zip(free.iter()) { self.guessed.insert(*m, n.clone()); }
         }
     }
@@ -578,13 +617,9 @@ impl Lookout {
             if p.is_dir() { return Some((p, true)); }
         }
         // the running game's own folder (any library, any store), its Logs folder beside it
-        let mut sys = sysinfo::System::new();
-        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::OnlyIfNotSet));
-        for p in sys.processes().values() {
-            if p.name().to_string_lossy().eq_ignore_ascii_case("EliteDangerous64.exe") {
-                if let Some(d) = p.exe().and_then(Path::parent).map(|d| d.join("Logs")) {
-                    if d.is_dir() { return Some((d, true)); }
-                }
+        for exe in crate::gameproc::exe_paths() {
+            if let Some(d) = exe.parent().map(|d| d.join("Logs")) {
+                if d.is_dir() { return Some((d, true)); }
             }
         }
         let d = PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\Elite Dangerous\Products\elite-dangerous-odyssey-64\Logs");
@@ -655,6 +690,16 @@ impl Lookout {
         if let Some(p) = self.bm_old.take() { self.read_bookmark(&p); }
     }
 
+    /// Time went by: a machine that has settled in the wing, a name that waited for it.
+    fn tick(&mut self, now: Instant) {
+        if self.link.due(now) || !self.pending.is_empty() { self.bind(now); }
+    }
+
+    /// The name shown for a machine: a sure one, else the one given by the order (never one that is sure for somebody else).
+    fn shown(&self, id: &u64) -> Option<&String> {
+        self.linked.get(id).or_else(|| self.names.get(id)).or_else(|| self.guessed.get(id).filter(|g| !self.names.values().chain(self.linked.iter().filter(|(m, _)| self.wing.contains(m)).map(|x| x.1)).any(|v| v == *g)))
+    }
+
     /// Follow the newest netLog: new bytes only. Throttled, cheap when nothing came. Call it often.
     pub fn poll(&mut self) {
         let now = Instant::now();
@@ -662,7 +707,7 @@ impl Lookout {
         // (switched off for a while and on again: what happened meanwhile is old news, it must not ring now)
         let late = self.last_poll.is_some_and(|t| now.duration_since(t) > LATE);
         self.last_poll = Some(now);
-        if !self.pending.is_empty() { self.bind(now); } // (a machine that has settled in the wing, a name that waited for it)
+        self.tick(now);
         if self.dir.is_none() || self.file.is_none() || self.last_find.is_none_or(|t| now.duration_since(t) > FIND_EVERY) {
             self.last_find = Some(now);
             // v0.9.78: the folder is looked for again while it is only the usual Steam place or no instance is known yet (the app may have started
@@ -712,6 +757,7 @@ impl Lookout {
         let end = buf.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(0);
         let mut text = String::from_utf8_lossy(&buf[..end]).to_string();
         self.pos = start + end as u64;
+        let mut whole = String::new();
         if first {
             if start > 0 { if let Some(i) = text.find('\n') { text = text[i + 1..].to_string(); } }
             // the state at the start: from my last join of an Island on
@@ -728,12 +774,15 @@ impl Lookout {
                 // it since, reading on says so). Opened in a wing without this, 9 of 72 tried starts warned about the player's own wing (17 Dec 2026).
                 if let Some(w) = text.rfind("IJoinSession:WingSession:") { i = i.min(w); }
                 let b = text[..i].rfind('\n').map(|j| j + 1).unwrap_or(0);
-                text = text[b..].to_string();
-            }
+                let from = text[b..].to_string();
+                whole = std::mem::replace(&mut text, from);
+            } else { whole = text.clone(); }
         }
         self.replay = first;
         self.read(&text, now);
         self.replay = false;
+        // (my own voice session and the group I joined stand far above my last join: link.rs reads all of it, once)
+        if first { self.link_lines(&whole, now); self.bind(now); }
         if late { self.ring = false; }
         if first && self.island.is_none() { self.note(format!("no instance line yet in {} ({} bytes)", f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), len)); }
         self.old_bookmark();
@@ -743,11 +792,20 @@ impl Lookout {
         self.read_ref = text.lines().rev().find_map(line_time);
         // the log's clock is GMT: lay it on the steady clock by the wall clock (the last line of an old file can be minutes old: that would push every time later)
         if self.epoch.is_none() { if let Some(r) = wall_secs().or(self.read_ref) { self.epoch = Some((r, now)); } }
+        if !self.replay { self.link_lines(text, now); }
         for line in text.lines() {
             if !(line.contains("Session") || line.contains("} From ") || line.contains("[Operation") || line.contains("[Wing]")) { continue; }
             if let Some(ev) = parse(line) { self.apply(ev, line_time(line), now); }
         }
         self.bind(now);
+    }
+
+    fn link_lines(&mut self, text: &str, now: Instant) {
+        for line in text.lines() {
+            if !(line.contains("Session") || line.contains("[Wing]") || line.contains("[Operation")) { continue; }
+            // (never later than now: a line more than 12 hours old would count as one of the hours to come)
+            if let Some(t) = line_time(line) { let at = self.at(t, now).min(now); self.link.line(line, t, at); }
+        }
     }
 
     // ------------------------------------------------------------------------------------ the card
@@ -771,7 +829,9 @@ impl Lookout {
             return json!({"kind": "card", "mapw": CARD_W, "title": title, "footr": tx(tr, "lk.hint", &[]), "note": tx(tr, "lk.wait", &[])});
         }
         let label = |id: &u64| -> String {
-            match self.names.get(id).or_else(|| self.guessed.get(id).filter(|g| !self.names.values().any(|v| v == *g))) {
+            match self.shown(id) {
+                // (given by the order only: a question mark, so it is not taken for a sure one. In front: a long name is cut at its end)
+                Some(n) if !self.linked.contains_key(id) && !self.names.contains_key(id) => format!("? CMDR {n}"),
                 Some(n) => format!("CMDR {n}"),
                 None => format!("{} {}", tx(tr, "lk.player", &[]), self.ord.get(id).copied().unwrap_or(0)),
             }
@@ -854,6 +914,9 @@ pub fn tx(tr: &I18n, key: &str, vars: &[(&str, String)]) -> String {
     }
     s
 }
+
+#[cfg(test)]
+mod replay;
 
 #[cfg(test)]
 mod tests {
@@ -1144,7 +1207,7 @@ mod tests {
         assert_eq!(l.guessed.get(&400000000000004).map(String::as_str), Some("B"));
         let tr = I18n::new("en");
         let card = l.model(&tr, false, now + Duration::from_secs(10)).to_string();
-        assert!(card.contains("CMDR A") && card.contains("CMDR B"), "{card}");
+        assert!(card.contains("? CMDR A") && card.contains("? CMDR B"), "{card}");
         // leaving the wing forgets them
         l.feed_journal(&json!({"timestamp": "2026-12-06T22:59:00Z", "event": "WingLeave"}), now + Duration::from_secs(20));
         assert!(l.guessed.is_empty());

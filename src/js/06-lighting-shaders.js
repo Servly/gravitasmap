@@ -39,18 +39,19 @@ const lightUniforms = () => ({
 // kinds: 0 gas giant · 1 solid ground · 2 ocean world · 3 ammonia world (set when the surface is baked)
 function bodyMaterial(map) {
   return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: true,                            // only for the soft edge (LIMB_V, LIMB_F)
     defines: { LITE: QUALITY === PRESETS.low ? 1 : 0 },             // v0.72: Low draws the ring shadow with one sample
-    uniforms: { ...lightUniforms(), map: { value: map }, nmap: { value: map }, uHasN: { value: 0 }, uGlow: { value: 0 }, uKind: { value: 1 }, uLS: { value: 0.5 }, uDry: { value: 0 },
+    uniforms: { ...lightUniforms(), uPxH: PXH, map: { value: map }, nmap: { value: map }, uHasN: { value: 0 }, uGlow: { value: 0 }, uKind: { value: 1 }, uLS: { value: 0.5 }, uDry: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uLin: LIN, uRingTex: { value: map },
       uRing: { value: new THREE.Vector4() }, uRingN: { value: new THREE.Vector3(0, 1, 0) }, uRingC: { value: new THREE.Vector3() }, uAtm: { value: new THREE.Color(0, 0, 0) } },
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2;
+      varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2; ${LIMB_V}
       void main() {
-        vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+        vec3 lp = limbGrow(position); vUv = uv; vec4 w = modelMatrix * vec4(lp, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
         vM0 = normalize(modelMatrix[0].xyz); vM1 = normalize(modelMatrix[1].xyz); vM2 = normalize(modelMatrix[2].xyz);
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(lp, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `
@@ -59,12 +60,12 @@ function bodyMaterial(map) {
       ${LIGHT_GLSL}
       uniform sampler2D map, nmap, uRingTex; uniform vec3 uTint; uniform float uDry; uniform vec4 uRing; uniform vec3 uRingN; uniform vec3 uRingC; uniform float uNight;
       uniform float uHasN, uGlow, uKind, uLS, uLin; uniform vec3 uAtm;
-      varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2;
+      varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec3 vM0; varying vec3 vM1; varying vec3 vM2; ${LIMB_F}
       void main() {
         #include <logdepthbuf_fragment>
         vec4 tx = texture2D(map, vUv);
         vec3 alb = pow(tx.rgb, vec3(2.2)) * uTint; float water = tx.a * (1.0 - uDry);   // v0.71: dry ground never glints
-        vec3 ng = normalize(vN), n = ng, v = normalize(cameraPosition - vW); float glow = 0.0;
+        vec3 ng = normalize(vN), n = ng, v = normalize(cameraPosition - vW); float glow = 0.0; vec3 wx = dFdx(vW), wy = dFdy(vW);   // wx, wy: one pixel to the side and up, in the world
         if (uHasN > 0.5) { vec4 nt = texture2D(nmap, vUv); vec3 no = nt.xyz * 2.0 - 1.0; n = normalize(vM0 * no.x + vM1 * no.y + vM2 * no.z); glow = nt.a * uGlow; }
         float ndv = max(dot(n, v), 0.0), ndvG = max(dot(ng, v), 0.0);
         vec3 lit = vec3(0.0), spec = vec3(0.0);
@@ -78,12 +79,13 @@ function bodyMaterial(map) {
               float dn = dot(l, uRingN);
               if (abs(dn) > 1e-5) {
                 float t = dot(uRingC - vW, uRingN) / dn;
-                if (t > 0.0) { float r = length(vW + l * t - uRingC), u = (r - uRing.x) / (uRing.y - uRing.x);
-                  if (u > 0.0 && u < 1.0) { float sh = 0.0;      // v0.63.5: averaged over ~6 % of the ring width, so fine ringlets don't alias into stripes
+                if (t > 0.0) { vec3 hp = vW + l * t - uRingC; float r = length(hp), u = (r - uRing.x) / (uRing.y - uRing.x);
+                  if (u > 0.0 && u < 1.0) { float sh = 0.0, lx = abs(dot(hp, wx - l * (dot(wx, uRingN) / dn))), ly = abs(dot(hp, wy - l * (dot(wy, uRingN) / dn))),
+                    lo = log2(max(max(lx, ly) / r * 2048.0 / (uRing.y - uRing.x), 1e-6));      // how fine to read the ring's picture: how far across the ring one pixel goes, worked out here because inside a branch the graphics card may guess wrong (sparks at the shadow's edges). Never finer than level 4 (Low: 6). v0.63.5: averaged over ~6 % of the ring width, so fine ringlets don't alias into stripes
                     #if LITE
-                    sh = texture2D(uRingTex, vec2(u, 0.5), 6.0).a * 9.0;
+                    sh = textureLod(uRingTex, vec2(u, 0.5), max(lo, 6.0)).a * 9.0;
                     #else
-                    for (int q = -4; q <= 4; q++) sh += texture2D(uRingTex, vec2(clamp(u + float(q) * 0.008, 0.0, 1.0), 0.5), 4.0).a;
+                    for (int q = -4; q <= 4; q++) sh += textureLod(uRingTex, vec2(clamp(u + float(q) * 0.008, 0.0, 1.0), 0.5), max(lo, 4.0)).a;
                     #endif
                     vis *= 1.0 - sh / 9.0 * uRing.z; } }
               }
@@ -102,7 +104,8 @@ function bodyMaterial(map) {
           }
         }
         vec3 col = alb * (lit + uNight) + spec + vec3(1.0, 0.36, 0.08) * glow * 1.6;
-        gl_FragColor = vec4(col, 1.0);
+        float edge = limb(ng, v); if (edge < 0.5) gl_FragDepth = 1.0;
+        gl_FragColor = vec4(col, edge);
       }`,
   });
 }
@@ -131,14 +134,15 @@ function atmMaterial(rec) {
     defines: { ATM_N: QUALITY === PRESETS.low ? 4 : 10 },            // v0.72: Low takes 4 steps through the air instead of 10
     transparent: true, depthWrite: false, side: THREE.FrontSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
-    uniforms: { ...lightUniforms(), uRatio: { value: 1 / (1 + rec.hf) }, uHk: { value: 4 }, uRay: { value: new THREE.Vector3(...rec.ray) }, uHz: { value: new THREE.Vector3(...rec.hz) },
+    uniforms: { ...lightUniforms(), uPxH: PXH, uRatio: { value: 1 / (1 + rec.hf) }, uHk: { value: 4 }, uRay: { value: new THREE.Vector3(...rec.ray) }, uHz: { value: new THREE.Vector3(...rec.hz) },
       uI: { value: 0.35 * (rec.si || 1) }, uLin: LIN, uOn: { value: 1 }, uAlb: { value: new THREE.Vector3(...rec.alb) }, uCap: { value: rec.cap }, uMs: { value: rec.ms } },
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 vW; varying vec3 vC; varying float vRa;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vC = modelMatrix[3].xyz; vRa = length(modelMatrix[0].xyz);
-        gl_Position = projectionMatrix * viewMatrix * w;
+      varying vec3 vW; varying vec3 vC; varying float vRa; ${LIMB_V}
+      void main() { vec3 lp = limbGrow(position);      // grown like the body under it: seen from far away the body would swallow the thin shell
+        vec4 w = modelMatrix * vec4(lp, 1.0); vW = w.xyz; vC = modelMatrix[3].xyz; vRa = length(modelMatrix[0].xyz);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(lp, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `
@@ -150,10 +154,10 @@ function atmMaterial(rec) {
         #include <logdepthbuf_fragment>
         vec3 c = vC; float Ra = vRa, R = Ra * uRatio, Hs = (Ra - R) / uHk;
         vec3 ro = cameraPosition, rd = normalize(vW - ro), oc = ro - c;
-        float b = dot(oc, rd), disc = b * b - (dot(oc, oc) - Ra * Ra);
+        float b = dot(oc, rd); vec3 mc = oc - rd * b; float m2 = dot(mc, mc), disc = Ra * Ra - m2;   // m2: how far the view ray passes from the middle (as a difference of two large squares it was noise from far away)
         if (disc <= 0.0 || uOn < 0.5) discard;
         float sq = sqrt(disc), t0 = max(-b - sq, 0.0), t1 = -b + sq;
-        float dp = b * b - (dot(oc, oc) - R * R);
+        float dp = R * R - m2;
         if (dp > 0.0) { float tp = -b - sqrt(dp); if (tp > 0.0) t1 = min(t1, tp); }
         if (t1 <= t0) discard;
         const int N = ATM_N; float ds = (t1 - t0) / float(N);
@@ -186,6 +190,8 @@ function atmMaterial(rec) {
       }`,
   });
 }
+// Points of bodies, their air and rings go to the screen through modelViewMatrix (worked out in double precision in JS). Through the
+// world position they were rounded on the graphics card, and a body far from the followed one trembled when seen up close.
 // ---- rings: one strip texture per planet (colour + density across all its rings); the type sets the colour
 // (Rocky beige-brown, Icy white-blue, Metal Rich pale, Metallic grey; verified on CMDR Hongark's screenshots). Planet shadow
 // and the unlit face are physical; the fine ringlets are illustrative.
@@ -216,12 +222,16 @@ const RING_LIT = "0.62";
 function ringMaterial(b, strip) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { ...lightUniforms(), uIn: { value: strip.rin }, uOut: { value: strip.rout }, uTex: { value: strip.tex }, uRN: { value: new THREE.Vector3(0, 1, 0) }, uLin: LIN, uSel: { value: 0 }, uA: { value: strip.rin }, uB: { value: strip.rout } },
+    uniforms: { ...lightUniforms(), uPxH: PXH, uIn: { value: strip.rin }, uOut: { value: strip.rout }, uTex: { value: strip.tex }, uRN: { value: new THREE.Vector3(0, 1, 0) }, uLin: LIN, uSel: { value: 0 }, uA: { value: strip.rin }, uB: { value: strip.rout } },
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 vW; varying float vR;
-      void main() { vR = length(position.xy); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+      uniform float uPxH, uA, uB; varying vec3 vW; varying float vR;
+      void main() {                                                    // both edges of the band half a pixel further out (never more than 2 % of it), so the shader can fade them
+        float L = length(position.xy); mat4 M = projectionMatrix * modelViewMatrix; vec4 a = M * vec4(position, 1.0), b = M * vec4(position * 1.001, 1.0);
+        float px = length((b.xy / b.w - a.xy / a.w) * uPxH * 0.5 * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0)) / (L * 0.001);   // pixels for one unit outwards, here
+        vR = L + (L < (uA + uB) * 0.5 ? -1.0 : 1.0) * min(0.5 / max(px, 1e-12), L * 0.02);
+        vec4 p = vec4(position * (vR / L), 1.0); vW = (modelMatrix * p).xyz; gl_Position = M * p;
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `
@@ -231,8 +241,8 @@ function ringMaterial(b, strip) {
       uniform float uIn, uOut, uNight, uLin, uSel, uA, uB; uniform vec3 uRN; uniform sampler2D uTex; varying vec3 vW; varying float vR;
       void main() {
         #include <logdepthbuf_fragment>
-        float t = (vR - uIn) / (uOut - uIn);
-        if (t < 0.0 || t > 1.0) discard;
+        float t = clamp((vR - uIn) / (uOut - uIn), 0.0, 1.0), rw = max(length(vec2(dFdx(vR), dFdy(vR))), 1e-9);
+        float edge = clamp((vR - uA) / rw + 0.5, 0.0, 1.0) * clamp((uB - vR) / rw + 0.5, 0.0, 1.0);     // how much of this pixel the band covers
         vec4 rt = texture2D(uTex, vec2(t, 0.5)); float dens = rt.a;
         if (dens < 0.004) discard;
         vec3 alb = pow(rt.rgb / 1.0, vec3(2.2)), v = normalize(cameraPosition - vW), lit = vec3(0.0);
@@ -253,7 +263,7 @@ function ringMaterial(b, strip) {
           rc = mix(rc, rc * vec3(1.15, 0.85, 1.1) + vec3(0.06, 0.0, 0.04), 0.6 * sel);
           rc = mix(rc, ec * max(1.0, max(rc.r, rc.g)), e); ra = max(ra, e);
         }
-        gl_FragColor = vec4(rc, ra);
+        gl_FragColor = vec4(rc, ra * edge);
       }`,
   });
 }
@@ -285,38 +295,44 @@ const beltMetal = bl => /metal/i.test(bl.type || "");
 function beltMaterial(bl) {
   const col = BELT_TINT[bl.type] || [0.42, 0.33, 0.24];                     // Rocky: tan-brown, as in the game's belt view
   return new THREE.ShaderMaterial({
-    uniforms: { ...lightUniforms(), uCol: { value: new THREE.Color(...col) }, uT: STAR_T, uMetal: { value: beltMetal(bl) ? 1 : 0 } },
+    transparent: true, depthWrite: true,                                       // soft edges only: a rock still hides what is behind it
+    uniforms: { ...lightUniforms(), uPxH: PXH, uCol: { value: new THREE.Color(...col) }, uT: STAR_T, uMetal: { value: beltMetal(bl) ? 1 : 0 } },
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      uniform float uT; attribute float aSeed; varying vec3 vN; varying vec3 vW; varying vec3 vC;
+      uniform float uT, uPxH; attribute float aSeed; varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec2 vR;
       vec3 rotA(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
       void main() {
         float h1 = fract(aSeed * 7.137), h2 = fract(aSeed * 13.71 + 0.3);   // the rock's own seed: the same tumble whenever the field is rebuilt
         vec3 ax = normalize(vec3(h1 - 0.5, 1.0, h2 - 0.5)); float ang = uT * (0.02 + 0.12 * h1) * (h2 < 0.5 ? -1.0 : 1.0);   // a slow tumble that follows the clock
         vec3 pos = rotA(position, ax, ang), nrm = rotA(normal, ax, ang);
+        // most rocks are only a pixel or two wide: they blinked from pixel to pixel. A rock is never drawn smaller than that, but fainter instead
+        float d = max(-(modelViewMatrix * instanceMatrix[3]).z, 1e-9), r = length(instanceMatrix[0].xyz) * projectionMatrix[1][1] * uPxH * 0.5 / d, g = max(1.0, 1.4 / max(r, 1e-6));
+        vR = vec2(r * g + 0.5, 1.0 / (g * g)); pos *= vR.x / max(r, 1e-6);
         vec4 w = modelMatrix * instanceMatrix * vec4(pos, 1.0); vW = w.xyz;
         #ifdef USE_INSTANCING_COLOR
         vC = instanceColor;
         #else
         vC = vec3(1.0);
         #endif
-        vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * nrm); gl_Position = projectionMatrix * viewMatrix * w;
+        vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * nrm); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `
       #include <common>
       #include <logdepthbuf_pars_fragment>
       ${LIGHT_GLSL}
-      uniform vec3 uCol; uniform float uNight, uMetal; varying vec3 vN; varying vec3 vW; varying vec3 vC;
+      uniform vec3 uCol; uniform float uNight, uMetal; varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec2 vR;
       void main() {
         #include <logdepthbuf_fragment>
         vec3 n = normalize(vN), v = normalize(cameraPosition - vW), lit = vec3(0.0), sp = vec3(0.0);
+        float nv = max(dot(n, v), 0.0), a = clamp(vR.x * (1.0 - sqrt(max(1.0 - nv * nv, 0.0))), 0.0, 1.0);          // how many pixels in from the rock's edge
+        a = mix(a, 1.0, smoothstep(8.0, 20.0, vR.x)) * vR.y; if (a < 0.02) discard; if (a < 0.5) gl_FragDepth = 1.0;   // a big rock is no ball: its corners face away and would be cut off, it keeps its plain edge
         for (int s = 0; s < ${MAX_STARS}; s++) { if (s >= uNStars) break;
           vec3 l = normalize(uStars[s].xyz - vW), Li = uStarCol[s] * uEcl[s];
           float d = max(dot(n, l), 0.0); lit += Li * d;
           sp += Li * uMetal * pow(max(dot(n, normalize(l + v)), 0.0), 60.0) * 0.5 * step(0.0, dot(n, l)); }
-        gl_FragColor = vec4(uCol * vC * (lit * 1.15 + 0.015 + uNight) + sp, 1.0);
+        gl_FragColor = vec4(uCol * vC * (lit * 1.15 + 0.015 + uNight) + sp, a);
       }`,
   });
 }
@@ -324,21 +340,20 @@ const BELT_CAP = { styl: 150, near: 260 };
 function beltBuild(b, bl, sysName) {
   const mat = beltMaterial(bl);
   const mkIms = (g, cap) => BELT_MODELS.map(geo0 => { const geo = geo0.clone(); geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
-    const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.frustumCulled = false;
+    const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.frustumCulled = false; m.renderOrder = -4;   // after the bodies, before every line: they are drawn as transparent for their soft edge
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); g.add(m); return m; });
   const styl = new THREE.Group(); styl.userData.mode = "styl"; styl.userData.ims = mkIms(styl, BELT_CAP.styl);
   const near = new THREE.Group(); near.userData.ims = mkIms(near, BELT_CAP.near); near.visible = false;   // lives in the system group, near the camera
   // far rocks (smaller than a pixel) as faint points, the way stars are drawn: nothing is enlarged
   const NP = 2400, pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(NP * 3), 3)); pg.setDrawRange(0, 0);
-  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: beltMetal(bl) ? 0x9a9aa4 : 0xb59a7a, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: beltMetal(bl) ? 0x9a9aa4 : 0xb59a7a, map: glowTex, size: 3.2, sizeAttenuation: false, transparent: true, opacity: 0.7, depthWrite: false }));
   pts.frustumCulled = false; near.add(pts);
   // True scale marker: the band's two edges (dashed) and a very faint fill, like an orbit line: a guide, not an object
   const mark = new THREE.Group(); mark.userData.mode = "true";
-  const rin = bl.innerRadius / 1e6, rout = bl.outerRadius / 1e6, lineMat = new THREE.LineDashedMaterial({ color: 0xe2b98a, transparent: true, opacity: 0.6, dashSize: rout * 0.02, gapSize: rout * 0.015, depthWrite: false });
+  const rin = bl.innerRadius / 1e6, rout = bl.outerRadius / 1e6, lineMat = segMaterial({ color: 0xe2b98a, opacity: 0.6, dash: rout * 0.02, gap: rout * 0.015 });
   for (const R of [rin, rout]) {
-    const a = new Float32Array(257 * 3); for (let i = 0; i <= 256; i++) { const t = i / 256 * Math.PI * 2; a.set([Math.cos(t) * R, 0, -Math.sin(t) * R], i * 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(a, 3));
-    const L = new THREE.Line(g, lineMat); L.computeLineDistances(); L.frustumCulled = false; mark.add(L);
+    const a = new Float32Array(257 * 3), d = new Float32Array(257); for (let i = 0; i <= 256; i++) { const t = i / 256 * Math.PI * 2; a.set([Math.cos(t) * R, 0, -Math.sin(t) * R], i * 3); d[i] = i * 2 * R * Math.sin(Math.PI / 256); }
+    mark.add(segMesh(segGeo(a, false, d), lineMat));
   }
   const fill = new THREE.Mesh(new THREE.RingGeometry(rin, rout, 256, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { opacity: { value: 0.04 } },
@@ -557,7 +572,7 @@ function ringSelect(b, ri = 0) {
     `<tr class="${i === ri ? "rsel" : ""}"><td>Outer edge</td><td>${km(r.outerRadius)} (${ls(r.outerRadius)})</td></tr><tr class="${i === ri ? "rsel" : ""}"><td>Width</td><td>${km(r.outerRadius - r.innerRadius)}</td></tr>` +
     (r.mass ? `<tr class="${i === ri ? "rsel" : ""}"><td>Mass</td><td>${fmt(r.mass, 0)} Mt</td></tr>` : "")).join("");
   $("infoBody").innerHTML = `<h2>${esc(shortName({ name: rs[ri].name || "Ring" }, S.sys.name))}</h2><div class="kind">${esc(rs[ri].type || "")} ring · ${rs.length > 1 ? `${ri + 1} of ${rs.length} rings ` : ""}around <a href="#" id="ringBody">${esc(shortName(b, S.sys.name))}</a></div>
-    <table>${rows}</table>
+    ${typeof mineBox === "function" ? mineBox(b, ri) : ""}<table>${rows}</table>
     <div class="illus">Edges, type and mass are from Spansh. The fine ringlets and gaps in the picture are illustrative; the colour follows the ring type.</div>`;
   $("ringBody").onclick = e => { e.preventDefault(); select(b, false); };
   const el = $("info"); clearTimeout(infoHide.t); el.classList.remove("closing"); el.style.display = "block";

@@ -21,7 +21,7 @@
 .sl-range{width:96px;min-height:41px;box-sizing:border-box}
 .sl-seg{display:flex;border:1px solid var(--line-2);border-radius:12px;padding:2px;gap:2px}
 .sl-seg button{min-width:48px;min-height:35px;border:0;border-radius:10px;background:transparent;color:var(--dim);font:inherit;font-weight:700;cursor:pointer}
-.sl-seg button[aria-checked=true]{background:linear-gradient(90deg,var(--accent),var(--vi2));color:#fff}
+.sl-seg button[aria-checked=true]{background:linear-gradient(90deg,var(--accent),var(--vi2));color:#0b0618}
 .sl-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .sl-btns .btn:disabled{opacity:.45;cursor:default}
 .sl-btns:empty{display:none}

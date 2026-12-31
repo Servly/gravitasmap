@@ -14,6 +14,21 @@ fn clip(s: &str, n: usize) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n').take(n).collect()
 }
 
+/// "Windows 11 Pro": the name Windows gives itself (empty when it gives none). Windows 11 still writes "Windows 10" there, its build number tells.
+fn windows_name() -> String {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let read = |name: PCWSTR| -> Option<String> {
+        let mut buf = [0u16; 1024];
+        let mut len = std::mem::size_of_val(&buf) as u32;
+        let ok = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), name, RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len)) };
+        (ok.0 == 0).then(|| String::from_utf16_lossy(&buf).trim_end_matches('\0').to_string())
+    };
+    let name = read(w!("ProductName")).unwrap_or_default();
+    let build: u32 = read(w!("CurrentBuildNumber")).and_then(|b| b.parse().ok()).unwrap_or(0);
+    if build >= 22000 { name.replace("Windows 10 ", "Windows 11 ") } else { name }
+}
+
 /// The body for the server. `args`: {text, kind, cmdr, mail, diag: bool, images: [{name, data}]}.
 pub fn body(args: &Value, version: &str, diag_text: Option<String>) -> Result<Value, String> {
     let text = clip(args.get("text").and_then(Value::as_str).unwrap_or(""), 4000);
@@ -33,7 +48,7 @@ pub fn body(args: &Value, version: &str, diag_text: Option<String>) -> Result<Va
     ctx.insert("version".into(), json!(version));
     ctx.insert("from".into(), json!("GRAVITAS app"));
     ctx.insert("kind".into(), json!(kind));
-    ctx.insert("windows".into(), json!(sysinfo::System::long_os_version().unwrap_or_default()));
+    ctx.insert("windows".into(), json!(windows_name()));
     if let Some(d) = diag_text {
         // the server keeps 600 characters per field: one field per line
         for (i, l) in d.lines().filter(|l| !l.trim().is_empty()).take(60).enumerate() {
@@ -78,6 +93,12 @@ mod tests {
         assert_eq!(b["images"].as_array().unwrap().len(), 1);
         assert_eq!(b["website"], "");
         assert!(b["context"].get("diag 03").is_none());
+    }
+
+    #[test]
+    fn it_says_which_windows_this_is() {
+        let n = windows_name();
+        assert!(n.starts_with("Windows ") && n.len() > 10 && !n.contains('\0'), "{n:?}");
     }
 
     #[test]

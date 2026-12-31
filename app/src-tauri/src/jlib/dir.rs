@@ -1,9 +1,10 @@
 //! Journal library, part 2: the DIRECTORY. One small record per Journal file ("volume"), always in memory, built by reading each file once.
 //! A record keeps: name, size and modified time (to know when a file changed), the first and last time, the game version, the commander, the number
-//! of lines, how many lines of each event kind, and the exact sets of systems and stations the file visited. Nothing else of the file is kept:
+//! of lines, how many lines of each event kind, how many Thargoids of each kind were killed (their names stand in no line), and the exact sets of systems and stations the file visited. Nothing else of the file is kept:
 //! the lines stay in the game's files and are read again, only when a question or the reading room needs them.
 //! The directory is only a card index. It is never written to disk (phase 1) and never sent anywhere. The files are only read.
-use super::lines::{for_each_line_from, kind_of, str_after, time_of};
+use super::ask::kill_name;
+use super::lines::{read_lines, kind_of, str_after, time_of};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -63,11 +64,18 @@ pub struct FileRec {
     /// (`Lib::extend`): the last line may have been half written when it was counted, so it is taken out of the counts and read again with the new ones.
     pub last_off: u64,
     pub last_kind: Option<u16>,
+    /// the Thargoids killed in it, by the name that stands in no line (ask.rs `kill_name`), and that of the last line
+    pub kills: Vec<(&'static str, u32)>,
+    pub last_kill: Option<&'static str>,
+    /// where the lines begin that are too long to be read (lines.rs MAX_LINE): they are in no list, the window says so
+    pub long: Vec<u64>,
+    /// the file ends in the middle of a line
+    pub half: bool,
 }
 
 impl FileRec {
     pub fn bytes(&self) -> usize {
-        std::mem::size_of::<FileRec>() + self.name.capacity() + self.key.capacity() + self.kinds.len() * 8 + (self.systems.len() + self.stations.len()) * 4
+        std::mem::size_of::<FileRec>() + self.name.capacity() + self.key.capacity() + self.kinds.len() * 8 + self.kills.capacity() * 24 + (self.systems.len() + self.stations.len()) * 4
     }
     pub fn count_of(&self, kind: u16) -> u32 {
         self.kinds.binary_search_by_key(&kind, |k| k.0).map(|i| self.kinds[i].1).unwrap_or(0)
@@ -93,7 +101,14 @@ pub struct Scanned {
     /// where the last counted line begins and its event kind (empty: none). With a read that starts after the first byte these are positions in the whole file.
     pub last_off: u64,
     pub last_kind: Vec<u8>,
+    pub kills: Vec<(&'static str, u32)>,
+    pub last_kill: Option<&'static str>,
+    /// lines too long to be read (where they begin), and whether the file ends in the middle of a line
+    pub long: Vec<u64>,
+    pub half: bool,
 }
+
+fn count_kill(v: &mut Vec<(&'static str, u32)>, name: &'static str, n: u32) { match v.iter_mut().find(|x| x.0 == name) { Some(x) => x.1 += n, None => v.push((name, n)) } }
 
 /// Reads one file once. Only the event name and the time of every line are looked at; the few lines that carry the game version, the commander,
 /// a system or a station are looked at a little more. No line is parsed whole.
@@ -103,10 +118,12 @@ pub fn scan_file(path: &Path) -> io::Result<Scanned> { scan_from(path, 0) }
 /// What comes back is what the lines from `start` on hold: `Lib::extend` adds it to the record.
 pub fn scan_from(path: &Path, start: u64) -> io::Result<Scanned> {
     let mut s = Scanned::default();
-    let read = for_each_line_from(path, start, |off, line| {
+    let (mut long, mut half) = (Vec::new(), false);
+    let read = read_lines(path, start, |off, line| {
         s.lines += 1;
         s.last_off = off;
         s.last_kind.clear();
+        s.last_kill = None;
         match time_of(line) {
             Some(t) => { if s.t0 == 0 { s.t0 = t; } s.t1 = t; }
             None => s.no_time += 1,
@@ -129,6 +146,7 @@ pub fn scan_from(path: &Path, start: u64) -> io::Result<Scanned> {
                     }
                 }
             }
+            b"FactionKillBond" => { s.last_kill = kill_name(line); if let Some(k) = s.last_kill { count_kill(&mut s.kills, k, 1); } }
             b"Fileheader" | b"LoadGame" | b"Commander" => {
                 if let Ok(v) = serde_json::from_slice::<Value>(line) {
                     let t = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
@@ -142,7 +160,8 @@ pub fn scan_from(path: &Path, start: u64) -> io::Result<Scanned> {
             _ => {}
         }
         true
-    })?;
+    }, |off, too_long| if too_long { long.push(off); } else { half = true; })?;
+    (s.long, s.half) = (long, half);
     s.bytes = read;
     Ok(s)
 }
@@ -185,6 +204,7 @@ impl Lib {
             ver: self.vers.id(&s.ver), cmdr: self.cmdrs.id(&s.cmdr), ody: s.ody,
             kinds: kinds.into_boxed_slice(), systems: systems.into_boxed_slice(), stations: stations.into_boxed_slice(),
             last_off: s.last_off, last_kind: if s.last_kind.is_empty() { None } else { u16::try_from(self.kinds.id(&String::from_utf8_lossy(&s.last_kind))).ok() },
+            kills: s.kills, last_kill: s.last_kill, long: s.long, half: s.half,
         };
         match self.find(&key) {
             Ok(i) => self.files[i] = rec,
@@ -236,6 +256,12 @@ impl Lib {
         r.mtime = mtime;
         r.last_off = s.last_off;
         r.last_kind = last_kind;
+        if let Some(k) = r.last_kill { r.kills.iter_mut().filter(|x| x.0 == k).for_each(|x| x.1 -= 1); r.kills.retain(|x| x.1 > 0); }
+        for (k, n) in s.kills { count_kill(&mut r.kills, k, n); }
+        r.last_kill = s.last_kill;
+        r.long.retain(|o| *o < was_last);   // (the ones after it were read again)
+        r.long.extend(s.long);
+        r.half = s.half;
         true
     }
 

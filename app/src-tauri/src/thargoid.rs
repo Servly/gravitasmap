@@ -348,7 +348,7 @@ impl Th {
                 }
             }
             "SystemsShutdown" => self.engage(now).shutdowns.push(now),
-            "FactionKillBond" if s(e, "VictimFaction").contains("Thargoid") => {
+            "FactionKillBond" if s(e, "VictimFaction") == "$faction_Thargoid;" => { // (the game's own name of them: a faction of people may have the word in its name)
                 let r = e.get("Reward").and_then(Value::as_i64).unwrap_or(0);
                 let h = self.engage(now);
                 h.kills.push((now, r));
@@ -668,6 +668,16 @@ mod tests {
             assert_eq!(h.t1, h.kills[0].0, "{name}: the hunt ends at the kill");
             assert!(h.interceptor() && h.expected().is_none());
         }
+    }
+
+    #[test]
+    fn a_faction_of_people_with_the_word_in_its_name_is_no_thargoid() {
+        let mut th = Th::default();
+        let bond = |who: &str| serde_json::json!({"event": "FactionKillBond", "Reward": 80_000, "VictimFaction": who});
+        for who in ["Thargoid Research League", "Anti Thargoid Initiative", "$faction_none;", ""] { th.feed(&bond(who), 100.0); }
+        assert!(th.cur.is_none() && th.finished.is_empty());
+        th.feed(&bond("$faction_Thargoid;"), 101.0);
+        assert_eq!(th.cur.as_ref().unwrap().kills.len(), 1);
     }
 
     #[test]

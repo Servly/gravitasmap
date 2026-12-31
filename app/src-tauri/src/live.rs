@@ -388,7 +388,7 @@ fn run() {
         let ops: Vec<(String, Value)> = OPS.lock().map(|mut o| o.drain(..).collect()).unwrap_or_default();
         for (name, v) in ops {
             let key = v.get("key").and_then(Value::as_str).unwrap_or("").to_string();
-            let see = |_p: &AtomicBool, _e: &AtomicBool| { if let Ok(mut e) = EDIT.lock() { *e = Some((if name == "defaults" { "*".to_string() } else { key.clone() }, Instant::now())); } };
+            let see = |_p: &AtomicBool, _e: &AtomicBool| { if v["far"] == true { return; } if let Ok(mut e) = EDIT.lock() { *e = Some((if name == "defaults" { "*".to_string() } else { key.clone() }, Instant::now())); } };
             match name.as_str() {
                 "nudge" => {
                     let (dx, dy) = (v["dx"].as_f64().unwrap_or(0.0), v["dy"].as_f64().unwrap_or(0.0));
@@ -685,12 +685,9 @@ fn run() {
             if let Some(v) = crate::history::THSHOW.lock().ok().and_then(|mut s| s.take()) {
                 if let Some(hunt) = crate::thargoid::Hunt::from_value(&v) { h.th.show(hunt, now); }
             }
-            let (past, live): (Vec<_>, Vec<_>) = tail.take().into_iter().partition(|(_, live)| !*live);
+            let (past, live) = journal_look(&mut tail, h);
             for (v, _) in &past { crate::waypoints::journal(v); } // (the system you are in, for Save Here: the latest older line wins)
             if !past.is_empty() {
-                // the older Journals are read in the background for Claims (what you still carry, back to the last death)
-                h.claims.start(tail.folder().map(|p| p.as_path()), tail.path().map(|p| p.as_path()));
-                h.bonds.start(tail.folder().map(|p| p.as_path()), tail.path().map(|p| p.as_path()));
                 h.catch_up(&past.into_iter().map(|(v, _)| v).collect::<Vec<_>>());
             }
             for (v, _) in &live {
@@ -751,6 +748,16 @@ fn run() {
             };
             // (not in a Preview or Edit HUD: there every window is wanted)
             let items = if h.preview || (crate::menu::is_open() && crate::menu::edit_hud()) { items } else { chip_steps_aside(items) };
+            // SECOND SCREEN, Live: the same windows for the other device, only while somebody looks there (else this is one look at a number)
+            if crate::second::hud_send::watched() {
+                use crate::second::hud_send::{keep, none, Base};
+                if items.is_empty() || size.0 == 0.0 {
+                    none(if size.0 == 0.0 && !matches!(game, Game::Window { .. }) { "game" } else if tick.items.is_some() { "none" } else if h.key_hidden { "keys" } else if h.looking { "look" } else if !h.in_cockpit() { "ship" } else { "map" });
+                } else {
+                    let (scale, look) = placed_by(h, size, &hud_lang, &mut columns);
+                    keep(&items, Base { size, scale, ground: h.set.bg, lang: &hud_lang, opacity: h.set.opacity, gui: focus.hud_gui }, &columns.1, &look);
+                }
+            }
             if items.is_empty() || size.0 == 0.0 {
                 // nothing to show (not in the cockpit, free look, a map, hidden by key): the windows fade out and stay ready for a while
                 if !hide_all { hide_all = true; hidden_since = Instant::now(); }
@@ -758,14 +765,7 @@ fn run() {
             } else {
                 hide_all = false;
                 if in_front || !slots.is_empty() {
-                    let user_scale = if h.set.size_auto { pieces::auto_pct(size.1) } else { h.set.size_pct as f64 } / 100.0;
-                    let look: HashMap<String, (f64, i64, i64, i64, i64)> = h.set.win.iter().map(|(k, w)| (k.to_string(), (w.lean(), w.ground, w.size, w.opacity, w.z))).collect();
-                    // each window's own start, taken again only when what can change a window's height changes
-                    let now_key = format!("{}|{}x{}|{hud_lang}|{:?}", h.set.to_json(), size.0, size.1, h.key_texts.iter().collect::<std::collections::BTreeMap<_, _>>());
-                    if columns.0 != now_key {
-                        let frame = h.layout_frame(now_secs());
-                        columns = (now_key, column_slots(&h.tr, &frame, size, user_scale, h.set.bg, &look));
-                    }
+                    let (user_scale, look) = placed_by(h, size, &hud_lang, &mut columns);
                     layout(&h.tr, &items, size, &mut slots, user_scale, h.set.bg, &look, &columns.1, &mut an.boot);
                 }
                 // (written AFTER the layout, so the boxes of the editor are where the windows are NOW: written before it they lagged one move behind)
@@ -856,6 +856,18 @@ fn run() {
     }
 }
 
+/// What the Journal brought since the last look: (what was there as the app started, what came since). Claims and Bonds are told first which Journal is the
+/// newest one, at every look and whether it had lines or not (an empty new Journal left "reading Journal…" there for ever): they read what lies before it in the
+/// background, and do nothing while it stays the same one.
+pub(crate) fn journal_look(tail: &mut crate::journal::Tail, h: &mut Host) -> (Vec<(Value, bool)>, Vec<(Value, bool)>) {
+    let (folder, newest) = (tail.folder().map(|p| p.as_path()), tail.path().map(|p| p.as_path()));
+    h.claims.set_dedupe(h.set.claims_dedupe); // (not only with the first line: the older Journals can be read before there is one)
+    h.claims.set_fix(h.set.claims_fix);
+    h.claims.start(folder, newest);
+    h.bonds.start(folder, newest);
+    tail.take().into_iter().partition(|(_, live)| !*live)
+}
+
 /// What the focus state machine asked for.
 fn carry_out(acts: &[crate::focus::Act], last_draw: &mut Instant, settle_at: &mut Option<Instant>) {
     use crate::focus::Act;
@@ -892,6 +904,18 @@ fn set_info(windows: usize, shown: usize, gui: i64, error: &str) {
     if let Ok(mut i) = INFO.lock() {
         *i = Some(LiveInfo { windows, shown, gui, error: error.into() });
     }
+}
+
+/// The size for all windows and each one's own look, with every window's start on its plane: that is taken again only when what can change a window's height changes.
+fn placed_by(h: &mut Host, size: (f64, f64), lang: &str, columns: &mut (String, place_slots::Slots)) -> (f64, HashMap<String, (f64, i64, i64, i64, i64)>) {
+    let user_scale = if h.set.size_auto { pieces::auto_pct(size.1) } else { h.set.size_pct as f64 } / 100.0;
+    let look: HashMap<String, (f64, i64, i64, i64, i64)> = h.set.win.iter().map(|(k, w)| (k.to_string(), (w.lean(), w.ground, w.size, w.opacity, w.z))).collect();
+    let now_key = format!("{}|{}x{}|{lang}|{:?}", h.set.to_json(), size.0, size.1, h.key_texts.iter().collect::<std::collections::BTreeMap<_, _>>());
+    if columns.0 != now_key {
+        let frame = h.layout_frame(now_secs());
+        *columns = (now_key, column_slots(&h.tr, &frame, size, user_scale, h.set.bg, &look));
+    }
+    (user_scale, look)
 }
 
 /// Each window's start on its plane, from a frame with every window up (hud/slots.rs), painted at the sizes the player set.
@@ -1010,6 +1034,18 @@ fn layout(tr: &crate::i18n::I18n, items: &[Value], size: (f64, f64), slots: &mut
             }
         }
     }
+}
+
+/// For the test of Live on a second screen: the pictures this loop would put over the game (its windows are made hidden, and are never shown), and all it takes to lay them out.
+#[cfg(test)]
+pub(crate) fn pictures(h: &mut Host, items: &[Value], size: (f64, f64), lang: &str) -> (HashMap<String, Picture>, f64, HashMap<String, (f64, i64, i64, i64, i64)>, place_slots::Slots) {
+    let mut columns = Default::default();
+    let (us, look) = placed_by(h, size, lang, &mut columns);
+    let mut slots = HashMap::new();
+    layout(&h.tr, items, size, &mut slots, us, h.set.bg, &look, &columns.1, &mut None);
+    let out = slots.iter().map(|(k, s)| (k.clone(), Picture { w: s.own.w, h: s.own.h, x: s.rel.0, y: s.rel.1, rgba: s.own.rgba.clone() })).collect();
+    clear(&mut slots);
+    (out, us, look, columns.1)
 }
 
 /// A card's ticking text (the Speedrun clock: a tile marked true): what it says now.
@@ -1157,7 +1193,7 @@ fn chip_steps_aside(mut items: Vec<Value>) -> Vec<Value> {
 
 /// The windows from the bottom to the top: the player's z first (higher = more in front), then the larger window below the smaller one (so a small
 /// card is never lost under a big one), then the key (so the order is always the same).
-fn stack_order(mut v: Vec<(&str, i64, i64)>) -> Vec<String> {
+pub(crate) fn stack_order(mut v: Vec<(&str, i64, i64)>) -> Vec<String> {
     v.sort_by(|a, b| a.1.cmp(&b.1).then(b.2.cmp(&a.2)).then(a.0.cmp(b.0)));
     v.into_iter().map(|(k, _, _)| k.to_string()).collect()
 }

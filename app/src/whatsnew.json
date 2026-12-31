@@ -1,6 +1,75 @@
 {
   "versions": [
 {
+      "v": "0.9.89",
+      "en": [
+        "New: Mining, a page of its own for surface, laser and core mining. Give a system and it says in one sentence what to mine, where to sell it and for how much, with the systems around on a map, for credits or for your Powerplay power. The GRAVITAS Map shows what the bodies and rings of a system may hold.",
+        "New: Second Screen. A second Windows computer or tablet with GRAVITAS shows the pages of your gaming PC over your home network: Logbook, Visits, Claims, Mining and the rest, and on its Live page the in-game panels. You can also change things from there, or switch that off. It is off until you pair the two on its page.",
+        "Detailed Logbook: one page and one search box for everything. It finds every line of your Journals, also by a field name such as crimetier, and what you did a second ago. New readable pages: Statistics, Combat, Missions, Flight, Achievements, Merits and Credits.",
+        "GRAVITAS Map: lines, rings, belts, stars and planet edges no longer tremble, on every quality level. The map opens faster, and its sharpness no longer jumps up and down on slower computers.",
+        "Waypoints: draw a circle of any size around a place, or your own shape, on the page map and on the in-game map. Adding a place with a click on the map is back.",
+        "Local Instance: when you join a group that already has players in it, their names are shown, and names go to the right players.",
+        "BGS Watch: the Report page remembers its checkboxes and your faction name. Influence that seemed to jump up and down though nothing changed in the game is repaired, and the usual tick time with it.",
+        "Claims and Bonds: Claims no longer stays on “reading Journal…”.",
+        "GRAVITAS needs much less work after the start, most of all when you have years of Journals."
+      ],
+      "de": [
+        "Neu: Bergbau, eine eigene Seite für Oberflächen-, Laser- und Kernbergbau. Gib ein System an, und sie sagt in einem Satz, was du abbauen, wo du es verkaufen und wie viel du dafür bekommen kannst, mit den Systemen ringsum auf einer Karte, für Credits oder für deine Powerplay-Macht. Die GRAVITAS Map zeigt, was die Körper und Ringe eines Systems enthalten können.",
+        "Neu: Zweiter Bildschirm. Ein zweiter Windows-Computer oder ein Windows-Tablet mit GRAVITAS zeigt die Seiten deines Gaming-PCs über dein Heimnetz: Logbook, Visits, Claims, Bergbau und den Rest, und auf der Seite Live die Fenster aus dem Spiel. Du kannst von dort auch etwas ändern oder das abschalten. Es ist aus, bis du beide auf seiner Seite koppelst.",
+        "Detailliertes Logbook: eine Seite und ein Suchfeld für alles. Es findet jede Zeile deiner Journals, auch über einen Feldnamen wie crimetier, und auch das, was du vor einer Sekunde getan hast. Neue lesbare Seiten: Statistik, Kampf, Missionen, Flug, Erfolge, Verdienste und Credits.",
+        "GRAVITAS Map: Linien, Ringe, Gürtel, Sterne und Planetenränder zittern nicht mehr, auf jeder Qualitätsstufe. Die Karte öffnet schneller, und ihre Schärfe springt auf langsameren Computern nicht mehr hin und her.",
+        "Waypoints: Zeichne einen Kreis beliebiger Größe um einen Ort oder eine eigene Form, auf der Seitenkarte und auf der Karte im Spiel. Ein Ort lässt sich wieder mit einem Klick auf die Karte hinzufügen.",
+        "Local Instance: Wenn du einer Gruppe beitrittst, in der schon Spieler sind, werden ihre Namen angezeigt, und die Namen stehen bei den richtigen Spielern.",
+        "BGS Watch: Die Berichtsseite merkt sich ihre Kästchen und den Namen deiner Fraktion. Einfluss, der scheinbar auf und ab sprang, obwohl sich im Spiel nichts änderte, ist repariert, und damit auch die übliche Tick-Zeit.",
+        "Claims und Bonds: Claims bleibt nicht mehr bei „Journal wird gelesen…“ stehen.",
+        "GRAVITAS hat nach dem Start viel weniger zu tun, vor allem wenn du Journals aus vielen Jahren hast."
+      ],
+      "es": [
+        "Nuevo: Minería, una página propia para la minería de superficie, láser y de núcleo. Indica un sistema y te dice en una frase qué extraer, dónde venderlo y por cuánto, con los sistemas de alrededor en un mapa, por créditos o para tu potencia de Powerplay. El GRAVITAS Map muestra lo que pueden contener los cuerpos y anillos de un sistema.",
+        "Nuevo: Segunda pantalla. Un segundo ordenador o tableta con Windows y GRAVITAS muestra las páginas de tu PC de juego a través de tu red doméstica: Logbook, Visits, Claims, Minería y el resto, y en su página En vivo los paneles del juego. También puedes hacer cambios desde allí, o desactivarlo. Está apagado hasta que emparejes los dos en su página.",
+        "Logbook detallado: una sola página y un solo cuadro de búsqueda para todo. Encuentra cada línea de tus Journals, también por el nombre de un campo como crimetier, y lo que hiciste hace un segundo. Nuevas páginas fáciles de leer: estadísticas, combate, misiones, vuelo, logros, méritos y créditos.",
+        "GRAVITAS Map: las líneas, los anillos, los cinturones, las estrellas y los bordes de los planetas ya no tiemblan, en todos los niveles de calidad. El mapa se abre más rápido y su nitidez ya no sube y baja en ordenadores más lentos.",
+        "Waypoints: dibuja un círculo del tamaño que quieras alrededor de un lugar, o tu propia forma, en el mapa de la página y en el mapa del juego. Vuelve la opción de añadir un lugar con un clic en el mapa.",
+        "Local Instance: cuando te unes a un grupo que ya tiene jugadores, se muestran sus nombres, y cada nombre va con el jugador correcto.",
+        "BGS Watch: la página del informe recuerda sus casillas y el nombre de tu facción. Se ha corregido la influencia que parecía subir y bajar aunque nada cambiaba en el juego, y con ella la hora habitual del tick.",
+        "Claims y Bonds: Claims ya no se queda en «leyendo el diario…».",
+        "GRAVITAS trabaja mucho menos después de arrancar, sobre todo si tienes años de Journals."
+      ],
+      "fr": [
+        "Nouveau : Minage, une page à part pour le minage de surface, au laser et de noyau. Indiquez un système et elle dit en une phrase quoi extraire, où le vendre et à quel prix, avec les systèmes voisins sur une carte, pour des crédits ou pour votre puissance Powerplay. La GRAVITAS Map montre ce que les corps et les anneaux d'un système peuvent contenir.",
+        "Nouveau : Second écran. Un deuxième ordinateur ou une tablette Windows avec GRAVITAS affiche les pages de votre PC de jeu par votre réseau domestique : Logbook, Visits, Claims, Minage et le reste, et sur sa page En direct les panneaux du jeu. Vous pouvez aussi y faire des changements, ou désactiver cela. Il est éteint tant que vous n'avez pas associé les deux sur sa page.",
+        "Logbook détaillé : une seule page et un seul champ de recherche pour tout. Il trouve chaque ligne de vos Journals, aussi par le nom d'un champ comme crimetier, et ce que vous avez fait il y a une seconde. Nouvelles pages faciles à lire : statistiques, combat, missions, vol, succès, mérites et crédits.",
+        "GRAVITAS Map : les lignes, les anneaux, les ceintures, les étoiles et les bords des planètes ne tremblent plus, à tous les niveaux de qualité. La carte s'ouvre plus vite, et sa netteté ne varie plus sans cesse sur les ordinateurs plus lents.",
+        "Waypoints : dessinez un cercle de la taille voulue autour d'un lieu, ou votre propre forme, sur la carte de la page et sur la carte du jeu. L'ajout d'un lieu d'un clic sur la carte est de retour.",
+        "Local Instance : quand vous rejoignez un groupe où il y a déjà des joueurs, leurs noms s'affichent, et chaque nom va au bon joueur.",
+        "BGS Watch : la page du rapport retient ses cases et le nom de votre faction. L'influence qui semblait monter et descendre alors que rien ne changeait dans le jeu est corrigée, et avec elle l'heure habituelle du tick.",
+        "Claims et Bonds : Claims ne reste plus bloqué sur « lecture du journal… ».",
+        "GRAVITAS travaille beaucoup moins après le démarrage, surtout si vous avez des années de Journals."
+      ],
+      "pt-br": [
+        "Novo: Mineração, uma página própria para mineração de superfície, a laser e de núcleo. Informe um sistema e ela diz em uma frase o que minerar, onde vender e por quanto, com os sistemas ao redor em um mapa, por créditos ou para a sua potência do Powerplay. O GRAVITAS Map mostra o que os corpos e anéis de um sistema podem conter.",
+        "Novo: Segunda tela. Um segundo computador ou tablet Windows com GRAVITAS mostra as páginas do seu PC de jogo pela sua rede doméstica: Logbook, Visits, Claims, Mineração e o resto, e na página Ao vivo os painéis do jogo. Você também pode fazer alterações por ali, ou desligar isso. Fica desligada até você parear os dois na página dela.",
+        "Logbook detalhado: uma só página e uma só caixa de busca para tudo. Ele encontra cada linha dos seus Journals, também pelo nome de um campo como crimetier, e o que você fez há um segundo. Novas páginas fáceis de ler: estatísticas, combate, missões, voo, conquistas, méritos e créditos.",
+        "GRAVITAS Map: linhas, anéis, cinturões, estrelas e bordas dos planetas não tremem mais, em todos os níveis de qualidade. O mapa abre mais rápido, e a nitidez não fica mais subindo e descendo em computadores mais lentos.",
+        "Waypoints: desenhe um círculo de qualquer tamanho ao redor de um lugar, ou a sua própria forma, no mapa da página e no mapa do jogo. Adicionar um lugar com um clique no mapa está de volta.",
+        "Local Instance: quando você entra em um grupo que já tem jogadores, os nomes deles aparecem, e cada nome fica com o jogador certo.",
+        "BGS Watch: a página do relatório lembra as caixas marcadas e o nome da sua facção. A influência que parecia subir e descer sem nada mudar no jogo foi corrigida, e com ela o horário habitual do tick.",
+        "Claims e Bonds: Claims não fica mais parado em “lendo o diário…”.",
+        "O GRAVITAS trabalha muito menos depois de iniciar, principalmente se você tem anos de Journals."
+      ],
+      "ru": [
+        "Новое: Добыча, отдельная страница для добычи на поверхности, лазером и из ядра. Укажите систему, и она одной фразой скажет, что добывать, где продать и за сколько, с картой соседних систем, ради кредитов или для вашей силы в Powerplay. GRAVITAS Map показывает, что могут содержать тела и кольца системы.",
+        "Новое: Второй экран. Второй компьютер или планшет с Windows и GRAVITAS показывает страницы вашего игрового ПК по домашней сети: Logbook, Visits, Claims, Добычу и остальное, а на странице «Сейчас в игре» игровые панели. Оттуда можно и вносить изменения, а можно это отключить. Функция выключена, пока вы не свяжете оба устройства на её странице.",
+        "Подробный Logbook: одна страница и одно поле поиска для всего. Находит каждую строку ваших Journal, в том числе по имени поля, например crimetier, и то, что вы сделали секунду назад. Новые удобные страницы: статистика, бой, миссии, полёты, достижения, заслуги и кредиты.",
+        "GRAVITAS Map: линии, кольца, пояса, звёзды и края планет больше не дрожат на любом уровне качества. Карта открывается быстрее, а её чёткость больше не скачет на медленных компьютерах.",
+        "Waypoints: нарисуйте круг любого размера вокруг места или свою фигуру на карте страницы и на карте в игре. Снова можно добавить место щелчком по карте.",
+        "Local Instance: когда вы входите в группу, где уже есть игроки, их имена видны, и каждое имя стоит у нужного игрока.",
+        "BGS Watch: страница отчёта запоминает свои флажки и название вашей фракции. Исправлено влияние, которое будто бы прыгало вверх и вниз, хотя в игре ничего не менялось, а с ним и обычное время тика.",
+        "Claims и Bonds: Claims больше не застревает на «чтение журнала…».",
+        "После запуска GRAVITAS делает гораздо меньше работы, особенно если у вас Journal за много лет."
+      ]
+    },
+{
       "v": "0.9.88",
       "en": [
         "New: Live in the Detailed Logbook. Switch Live on in the reading room and it follows the newest Journal while the game writes it, with the newest line on top, and moves on to the next Journal when the game starts one. The same Live button is in the library bar: a search then covers the newest Journal up to the last second, and the counts follow it within a second.",

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------- quality
-const APP_VERSION = "v0.99.54";
+const APP_VERSION = "v0.99.55";
 const PRESETS = {
   // v0.70: Low is truly light (works on any computer and browser): small surfaces, no Milky Way, no glow, no live map
   low:    { pr: 0.75, msaa: 0, bloom: false, tex: 256,  sky: 0,    bakeBudget: 0.12e6, panel: 600, note: "light: works on any computer" },
@@ -53,7 +53,30 @@ function guessQuality() {
 // (panels and text stay sharp), and sharper again once there is room. Never below half the chosen sharpness
 // v0.72.2: only three steps (100 %, 75 %, 50 %) and long pauses between them: every change re-creates the drawing
 // buffers, which is itself a hitch, so it must happen rarely
-const DYN = { k: 1, t: 0, ema: 17, down: 0, steps: [1, 0.75, 0.5] };
+// Every change of sharpness is a visible jump of the picture, so on a weak computer there must be few and never a back and forth:
+//  hold: a loading screen or a new quality has long frames of its own, they say nothing about the card
+//  gpu, lag: the card's measured time per frame (0: this browser cannot measure it) and how far the card is behind, both averaged.
+//            Fewer pixels only help when the card is what is slow, and more pixels are only given when there is measured room
+//  up, wait: when sharper again was tried last, and how long to wait before the next try. A try that got slow within a minute doubles the
+//            wait (1, 2, 4, 8 minutes; 2, 4, 8, 16 where the card cannot be measured), ten quiet minutes forget it. Never for ever: a
+//            computer that was only busy for a while (the game beside it) gets its sharp picture back
+const DYN = { k: 1, t: 0, ema: 17, down: 0, steps: [1, 0.75, 0.5], hold: 0, gpu: 0, lag: 0, up: 0, wait: 0 };
+const dynDown = now => { const i = DYN.steps.indexOf(DYN.k); if (i >= DYN.steps.length - 1) return false; const m = DYN.gpu > 0 ? 60000 : 120000;
+  if (DYN.up && now - DYN.up < 60000) DYN.wait = Math.min(m * 8, Math.max(m, DYN.wait * 2)); else if (now - Math.max(DYN.up, DYN.down) > 600000) DYN.wait = 0;
+  DYN.k = DYN.steps[i + 1]; DYN.t = DYN.down = now; prApply(); return true; };
+const dynHeld = now => now < DYN.hold || (typeof PREP !== "undefined" && PREP.on);
+// the screen's own rhythm (ms between two ticks) and the frame time to expect from it: frames are drawn at most about 60 a second, on every
+// tick or every second, third... one (frame() in 24-loop.js). A 75 Hz screen drew every second tick (38 a second), which looked like a slow card:
+// the sharpness went down to half and never came back, on any computer
+const RAF = { last: 0, a: [], tick: 1000 / 60, step: 1000 / 60 }, PACE_SLACK = 4;
+// how many ticks of this screen make one frame of about gap ms. The loop waits by the same count, so what is expected is what happens on every screen
+const paceTicks = gap => Math.max(1, Math.ceil((gap - PACE_SLACK) / RAF.tick - 0.02));
+function rafTick(now) {
+  const d = now - RAF.last; RAF.last = now; if (d < 2 || d > 60) return;
+  RAF.a.push(d); if (RAF.a.length < 90) return;
+  RAF.a.sort((x, y) => x - y); RAF.tick = RAF.a[22] < 21.5 ? RAF.a[22] : 1000 / 60; RAF.a.length = 0;  // a slow computer skips ticks: the quicker quarter tells the rhythm (48 and 50 Hz are real screens, slower than that is a slow computer)
+  RAF.step = RAF.tick * paceTicks(1000 / 60);
+}
 // video memory guard: the 3D view never uses more than a 4K screen's worth of pixels, and anti-aliasing samples are
 // halved until the drawing buffers fit in about 200 MB (High/Ultra at 2× sharpness could ask for close to 1 GB)
 function prApply(resize = true) {
@@ -68,11 +91,18 @@ function prApply(resize = true) {
 }
 function dynTick(ft, now) {                         // called for frames drawn at full pace (the visitor is moving things)
   if (ft > 250) return;                                              // a tab switch or a hitch, not a trend
-  DYN.ema += (ft - DYN.ema) * 0.1;
+  if (dynHeld(now)) { DYN.ema = RAF.step; DYN.lag = 0; return; }
+  DYN.ema += (Math.min(ft, RAF.step * 3) - DYN.ema) * 0.1; DYN.lag += (FENCE.lag - DYN.lag) * 0.1;
   if (now - DYN.t < 4000) return;
-  const i = DYN.steps.indexOf(DYN.k);
-  if (DYN.ema > 24 && i < DYN.steps.length - 1) { DYN.k = DYN.steps[i + 1]; DYN.t = DYN.down = now; prApply(); }
-  else if (DYN.ema < 17.5 && i > 0 && now - DYN.down > 20000) { DYN.k = DYN.steps[i - 1]; DYN.t = now; prApply(); }
+  if (DYN.ema > Math.max(24, RAF.step * 1.35)) {
+    if (DYN.gpu > 0 && DYN.gpu < 9 && DYN.lag < 12) return;          // the card has time left: the processor is slow, a coarser picture would not help
+    dynDown(now); return;
+  }
+  if (now - DYN.down < (DYN.wait || (DYN.gpu > 0 ? 20000 : 60000)) || DYN.ema > RAF.step + 1.5 || DYN.lag > 4) return;
+  if (DYN.k < 1) {                                                    // sharper again, in one step as far as the measured room goes (not measurable: one step)
+    const to = DYN.steps.find(s => s > DYN.k && (DYN.gpu > 0 ? DYN.gpu * (s / DYN.k) ** 2 < 10 : s < DYN.k + 0.3)); if (!to) return;
+    DYN.k = to; DYN.t = DYN.up = now; DYN.gpu = 0; prApply();
+  }
 }
 // v0.72.2 graphics card watchdog. Where the browser allows it (EXT_disjoint_timer_query_webgl2), GRAVITAS measures
 // how long the graphics card really spends on each 3D frame. Too long: background work stops at once and the 3D view
@@ -87,9 +117,10 @@ function gtPoll() {
   if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return;
   const bad = gl.getParameter(GT.ext.GPU_DISJOINT_EXT), ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
   gl.deleteQuery(q); GT.q = null; if (bad) return;
-  GT.ms = ms; const now = performance.now();
+  GT.ms = ms; const now = performance.now(); DYN.gpu = DYN.gpu > 0 ? DYN.gpu + (Math.min(ms, 60) - DYN.gpu) * 0.1 : ms;
+  GT.slow = ms > 45 ? (GT.slow || 0) + 1 : 0;                                    // one long frame (a shader, a big surface) is no reason for a coarser picture, three in a row are (two when they are very long)
   GT.k = ms > 30 ? Math.max(0.1, GT.k * 0.5) : Math.min(1, GT.k * 1.05);         // background work follows the card's real load
-  if (ms > 45) { WORK.scale = 0.05; const i = DYN.steps.indexOf(DYN.k); if (i < DYN.steps.length - 1 && now - DYN.t > 1000) { DYN.k = DYN.steps[i + 1]; DYN.t = DYN.down = now; prApply(); } }
+  if (ms > 45) { WORK.scale = 0.05; if (GT.slow >= (ms > 150 && !dynHeld(now) ? 2 : 3) && now - DYN.t > 1000) dynDown(now); }
   if (ms > 150) {
     GT.bad = GT.bad.filter(t => now - t < 10000); GT.bad.push(now);
     const order = ["low", "medium", "high", "ultra"], cur = order.find(k => PRESETS[k] === QUALITY);
@@ -122,13 +153,13 @@ function fencePush(now) {
   const gl = FENCE.gl; if (!gl || FENCE.q.length > 8) return;
   try { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) FENCE.q.push({ s, t: now }); } catch (e) { FENCE.gl = null; }
 }
-// the card needed more than 0.4 s for one frame: background work stops, the 3D view gets fewer pixels, and when it
+// the card needed more than 0.4 s for one frame: background work stops, the 3D view gets fewer pixels (from the second time on), and when it
 // happens three times in 15 seconds the quality steps down. Auto goes straight back to Low and stays there on this computer
 function fenceHit(now, ms) {
   WORK.scale = 0.05; WORK.hold = Math.max(WORK.hold, now + 1500);
   if (typeof S === "undefined" || !S || now < (FENCE.calm || 0)) return;   // loading a system or the 3D view is allowed a long frame
-  const i = DYN.steps.indexOf(DYN.k); if (!MAPMODE && i < DYN.steps.length - 1 && now - DYN.t > 1000) { DYN.k = DYN.steps[i + 1]; DYN.t = DYN.down = now; prApply(); }
   FENCE.hits = FENCE.hits.filter(t => now - t < 15000); FENCE.hits.push(now);
+  if (!MAPMODE && now - DYN.t > 1000 && (ms > 1000 || FENCE.hits.length > 1)) dynDown(now);   // one single hitch is no reason for a coarser picture
   const order = ["low", "medium", "high", "ultra"], cur = order.find(k => PRESETS[k] === QUALITY);
   if (cur === "low") return;
   if (QAUTO.on) { QAUTO.tried = true; QAUTO.t = now; autoCap(ms > 1000 || FENCE.hits.length >= 2); FENCE.hits = []; setQuality("low", false, true); gpuNote("lowered"); }
@@ -150,7 +181,7 @@ function qautoTick(now) {
   if (atLow && !QAUTO.tried && !SOFT_GL && !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !autoCap(false)) {
     // v0.78.1: Medium is tried only when the card had room to spare all along (no frame waited on it), never during a load
     const room = FENCE.maxLag < 40 && !document.getElementById("prep3d")?.classList.contains("on"); FENCE.maxLag = 0;
-    QAUTO.good = FPS >= 45 && room ? QAUTO.good + 1 : 0;
+    QAUTO.good = FPS >= Math.min(45, 850 / RAF.step) && room ? QAUTO.good + 1 : 0;
     if (QAUTO.good >= 4) { QAUTO.tried = true; QAUTO.t = now; QAUTO.good = 0; setQuality("medium", false, true); }
   } else if (!atLow) {
     QAUTO.bad = FPS < 30 ? QAUTO.bad + 1 : 0;                        // v0.78.1: Medium must keep 30 fps, and 3 checks are enough
@@ -164,6 +195,7 @@ function setQuality(name, save, fromAuto) {
   document.body.classList.toggle("lowfx", QUALITY === PRESETS.low || QUALITY === PRESETS.medium);   // no blurred panels over the 3D view
   const qa = $("vQuality").querySelector('option[value="auto"]'); if (qa) qa.textContent = QAUTO.on ? `Auto (${name[0].toUpperCase() + name.slice(1)})` : "Auto (recommended)";
   WORK.scale = Math.min(WORK.scale, 0.25); WORK.hold = Math.max(WORK.hold, performance.now() + 800);
+  DYN.hold = performance.now() + 2500; DYN.gpu = 0; if (!fromAuto) DYN.wait = DYN.up = 0;
   prApply(false);
   composer.setSize(innerWidth, innerHeight);
   if (S) { bakeDisposeAll(); for (const b of S.bodies) if (b.type !== "Star") bodyFlat(b); skyBuild(S.sys.coords);

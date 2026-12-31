@@ -27,7 +27,9 @@ function shortName(b, sys) { return b.name.toLowerCase().startsWith(sys.toLowerC
 function build(data) {
   const sys = data.system || data, list = sys.bodies || [];
   if (typeof stwSystem === "function") stwSystem();                 // v0.79: a station window of the old system closes
-  if (S) { S.group.traverse(o => { if (o.isCSS2DObject) o.element.remove(); }); S.group.removeFromParent(); bakeDisposeAll(); thumbForget();
+  if (S) { S.group.traverse(o => { if (o.isCSS2DObject) o.element.remove(); if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });   // the shapes leave the graphics card's memory (one that is used again is simply sent again)
+    for (const o of S.orbits) { o.geoT.dispose(); o.geoS.dispose(); }
+    S.group.removeFromParent(); bakeDisposeAll(); thumbForget();
     S.group.traverse(o => { if (o.material && o.material.uniforms) { const u = o.material.uniforms; for (const k of ["uTex", "uRingTex"]) if (u[k] && u[k].value && u[k].value.isDataTexture) u[k].value.dispose(); } }); }
   selected = null; focus = null; fly = null; $("info").style.display = "none";
   const byId = new Map(), parentOf = new Map(), children = new Map();
@@ -125,21 +127,21 @@ function build(data) {
         mesh.material.uniforms.uRingTex.value = strip.tex; b._ringStrip = strip;
         // seen exactly edge-on a flat ring has no area and vanishes; in the game it still shows as a thin line.
         // A few faint circles in the ring plane draw that line; they only fade in within ~3° of edge-on.
-        const edgeMat = new THREE.LineBasicMaterial({ color: 0xe6d6bd, transparent: true, opacity: 0, depthWrite: false });
+        const edgeMat = segMaterial({ color: 0xe6d6bd, opacity: 0 });
         ex.ringEdge = [];
         for (const r of b.rings) for (let j = 0; j <= 4; j++) {
-          const rad = (r.innerRadius + (r.outerRadius - r.innerRadius) * j / 4) / 1e6, pts = [];
-          for (let a = 0; a < 192; a++) pts.push(new THREE.Vector3(Math.cos(a / 192 * 2 * Math.PI) * rad, 0, Math.sin(a / 192 * 2 * Math.PI) * rad));
-          const loop = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), edgeMat); loop.visible = false; tilt.add(loop); ex.ringEdge.push(loop);
+          const rad = (r.innerRadius + (r.outerRadius - r.innerRadius) * j / 4) / 1e6, pts = new Float32Array(193 * 3);
+          for (let a = 0; a <= 192; a++) pts.set([Math.cos(a / 192 * 2 * Math.PI) * rad, 0, Math.sin(a / 192 * 2 * Math.PI) * rad], a * 3);
+          const loop = segMesh(segGeo(pts), edgeMat); loop.visible = false; tilt.add(loop); ex.ringEdge.push(loop);
         }
         ex.ringEdgeMat = edgeMat;
         mesh.material.uniforms.uRing.value.set(inner, outer, 0.92, 1); b._ringIn = inner; b._ringOut = outer;
       }
     }
-    mesh.userData.body = b; tilt.add(mesh);
+    mesh.userData.body = b; mesh.renderOrder = -5; tilt.add(mesh);
     const div = document.createElement("div");
     div.className = "label" + (isStar ? " star" : "") + (b.isLandable ? " land" : "") + (hasAtm(b) ? " atm" : "");
-    div.innerHTML = `<div class="in"><div class="row"><span class="dot"></span><span class="nm">${shortName(b, sys.name)}</span>${badges(b)}</div><div class="det">${detailLine(b)}</div><div class="sh"></div></div>`;
+    div.innerHTML = `<div class="in"><div class="row"><span class="dot"></span><span class="nm">${esc(shortName(b, sys.name))}</span>${badges(b)}</div><div class="det">${detailLine(b)}</div><div class="sh"></div></div>`;
     div.addEventListener("click", e => { e.stopPropagation(); select(b, false); });
     div.addEventListener("dblclick", e => { e.stopPropagation(); select(b, true); });
     const label = new CSS2DObject(div); obj.add(label);
@@ -161,24 +163,19 @@ function build(data) {
   for (const [id] of parentOf) {
     const b = byId.get(id);
     if (!b || b.semiMajorAxis == null || !placeable(id)) continue;
-    const pts = [], spts = [], par = byId.get(parentOf.get(id));
-    for (let k = 0; k <= 360; k++) {
-      const p = relPos(b, 0, (k / 360) * 2 * Math.PI);
-      pts.push(p.x, p.z, -p.y); spts.push(0, 0, 0);       // stylised shape filled by rebuildStylOrbits once S exists
-    }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    const geoS = new THREE.BufferGeometry(); geoS.setAttribute("position", new THREE.Float32BufferAttribute(spts, 3));
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: b.type === "Barycentre" ? 0x6a5aa0 : 0x6ae8ff, transparent: true, opacity: b.type === "Barycentre" ? 0.25 : 0.4 }));
-    line.frustumCulled = false; group.add(line);
-    orbits.push({ b, line, geoT: geo, geoS, parent: parentOf.get(id) });
+    const pts = new Float64Array(361 * 3);
+    for (let k = 0; k <= 360; k++) { const p = relPos(b, 0, (k / 360) * 2 * Math.PI); pts.set([p.x, p.z, -p.y], k * 3); }
+    const geo = segGeo(Float32Array.from(pts)), geoS = segGeo(new Float32Array(361 * 3));       // stylised shape filled by rebuildStylOrbits once S exists
+    const line = segMesh(geo, segMaterial({ color: b.type === "Barycentre" ? 0x6a5aa0 : 0x6ae8ff, opacity: b.type === "Barycentre" ? 0.25 : 0.4 }));
+    group.add(line);
+    orbits.push({ b, line, geoT: geo, geoS, ptsT: pts, at: new THREE.Vector3(), parent: parentOf.get(id) });
   }
   if (S) { [S.gridT, S.gridS].forEach(g => { scene.remove(g.mesh); g.mesh.geometry.dispose(); }); }
-  const shadowGeo = new THREE.BufferGeometry(); shadowGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(32 * 6), 3)); shadowGeo.setDrawRange(0, 0);
-  const shadowLines = new THREE.LineSegments(shadowGeo, new THREE.LineBasicMaterial({ color: 0xd95926, transparent: true, opacity: 0.85, depthTest: false }));
-  shadowLines.frustumCulled = false; shadowLines.renderOrder = 6; group.add(shadowLines);
-  const dropGeo = new THREE.BufferGeometry(); dropGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(256 * 6), 3)); dropGeo.setDrawRange(0, 0);
-  const dropLines = new THREE.LineSegments(dropGeo, new THREE.LineBasicMaterial({ color: 0x6ae8ff, transparent: true, opacity: 0.35 }));
-  dropLines.frustumCulled = false; group.add(dropLines);
+  const shadowGeo = segGeo(new Float32Array(32 * 6), true); shadowGeo.instanceCount = 0;
+  const shadowLines = segMesh(shadowGeo, segMaterial({ color: 0xd95926, opacity: 0.85, depthTest: false }));
+  shadowLines.renderOrder = 6; group.add(shadowLines);
+  const dropGeo = segGeo(new Float32Array(256 * 6), true); dropGeo.instanceCount = 0;
+  const dropLines = segMesh(dropGeo, segMaterial({ color: 0x6ae8ff, opacity: 0.35 })); group.add(dropLines);
   skyBuild(sys.coords);
   S = { belts, dropGeo, sys, byId, parentOf, children, bodies, orbits, group, unplaced, stars: bodies.filter(b => b.type === "Star"), world: new Map(), disp: new Map(), shadowGeo };
   S.main = S.stars.find(s => s.mainStar) || S.stars[0];

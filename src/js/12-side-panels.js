@@ -7,7 +7,7 @@ function renderList() {
       seen.add(id);
       const d = document.createElement("div");
       d.className = "item"; d.style.paddingLeft = 6 + depth * 12 + "px";
-      d.innerHTML = `${shortName(b, S.sys.name)}${badges(b)}<span class="t">${(b.subType || b.type || "").replace(" Star", "").replace("gas giant", "GG")}</span>`;
+      d.innerHTML = `${esc(shortName(b, S.sys.name))}${badges(b)}<span class="t">${esc((b.subType || b.type || "").replace(" Star", "").replace("gas giant", "GG"))}</span>`;
       d.onclick = () => select(b, true); b._item = d; el.appendChild(d);
       for (const B of (S.belts || []).filter(x => x.b === b)) {           // v0.62: a star's asteroid belts get their own row
         const e = document.createElement("div"); e.className = "item beltItem"; e.style.paddingLeft = 6 + (depth + 1) * 12 + "px";

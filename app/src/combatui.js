@@ -250,6 +250,11 @@
     renders.push(function () { st.textContent = !info.on ? tr("combat.state.off") : info.error ? info.error : tr("combat.state.on", { shown: info.shown || 0, windows: info.windows || 0 }); });
   }
 
+  /** a note that says what stays on this PC. In the menu over the game it gets one more sentence while Second Screen is on (the window does that by itself, app.js t()) */
+  function stays(c, key) {
+    var n = mk("p", "note", tr(key)); c.appendChild(n);
+    if (inMenu) renders.push(function () { var s = tr(key) + (info.shares ? " " + tr("ss.near") : ""); if (n.textContent !== s) n.textContent = s; });
+  }
   var SEC = {
     /** the mode switch */
     modes: function (p) {
@@ -588,7 +593,7 @@
       });
     },
     /** 0.9.81 (Burak, 9 Dec): what Local Instance reads, as the Debrief and PVP pages say what they read (PRIVACY.md says it in full) */
-    liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); c.appendChild(mk("p", "note", tr("li.info2"))); },
+    liinfo: function (p) { var c = card("li.info.h", p); c.appendChild(mk("p", "note", tr("li.info"))); stays(c, "li.info2"); },
     /** 0.9.81 (Burak, 9 Dec), the app's On Foot page: one card with the mode's switch and what it does today. The GRAVITAS menu's
      *  On Foot tab shows the same card. */
     footapp: function (p) {
@@ -744,7 +749,7 @@
     /** the PVP page: the mode switch, the two options, where the files are */
     pvpmode: function (p) {
       var c = card("pvp.mode.h", p);
-      c.appendChild(mk("p", "note", tr("pvp.privacy")));
+      stays(c, "pvp.privacy");
       pvpRows(c);
       var b = tip(mk("button", "btn", tr("pvp.folder")), "tip.pvp.folder"); b.onclick = function () { if (invoke) invoke("pvp_folder"); };
       c.appendChild(b); c.appendChild(mk("p", "note", tr("pvp.where")));
@@ -754,7 +759,7 @@
     pvpapp: function (p) {
       var c = card(null, p);
       pvpRows(c);
-      c.appendChild(mk("p", "note", tr("pvp.privacy")));
+      stays(c, "pvp.privacy");
       var b = tip(mk("button", "btn", tr("pvp.folder")), "tip.pvp.folder"); b.type = "button"; b.onclick = function () { if (invoke) invoke("pvp_folder"); };
       c.appendChild(row(tr("pvp.files"), b, tr("pvp.files.d")));
     },
@@ -874,7 +879,7 @@
     /** the Thargoid page: what is recorded for now (the mode itself is being built) */
     threc: function (p) {
       var c = card("menu.th.h", p);
-      c.appendChild(mk("p", "note", tr("menu.th.rec")));
+      stays(c, "menu.th.rec");
       c.appendChild(mk("p", "note", tr("menu.th.path")));
     },
     soon: function (p, key) { var c = card(null, p); c.appendChild(mk("h2", null, tr(key || "menu.soon"))); c.appendChild(mk("p", "note", tr("menu.mode.soon.d"))); }

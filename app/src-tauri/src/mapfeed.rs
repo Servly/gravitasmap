@@ -257,6 +257,12 @@ fn send_file(w: &tauri::WebviewWindow, f: &str, p: &Path) -> bool {
     true
 }
 
+/// Second Screen: a line over the map while the gaming PC does not answer, so old data never looks live. `text` has {time}, the page writes its own clock there.
+/// An empty text takes the line away.
+fn say_cut(w: &tauri::WebviewWindow, text: &str, at: i64) {
+    let _ = w.eval(&format!("(function(t,s){{var e=document.getElementById('gv-ss-cut');if(!t){{if(e)e.remove();return}}if(!document.body)return;if(!e){{e=document.createElement('div');e.id='gv-ss-cut';e.setAttribute('role','status');e.style.cssText='position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;max-width:calc(100vw - 32px);box-sizing:border-box;padding:9px 14px;border-radius:12px;background:#2a1a08;border:1px solid #ffcc66;color:#ffe3ac;font:600 13px/1.4 system-ui,sans-serif;pointer-events:none;text-align:center';document.body.appendChild(e)}}var d=new Date(s*1000);e.textContent=t.replace('{{time}}',s?(d.toDateString()===new Date().toDateString()?'':d.toLocaleDateString()+' ')+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2):'?')}})({},{at})", js_str(text)));
+}
+
 pub fn start(app: AppHandle) {
     std::thread::Builder::new()
         .name("GRAVITAS map feed".into())
@@ -273,15 +279,20 @@ pub fn start(app: AppHandle) {
             let mut sl_code = false;
             let mut sl_open_until: Option<Instant> = None;
             let mut tr: Option<(String, crate::i18n::I18n)> = None;
+            let mut far = crate::second::is_screen();
+            let mut past_seen = 0u64;
+            let mut cut_told = 0i64; // Second Screen: the time the map's line shows (0: no line)
             loop {
                 std::thread::sleep(Duration::from_millis(1000));
-                let Some(w) = app.get_webview_window("mapsite") else { feed = None; path = None; resend_at = None; sl_rev = 0; sl_code = false; continue }; // (no map window: nothing is read, nothing is kept)
+                let Some(w) = app.get_webview_window("mapsite") else { feed = None; path = None; resend_at = None; sl_rev = 0; sl_code = false; cut_told = 0; far = crate::second::is_screen(); continue }; // (no map window: nothing is read, nothing is kept)
                 {
                     let lang = crate::live::LANG.lock().map(|l| l.clone()).unwrap_or_default();
                     if tr.as_ref().map(|t| t.0 != lang).unwrap_or(true) { tr = Some((lang.clone(), crate::i18n::I18n::new(&lang))); sl_rev = 0; }
                 }
                 if let Some((_, t)) = tr.as_ref() {
-                    if let Some((rev, open, view)) = crate::slingshot::map_view(sl_rev, t) {
+                    // (on a second screen: the gaming PC's route, and nothing of this PC's own)
+                    let view = if crate::second::is_screen() { let open = crate::slingshot::map_wanted(); if open { sl_rev = 0; } crate::second::gate::map_view(sl_rev).map(|(r, v)| (r, open, v)) } else { crate::slingshot::map_view(sl_rev, t) };
+                    if let Some((rev, open, view)) = view {
                         sl_rev = rev;
                         if open { sl_open_until = Some(Instant::now() + Duration::from_secs(10)); }
                         // (no route and nothing sent yet: the page is left alone)
@@ -296,7 +307,21 @@ pub fn start(app: AppHandle) {
                         }
                     }
                 }
-                let Some(dir) = journal::saved_games() else { continue };
+                {
+                    let (link, at) = crate::second::line();
+                    let now = if link == 2 { at.max(1) } else { 0 };
+                    if now != cut_told { cut_told = now; say_cut(&w, &if now > 0 { tr.as_ref().map(|t| t.1.t("ss.map.cut", &[])).unwrap_or_default() } else { String::new() }, if at > 1 { at } else { 0 }); }
+                }
+                let dir = crate::second::map_folder(journal::saved_games);
+                // SECOND SCREEN began or ended: the map must not go on showing where the other PC is. The page begins again
+                let screen = crate::second::is_screen();
+                if std::mem::replace(&mut far, screen) != screen || (screen && dir.is_none() && feed.is_some()) {
+                    (feed, path) = (None, None);
+                    (sl_rev, sl_code, cut_told) = (0, false, 0);
+                    let _ = w.eval("location.reload()");
+                    continue;
+                }
+                let Some(dir) = dir else { continue };
                 if path.is_none() || listed.elapsed() >= RELIST {
                     listed = Instant::now();
                     let n = newest(&dir);
@@ -304,7 +329,9 @@ pub fn start(app: AppHandle) {
                 }
                 let Some(p) = path.clone() else { continue };
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let past = crate::second::past_to();
                 if feed.as_ref().map(|f| f.name != name).unwrap_or(true) {
+                    past_seen = past;
                     // the window just opened, or the game started a new Journal
                     let Some(f) = open_feed(&p) else { path = None; continue };
                     send_journal(&w, &f.name, &f.acc, true);
@@ -313,8 +340,11 @@ pub fn start(app: AppHandle) {
                     feed = Some(f);
                     continue;
                 }
+                // SECOND SCREEN: lines missed while the line was cut are the past: they are held until all are here, then the page gets the whole file anew (as it does when
+                // it opens), so it does not fly through every jump of them. 0 on a gaming PC, always
+                if past != past_seen && past != crate::g2g::recv::PAST { feed = None; continue; }
                 let Some(f) = feed.as_mut() else { continue };
-                match advance(f, &p) {
+                match if past == crate::g2g::recv::PAST { Step::Nothing } else { advance(f, &p) } {
                     Step::Again => { feed = None; continue; }
                     Step::Add(add) if !add.is_empty() => send_journal(&w, &f.name, &add, false),
                     _ => {}
@@ -331,7 +361,7 @@ pub fn start(app: AppHandle) {
                 if loaded != loaded_seen { loaded_seen = loaded; if loaded.is_some() { resend_at = Some(Instant::now() + Duration::from_millis(1500)); } }
                 if resend_at.map(|t| Instant::now() >= t).unwrap_or(false) {
                     resend_at = None;
-                    sl_rev = 0; sl_code = false;
+                    sl_rev = 0; sl_code = false; cut_told = 0;
                     send_journal(&w, &f.name, &f.acc, true);
                     send_file(&w, "Status.json", &sp);
                     send_file(&w, "NavRoute.json", &rp);

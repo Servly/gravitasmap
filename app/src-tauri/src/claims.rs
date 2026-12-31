@@ -7,7 +7,11 @@ use crate::pyval::{float_or0, int_or0, lower_str, round, round_div, str_or_empty
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+
+/// which Journals are read and which are still to be read (bonds.rs uses it too)
+#[path = "older.rs"]
+pub(crate) mod older;
+use older::{Ask, Disk, Got, Page, Past, Seen, Who};
 
 pub const BONUS: f64 = 1.075;
 const DUST: i64 = 5; // a balance this small after a cash-in is a rounding leftover, not a bounty
@@ -15,6 +19,12 @@ const MATCH: f64 = 0.03; // an unnamed cash-in belongs to the faction whose bala
 
 const EVENTS: &[&str] = &["Bounty", "RedeemVoucher", "Died", "WingJoin", "WingAdd", "WingLeave", "Docked"];
 const MONEY: &[&str] = &["Bounty", "RedeemVoucher"];
+/// what a death leaves as it is: your wing and where you are docked
+const STATE: &[&str] = &["WingJoin", "WingAdd", "WingLeave", "Docked"];
+
+fn is(e: &Value, evs: &[&str]) -> bool {
+    e.get("event").and_then(Value::as_str).is_some_and(|ev| evs.contains(&ev))
+}
 
 type Map = IndexMap<String, i64>;
 
@@ -238,11 +248,16 @@ fn has(line: &[u8], pat: &[u8]) -> bool {
 }
 
 /// The Bounty, RedeemVoucher, Died, Wing and Docked lines of one Journal, in order, and whose they are: (CMDR, legacy game).
-pub(crate) fn events_of(path: &Path) -> (Vec<Value>, (Option<String>, Option<bool>)) {
+#[cfg(test)]
+pub(crate) fn events_of(path: &Path) -> (Vec<Value>, Who) {
+    read_events(path).unwrap_or_default()
+}
+
+fn read_events(path: &Path) -> std::io::Result<(Vec<Value>, Who)> {
     let mut out = Vec::new();
-    let (mut cmdr, mut legacy): (Option<String>, Option<bool>) = (None, None);
-    if crate::journal::too_big(path) { return (out, (cmdr, legacy)); }
-    let Ok(bytes) = std::fs::read(path) else { return (out, (cmdr, legacy)) };
+    let (mut cmdr, mut legacy): Who = (None, None);
+    if crate::journal::too_big(path) { return Ok((out, (cmdr, legacy))); }
+    let bytes = std::fs::read(path)?;
     let tags: Vec<Vec<u8>> = EVENTS.iter().map(|n| format!("\"{n}\"").into_bytes()).collect();
     for ln in bytes.split_inclusive(|b| *b == b'\n') {
         if ln.len() > 1_000_000 { continue; } // (not a Journal line)
@@ -255,65 +270,74 @@ pub(crate) fn events_of(path: &Path) -> (Vec<Value>, (Option<String>, Option<boo
                 out.push(e);
             } else if ev == "Fileheader" && legacy.is_none() {
                 let gv = str_or_empty(e.get("gameversion"));
-                legacy = Some(matches!(gv.split('.').next().unwrap_or(""), "1" | "2" | "3"));
-            } else if (ev == "Commander" || ev == "LoadGame") && cmdr.is_none() && truthy(e.get("Name")) {
-                cmdr = Some(str_or_empty(e.get("Name")));
+                legacy = Some(older::is_legacy(&gv));
+            } else if cmdr.is_none() && !older::name_in(&e).is_empty() {
+                cmdr = Some(older::name_in(&e).to_string());
             }
         }
     }
-    (out, (cmdr, legacy))
+    Ok((out, older::who_is(cmdr, legacy)))
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
-        (Ok(x), Ok(y)) => x == y,
-        _ => a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase(),
-    }
+/// The older Journals' lines Claims needs, for older.rs: from the last death on, `ask.upto` (the newest Journal, the live feed's) left out.
+fn read_older(ask: &Ask) -> Result<Got, String> {
+    since_death(&ask.files()?, Some(&ask.upto), ask.mine.clone(), &mut Disk::new(ask.kind, ask.quiet))
 }
 
-/// The lines of every Journal in `folder` (but `skip`) since the last death, oldest first; whether a death was found (else: everything
-/// ever written); and that death's own timestamp ("" if none).
-pub fn events_since_death(folder: &Path, skip: Option<&Path>) -> (Vec<Value>, bool, String) {
-    // newest first, by FILE NAME (the same order everywhere: journal::name_key). The modified time is not trusted: an antivirus touches old files.
-    let mut files: Vec<PathBuf> = crate::journal::journal_files(folder);
-    files.reverse();
-    let mut kept: Vec<Vec<Value>> = Vec::new();
-    let (mut found, mut died_ts) = (false, String::new());
-    let mut mine: Option<(Option<String>, Option<bool>)> = None; // (CMDR, legacy) of the newest Journal: another CMDR's are left out
-    for p in &files {
-        let same = skip.map(|s| same_file(p, s)).unwrap_or(false);
-        let (ev, who) = events_of(p);
+/// Tests: the lines of every Journal in `folder` (but `newest`) since the last death, oldest first; whether a death was found (else: everything ever written); and that
+/// death's own timestamp ("" if none).
+#[cfg(test)]
+pub fn events_since_death(folder: &Path, newest: Option<&Path>) -> (Vec<Value>, bool, String) {
+    let files: Vec<PathBuf> = crate::journal::journal_files(folder).into_iter().filter(|p| newest != Some(p.as_path())).collect();
+    let g = since_death(&files, newest, None, &mut Disk::new("claims", false)).unwrap();
+    let (died, lines): (Vec<Value>, Vec<Value>) = g.pages.into_iter().flat_map(|p| p.lines).partition(|e| is(e, &["Died"]));
+    (lines, g.died_in.is_some(), died.last().map(|e| str_or_empty(e.get("timestamp"))).unwrap_or_default())
+}
+
+/// The lines of `files` (oldest first) from the last death on, a page for each Journal. `newest` comes after them: it is looked at, its lines are not taken.
+/// `mine`: whose Journals count, else the CMDR of the newest one that names one (another CMDR's give an empty page).
+fn since_death(files: &[PathBuf], newest: Option<&Path>, mut mine: Option<Who>, disk: &mut Disk) -> Result<Got, String> {
+    let mut g = Got::default();
+    // (claims_fix) the wing and station lines before the death stay: a death does not take you out of your wing, only the money goes.
+    // They are marked "_pre" so that Claims skips them while the flag is off (the old plugin lost the wing state here).
+    let state = |v: Vec<Value>| v.into_iter().filter(|e| is(e, STATE)).map(|mut e| { e["_pre"] = Value::Bool(true); e }).collect::<Vec<Value>>();
+    // newest first, by FILE NAME (the same order everywhere: journal::name_key). The modified time is not trusted: other programs touch old files.
+    for (same, p) in newest.map(|p| (true, p)).into_iter().chain(files.iter().rev().map(|p| (false, p.as_path()))) {
+        if g.died_in.as_ref().is_some_and(|d| !older::same_start(d, p)) {
+            break;
+        }
+        let (mut lines, who) = match disk.read(p, read_events)? {
+            Seen::Read(v) => v,
+            Seen::Held if !same => {
+                g.pages.push(Page::new(p));
+                continue;
+            }
+            _ => continue,
+        };
         if mine.is_none() && who.0.is_some() {
             mine = Some(who.clone());
         }
-        if let Some(m) = &mine {
-            if who.0.is_some() && &who != m {
-                continue;
-            }
+        if who.0.is_some() && mine.as_ref() != Some(&who) {
+            lines.clear();
         }
-        let died: Vec<usize> = ev.iter().enumerate().filter(|(_, e)| e.get("event").and_then(Value::as_str) == Some("Died")).map(|(i, _)| i).collect();
+        if g.died_in.is_some() {
+            lines = state(lines); // (the .01 of the start he died in)
+        } else if let Some(i) = lines.iter().rposition(|e| is(e, &["Died"])) {
+            // (a death in the newest Journal, whose lines are the live feed's, stops the search too)
+            g.died_in = Some(p.to_path_buf());
+            let after = lines.split_off(i);
+            lines = state(lines);
+            lines.extend(after);
+        }
         if same {
-            // the newest Journal is skipped (the live feed owns it) but a death IN it still stops the search
-            if let Some(&last) = died.last() {
-                found = true;
-                died_ts = str_or_empty(ev[last].get("timestamp"));
-                break;
-            }
-            continue;
+            g.newest = who;
+        } else {
+            g.pages.push(Page::read(p, who, lines));
         }
-        if let Some(&last) = died.last() {
-            // (claims_fix) the wing and station lines before the death stay: a death does not take you out of your wing, only the money goes.
-            // They are marked "_pre" so that Claims skips them while the flag is off (the old plugin lost the wing state here).
-            let mut after: Vec<Value> = ev[..last].iter().filter(|e| matches!(e.get("event").and_then(Value::as_str), Some("WingJoin" | "WingAdd" | "WingLeave" | "Docked"))).cloned().map(|mut e| { e["_pre"] = Value::Bool(true); e }).collect();
-            after.extend_from_slice(&ev[last + 1..]);
-            kept.push(after);
-            found = true;
-            died_ts = str_or_empty(ev[last].get("timestamp"));
-            break;
-        }
-        kept.push(ev);
     }
-    (kept.into_iter().rev().flatten().collect(), found, died_ts)
+    g.pages.reverse();
+    g.who = mine;
+    Ok(g)
 }
 
 // ------------------------------------------------------------------------------------------------ Claims
@@ -343,19 +367,14 @@ pub fn local_hhmm(base: &str) -> String {
     format!("{:02}:{:02}", local.wHour, local.wMinute)
 }
 
-type Pending = Arc<Mutex<Option<(Vec<Value>, bool, String)>>>;
-
 /// The older Journals (read once, on a thread of their own) and everything since, replayed in order.
 #[derive(Default)]
 pub struct Claims {
-    old: Option<Vec<Value>>,
+    past: Past,
     pub base: String, // Ctrl+Shift+F12's line: a Journal timestamp, money lines up to it are not counted
     pub died_ts: String,
-    died_now: bool,
+    died_now: bool, // in the newest Journal: nothing older matters
     rev: u64,
-    thread_started: bool,
-    pending: Option<Pending>,
-    events: Vec<Value>,
     crev: Option<u64>,
     combined: Option<Owed>,
     dedupe: bool,
@@ -370,44 +389,26 @@ impl Claims {
         Claims::default()
     }
 
+    /// Told at every look which Journal is the newest one, before its lines are fed: the Journals before it are read in the background (older.rs).
     pub fn start(&mut self, folder: Option<&Path>, newest: Option<&Path>) {
-        if self.thread_started {
-            return;
+        if self.past.start(folder, newest, "claims", read_older) {
+            self.changed();
         }
-        let Some(folder) = folder else {
-            // (no game folder: only what comes from now on)
-            if self.old.is_none() {
-                self.old = Some(Vec::new());
-                self.rev += 1;
-            }
-            return;
-        };
-        self.thread_started = true;
-        let slot: Pending = Arc::new(Mutex::new(None));
-        let (s2, f, n) = (slot.clone(), folder.to_path_buf(), newest.map(Path::to_path_buf));
-        std::thread::Builder::new()
-            .name("GRAVITAS claims".into())
-            .spawn(move || {
-                let r = events_since_death(&f, n.as_deref());
-                if let Ok(mut g) = s2.lock() {
-                    *g = Some(r);
-                }
-            })
-            .ok();
-        self.pending = Some(slot);
     }
 
     /// Takes what the thread found, once it has found it.
     fn poll(&mut self) {
-        let done = self.pending.as_ref().and_then(|p| p.lock().ok().and_then(|mut g| g.take()));
-        if let Some((events, _, died_ts)) = done {
-            if died_ts > self.died_ts {
-                self.died_ts = died_ts;
-            }
-            self.old = Some(events);
-            self.rev += 1;
-            self.pending = None;
+        if self.past.step() {
+            self.changed();
         }
+    }
+
+    /// The older lines changed, or another Journal is the newest one: the last death is looked for again.
+    fn changed(&mut self) {
+        let last = |v: &[Value]| v.iter().rfind(|e| is(e, &["Died"])).map(|e| str_or_empty(e.get("timestamp")));
+        self.died_now = last(&self.past.now).is_some();
+        self.died_ts = self.past.parts().filter_map(|(_, v)| last(v)).max().unwrap_or_default();
+        self.rev += 1;
     }
 
     /// Tests: waits for the older Journals.
@@ -415,7 +416,7 @@ impl Claims {
     pub fn wait_for_old(&mut self) {
         for _ in 0..4000 {
             self.poll();
-            if self.pending.is_none() {
+            if self.past.settled() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -439,11 +440,14 @@ impl Claims {
     }
 
     pub fn feed(&mut self, e: &Value) {
+        if self.past.note(e) {
+            self.changed(); // (another CMDR than the older Journals were read for)
+        }
         let ev = e.get("event").and_then(Value::as_str).unwrap_or("");
         if !EVENTS.contains(&ev) {
             return;
         }
-        self.events.push(e.clone());
+        self.past.now.push(e.clone());
         if ev == "Died" {
             self.died_now = true;
             let ts = str_or_empty(e.get("timestamp"));
@@ -464,36 +468,46 @@ impl Claims {
                 // times, not text (an offset or a fraction of a second), the text only when one of them does not parse
                 match (crate::host::parse_ts(&ts), base_t) { (Some(t), Some(b)) => t > b, _ => ts > base }
             };
-            let fix = self.fix;
             let mut o = Owed::new();
             o.dedupe = self.dedupe;
-            o.fix = fix;
-            let mut today: &[Value] = &self.events;
-            if self.died_now {
-                // today's own Died already cleared everything from that point on - the older Journals never mattered again
-                let died = today.iter().rposition(|e| e.get("event").and_then(Value::as_str) == Some("Died")).unwrap_or(0);
-                if fix {
-                    // (claims_fix) a death does not take you out of your wing: the wing and station state before it carries on, money does not
-                    for e in &today[..died] {
-                        if matches!(e.get("event").and_then(Value::as_str), Some("WingJoin" | "WingAdd" | "WingLeave" | "Docked")) {
+            o.fix = self.fix;
+            if self.fix {
+                let last = self.past.parts().count() - 1;
+                for (i, (fresh, lines)) in self.past.parts().enumerate() {
+                    if fresh {
+                        o.in_wing = false; // (nobody is in a wing as the game starts, also when the last start ended in one; a Journal that goes on in its .02 goes on in the wing)
+                    }
+                    if fresh && i == last {
+                        o.station = None; // (the newest one starts this replay-order state fresh)
+                    }
+                    for e in lines {
+                        if is(e, &["Died"]) {
+                            o.cashed.clear(); // (the money goes, the wing and the station stay)
+                        }
+                        if counts(e) {
                             o.feed(e);
                         }
                     }
                 }
-                today = &today[died + 1..];
             } else {
-                for e in self.old.iter().flatten() {
-                    if !fix && e.get("_pre").is_some() { continue; }
+                // the old plugin's rule: the wing goes on from one older Journal to the next, and today's starts without one
+                let today: &[Value] = &self.past.now;
+                let died = today.iter().rposition(|e| is(e, &["Died"]));
+                if died.is_none() {
+                    let older = self.past.parts().count() - 1;
+                    for e in self.past.parts().take(older).flat_map(|(_, v)| v) {
+                        if e.get("_pre").is_none() && counts(e) {
+                            o.feed(e);
+                        }
+                    }
+                    o.in_wing = false; // (today starts this replay-order state fresh)
+                    o.station = None;
+                }
+                // today's own Died already cleared everything from that point on: the older Journals never mattered again
+                for e in &today[died.map_or(0, |i| i + 1)..] {
                     if counts(e) {
                         o.feed(e);
                     }
-                }
-                o.in_wing = false; // (today starts this replay-order state fresh)
-                o.station = None;
-            }
-            for e in today {
-                if counts(e) {
-                    o.feed(e);
                 }
             }
             self.crev = Some(self.rev);
@@ -554,13 +568,15 @@ impl Claims {
     }
 
     /// (cr proven by the Journal, [(faction, cr)], the +7.5% wing bonus estimate, every cash-in, in a wing right now), or null while the
-    /// older Journals are still read.
+    /// older Journals are still read. Null too when that did not work yet: no number is made up, and it is tried again by itself (older.rs).
     pub fn view(&mut self) -> Value {
         self.poll();
-        if self.old.is_none() && !self.died_now {
+        if !self.past.ready() && !self.died_now {
             return Value::Null;
         }
-        let (nold, nlive, base, died) = (self.old.as_ref().map(Vec::len).unwrap_or(0), self.events.len(), self.base.clone(), self.died_ts.clone());
+        let nlive = self.past.now.len();
+        let nold = self.past.parts().map(|(_, v)| v.len()).sum::<usize>() - nlive;
+        let (base, died) = (self.base.clone(), self.died_ts.clone());
         let total = self.combined().total();
         // the evidence trail for a report ("Claims is wrong"): one line when the total changes, at most one per 5 s
         let due = self.logged.map(|(t, last)| total != last && t.elapsed() >= std::time::Duration::from_secs(5)).unwrap_or(true);

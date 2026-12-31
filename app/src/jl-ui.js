@@ -1,30 +1,35 @@
 "use strict";
-// GRAVITAS Detailed Logbook (the Journal library), part 4: the page.
-// Rust keeps the directory (one small record per Journal file) and answers questions; this page shows it. A question runs in Rust on a low-priority thread
-// (the directory rules volumes out first, the rest are read newest first, with a Stop) and this page asks for the numbers a few times a second.
-// Nothing is read until the player presses "Read all my Journal files" (after that the tab reads by itself when it is opened), nothing runs while it is hidden,
-// and a while after it was left Rust lets go of the volumes it held. The text box asks as you type (about 0.2 s after the last key, from two letters on).
-// The game's Journal files (and the folders the player adds) are only read: nothing is written, moved or deleted.
+// GRAVITAS Detailed Logbook (the Journal library), part 4: the ONE page. One search box, and under it every line of every Journal, newest first.
+// This file has the box (typed words, chips, suggestions, the game version), the start and loading cards, how far back, the folders, the calendar and the comparison of
+// two versions (panels behind buttons over the list), and who may ask when. The list and the answer of a question are jl-history.js's, what an answer adds up to is
+// jl-find.js's, the blocks of figures (merits) are jl-pages.js's.
+// Rust keeps the directory (one small record per Journal file) and answers the questions. Nothing is read until the player presses "Read all my Journal files" (after
+// that the tab reads by itself when it is opened), nothing runs while it is hidden, and a while after it was left Rust lets go of what it held.
+// The box asks as you type (about 0.2 s after the last key, from two letters on). The game's Journal files (and the folders the player adds) are only read.
 (function () {
-  var D = window.JLD, U = D.U, T = D.T, CAL = window.JLCAL, ROOM = window.JLROOM, JL = window.JL = {};
+  var D = window.JLD, U = D.U, T = D.T, CAL = window.JLCAL, ROOM = window.JLROOM, LIST = D.history, JL = window.JL = {};
   var $ = function (id) { return document.getElementById("jl" + id.charAt(0).toUpperCase() + id.slice(1)); }, REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var IDLE_AFTER = 120000, POLL_Q = 160, PULL_BUSY = 1000, PULL_CALM = 5000, PULL_LIVE = 1000;   // (PULL_LIVE: while Live is on, the counts follow the newest Journal within a second)
+  var IDLE_AFTER = 120000, PULL_BUSY = 1000, PULL_CALM = 5000, PULL_LIVE = 1000;   // (PULL_LIVE: while the reading room's Live is on or the calendar is open, the counts follow the newest Journal within a second)
   var el = {}, H = null, cur = "", tabOn = false, booted = false, inited = false, timer = 0, idleT = 0, pulling = false, pendingLib = null, hadData = false, firstShow = true, STILL = false;   // STILL: a refresh of what is already shown (the newest Journal grew): nothing slides or pops in again, it would look like a blink
   var DIR = { rev: 0, scanning: false, done: 0, total: 0, noFolder: false, bytes: 0, ms: 0, read: 0, err: "", got: false, enabled: null, folders: [], days: 0, older: 0 };
   var RANGES = [7, 30, 90, 182, 365, 0], RESET = false;   // how far back the library reads, in days (0: everything). RESET: another time was chosen, the page is made again as new once the look is over
-  var PAL = [], LV = { k: "lib" }, VER = -1, chips = [], QV = { active: false }, SC = null, sugg = [], dirSugg = [], sIdx = -1, sSeq = 0, sT = 0, SEL = null, shown = 24, resSort = "new", resShown = 40, curLens = "all", PA = -1, PB = -1;
+  var PAL = [], LV = { k: "lib" }, VER = -1, chips = [], QV = { active: false }, sugg = [], dirSugg = [], sIdx = -1, sSeq = 0, sT = 0, SEL = null, shown = 24, curLens = "all", PA = -1, PB = -1;
   var FILL = false, FILLD = false, FILLED = false, FILLAT = 0, CARDAT = 0, FILLT = 0, FILLS = 0, ASKED = false, LSIG = "", TOT = 0;   // FILL: the first read of the library is going on (a card in the middle of the page, nothing else drawn). FILLD: it is over and the card says so for a moment. FILLED: it has happened once. ASKED: the player asked for a look (Check for new files, a folder added or taken away). LSIG: the last finished look the side note knows. TOT: the side note's hide timer
   var HOLD_MIN = 700, CARD_MIN = 1200, CARD_AFTER = 400, BIGLOOK = 10;   // the card says "all read" for at least 0.7 s and shows for at least 1.2 s in all (a read that takes 0.2 s must not flash a card in and out); a tab that opens by itself shows the card only when the read takes longer than 0.4 s (and asks every 0.12 s at first, to know); a look that reads this many files or more is worth a side note even when nobody asked
-  var LW = [], LT = 0, RSIG = "", FSIG = "", MINPT = 3000;   // LW: the words typed in the box that the library is looking for right now (no chip yet); RSIG: what the result list shows (nothing is built again when it did not change)
-  var COST = { open: 0, sugg: 0, scanMs: 0, scanVols: 0, scanRuled: 0, scanBytes: 0, scanLines: 0, rtt: 0 };
+  var CALON = false, CALDUE = true, VOLS = false, CMP = false, DREW = false;   // the panels over the list: calendar (CALDUE: it has to be drawn anew when it opens), Journals, comparison. DREW: the page has been drawn with the library it has
+  var LEFT = [], ONE = "";   // what of the typed text is not looked for, and a single letter or digit that waits for Enter (D.typed)
+  function split(tx) { var w = D.typed(tx, chips.length > 0 || VER > 0); LEFT = w.left; ONE = w.one; return w.words; }
+  function unsplit() { LEFT = []; ONE = ""; }
+  var LW = [], LT = 0, MINPT = 3000;   // LW: the words typed in the box that the library is looking for right now (no chip yet)
+  var COST = { open: 0, sugg: 0, rtt: 0 };
 
   /* ---------- starting, showing, hiding ---------- */
   JL.start = function (h) {
     H = h; D.start(h);
-    ["q", "qChips", "qClear", "sugg", "tryRow", "qStat", "qLine", "qBar", "qBarWrap", "qStop", "crumbs", "years", "viewSw", "lens", "legend", "below", "cost", "tip", "scroll", "cv", "spacer", "rib", "arch", "patch", "cmp", "body", "empty", "load", "loadH", "loadN", "loadBar", "loadSub", "toast", "toastT", "toastB",
-      "stVol", "stVolIn", "stLines", "stLinesIn", "stSize", "stSizeIn", "stSpan", "stSpanT", "stSpanIn", "start", "startBtn", "folders", "folders2", "find", "lib", "libT", "libFolders", "libAgain", "libClose", "libPanel", "range", "range2", "range3"].forEach(function (id) { el[id] = $(id); });
+    ["q", "qChips", "qClear", "sugg", "tryRow", "qStat", "qLine", "qBar", "qBarWrap", "qStop", "crumbs", "years", "viewSw", "lens", "legend", "below", "cost", "tip", "scroll", "cv", "spacer", "rib", "arch", "patch", "cmp", "missing", "chips2", "hist", "bCal", "bVols", "bCmp", "body", "empty", "load", "loadH", "loadN", "loadBar", "loadSub", "toast", "toastT", "toastB",
+      "stVol", "stVolIn", "stLines", "stLinesIn", "stSize", "stSizeIn", "stSpan", "stSpanT", "stSpanIn", "start", "startBtn", "folders", "folders2", "find", "lib", "libT", "libFolders", "libAgain", "libClose", "libPanel", "range", "range2", "range3", "suggMore"].forEach(function (id) { el[id] = $(id); });
     if (!el.q) return;
-    booted = true; texts();
+    booted = true; LIST.start({ changed: listChanged, moved: listMoved, text: function (ws) { asText(ws); runQuery(); } }); texts();
     Array.prototype.forEach.call(document.querySelectorAll('.tabs[data-scope="logbook"] .tab'), function (b) { b.addEventListener("click", function () { JL.tab(b.dataset.tab); }); });
     document.addEventListener("visibilitychange", function () { check(); });
   };
@@ -34,6 +39,11 @@
   JL.tab = function (which) { tabOn = which === "detail"; check(); };
   function shownNow() { return booted && cur === "logbook" && tabOn && !document.hidden; }
   D.shown = shownNow;   // (the Live mode of the reading room asks nothing while this is false)
+  // the list and the figures ask only while this page is on the screen with a library that has been read
+  function listState() {
+    var on = shownNow() && !!D.n && DREW && !FILL && DIR.enabled !== false; if (on) LIST.show(); else LIST.hide();
+    if (D.page) D.page.state(shownNow() && !FILL, { got: DIR.got, enabled: DIR.enabled, n: DREW ? D.n : 0, scanning: DIR.scanning, days: DIR.days, older: DIR.older, err: DIR.err, noFolder: DIR.noFolder });
+  }
   function check() {
     if (!booted) return;
     if (shownNow()) {
@@ -41,27 +51,34 @@
       if (!inited) boot();
       if (pendingLib) { var r = pendingLib; pendingLib = null; applyLib(r); }
       if (FILL && FILLD) fillEnd();
-      pull(false);
+      if (CALON && CALDUE && DREW) calDraw(true);   // (left for a while with the calendar open: it had let go of its picture)
+      listState(); pull(false);
       if (ROOM.isOpen() && D.live) D.live.sync();   // (the page shows again: a Live room catches up at once)
-      if (D.qlive) D.qlive.resume();   // (and a Live question follows the newest Journal again)
     } else {
-      clearTimeout(timer); timer = 0; toastOff(true);
+      clearTimeout(timer); timer = 0; toastOff(true); listState();
       if (ROOM.isOpen() && !(cur === "logbook" && tabOn)) ROOM.close(true);
       if (inited && !idleT) idleT = setTimeout(function () { idleT = 0; if (!shownNow()) idle(); }, IDLE_AFTER);
     }
   }
   // left for a while: Rust lets go of the opened volumes and the last answer (the directory stays, it is small)
   function idle() {
-    stopScan(false); if (ROOM.isOpen()) ROOM.close(true);
+    if (ROOM.isOpen()) ROOM.close(true);
     D.invoke("jlib_idle", {}).catch(function () {});
-    if (SC && SC.running) { SC.running = false; SC.stopped = true; qStatus(); }
-    CAL && CAL.release && CAL.release();
+    if (CALUP) { CAL.release && CAL.release(); CALDUE = true; }
   }
   function boot() {
-    inited = true; PAL = U.pal();
+    inited = true; PAL = U.pal(); wire(); if (hadData) dataChanged(false);
+    addEventListener("gv-theme", function () { PAL = U.pal(); if (D.n) { D.find.reset(); if (CALON) { legend(); renderBelow(); } D.find.render(); } });   // (a new theme: the colours of the legend and the cards are read again)
+  }
+
+  /* ---------- the panels over the list ---------- */
+  // the calendar is made when it is opened for the first time (a canvas that is not shown has no size, and most questions need none)
+  var CALUP = false;
+  function calUp() {
+    if (CALUP) return; CALUP = true;
     CAL.init({ canvas: el.cv, scroll: el.scroll, spacer: el.spacer, rib: el.rib, on: {
       onHover: tip, onRib: ribTip, onFrame: function () { updateCost(); },
-      onVer: function (v) { if (v === 0) return; VER = VER === v ? -1 : v; CAL.setVer(VER); renderChips(); if (chips.length) runQuery(); },
+      onVer: function (v) { if (v === 0) return; VER = VER === v ? -1 : v; CAL.setVer(VER); runQuery(); },
       onZoom: zoom,
       onPick: function (h) {
         if (h.lab === "year") go({ k: "year", Y: h.v });
@@ -70,9 +87,19 @@
         else if (h.d != null) selectDays([h.d]);
         else if (h.f != null) { CAL.setSel({ f: h.f }); openRoom(h.f); }
       } } });
-    wire(); if (hadData) dataChanged(false);
-    addEventListener("gv-theme", function () { PAL = U.pal(); if (D.n) { legend(); RSIG = ""; renderBelow(); } });   // (a new theme: the colours of the legend and the cards are read again)
   }
+  function calDraw(soft) {
+    if (!CALON || !D.n) { CALDUE = true; return; } calUp(); CALDUE = false;
+    if (!soft || (LV.k === "lib" && D.yMax === D.yMin)) LV = D.yMax > D.yMin ? { k: "lib" } : { k: "year", Y: D.yMax };
+    CAL.setData(LV, !!soft); CAL.setVer(VER); stats(!soft); crumbs(); legend(); lensBar(); remapQuery(); renderBelow(); updateCost();
+  }
+  function panel(which) {
+    if (which === "cal") { CALON = !CALON; vis(el.arch, CALON); if (CALON) { if (CALDUE) calDraw(false); else { remapQuery(); renderBelow(); stats(false); } } else el.tip.hidden = true; }
+    else if (which === "vols") { VOLS = !VOLS; D.find.render(); }
+    else { CMP = !CMP; vis(el.cmp, CMP); if (CMP) renderPatches(); }
+    panels(); again(); LIST.fit();
+  }
+  function panels() { [[el.bCal, CALON], [el.bVols, VOLS], [el.bCmp, CMP]].forEach(function (x) { x[0].classList.toggle("on", x[1]); x[0].setAttribute("aria-expanded", x[1] ? "true" : "false"); }); }
 
   /* ---------- the directory: asked from Rust while the page is shown ---------- */
   var FAST = 0;   // after the player asked for a look (a folder added or removed, "Check for new files") the next few answers come quickly, so the change is on screen at once
@@ -86,9 +113,9 @@
       DIR.enabled = r.enabled !== false; if (r.folders) { DIR.folders = r.folders; foldRows(); }
       DIR.days = r.days || 0; DIR.older = r.older || 0; rangeRows();
       if (DIR.enabled && !FILL && !FILLED && fresh && DIR.scanning) fillBegin(false);   // (a tab that opens by itself on a library that is not read yet)
-      if (r.lib) { DIR.rev = r.rev; DIR.bytes = r.bytes || 0; if (shownNow()) applyLib(r); else pendingLib = r; }
+      if (r.lib) { if (r.figs) D.figs = r.figs; DIR.rev = r.rev; DIR.bytes = r.bytes || 0; if (shownNow()) applyLib(r); else pendingLib = r; }
       fillTick(); progress(); lookNote(first); if (DIR.enabled) again();   // (not started: nothing changes by itself, so nothing is asked again)
-      if (RESET && !DIR.scanning && !FILL && DIR.enabled && shownNow()) { RESET = false; dataChanged(false); if (hasQuery()) runQuery(); }
+      if (RESET && !DIR.scanning && !FILL && DIR.enabled && shownNow()) { RESET = false; dataChanged(false); }
     }).catch(function (e) { pulling = false; DIR.err = String(e && e.message || e); fillStop(); progress(); again(); });
   }
   function liveNow() { return !!(D.live && D.live.on && D.live.on()); }
@@ -99,7 +126,8 @@
     else if (FILL) ms = performance.now() - FILLAT < 800 ? 120 : 500;   // (quick at first: a read that takes 0.2 s must be seen as over before the card would show)
     else if (ASKED && DIR.scanning) ms = 500;
     else if (DIR.scanning && DIR.total - DIR.done > 3) ms = PULL_BUSY;   // (not for a look that finds one file grown)
-    else if (liveNow()) ms = PULL_LIVE;
+    else if (DIR.scanning) ms = 700;   // (this question started a look at the folders: what it finds, a new Journal for one, is in the next answer, so that one is not left for later)
+    else if (liveNow() || CALON) ms = Math.max(PULL_LIVE, COST.rtt * 20);   // (a big library is a big answer: never more than a twentieth of the time)
     timer = setTimeout(function () { pull(false); }, ms);
   }
   function applyLib(r) {
@@ -108,19 +136,17 @@
     dataChanged(had);
   }
   function dataChanged(soft) {
-    progress();
-    if (!D.n) return;
-    if (!soft || (LV.k === "lib" && D.yMax === D.yMin)) LV = D.yMax > D.yMin ? { k: "lib" } : { k: "year", Y: D.yMax };
-    CAL.setData(LV, !!soft);
-    if (VER >= 0 && !D.vers[VER]) { VER = -1; CAL.setVer(-1); }
-    STILL = !!soft;
-    try { stats(!soft); crumbs(); legend(); lensBar(); examples(); renderChips(); remapQuery(); renderBelow(); updateCost(); } finally { STILL = false; }
-    if (el.cmp.open) renderPatches();
+    if (!D.n) { DREW = false; progress(); listState(); return; }
+    if (VER >= 0 && !D.vers[VER]) VER = -1;
+    STILL = !!soft; DREW = true; progress();
+    try { libText(); examples(); renderChips(); calDraw(soft); } finally { STILL = false; }
+    if (!soft || !LIST.A.q) runQuery(!soft); else LIST.dir();
+    listState(); if (CMP) renderPatches();
   }
   // what the area under the tabs shows: the start card, the loading card (the first read), the library, or one line of text. Only this function hides and shows them.
   function progress() {
     var off = DIR.got && DIR.enabled === false;
-    vis(el.start, off);
+    vis(el.start, off); listState();
     if (off) { vis(el.body, false); vis(el.lib, false); vis(el.load, false); vis(el.empty, false); return; }
     var card = FILL && performance.now() >= CARDAT, none = !D.n && !FILL && (DIR.got || !!DIR.err);   // (before the first answer nothing is said: it may be the start card, not a missing folder)
     if (FILL && !card && !FILLS) FILLS = setTimeout(function () { FILLS = 0; progress(); }, Math.max(20, CARDAT - performance.now() + 5));
@@ -144,6 +170,7 @@
       for (var i = 0; i < bs.length; i++) { var on = +bs[i].dataset.days === DIR.days ? "true" : "false"; if (bs[i].getAttribute("aria-checked") !== on) bs[i].setAttribute("aria-checked", on); }
       txt(box.querySelector("small"), DIR.enabled && DIR.older > 0 ? T(DIR.older === 1 ? "jl.range.older1" : "jl.range.older", { n: U.n(DIR.older) }) : "");
     });
+    if (D.n && el.libT) libText();
     if (el.startBtn) txt(el.startBtn, T(DIR.days ? "jl.start.btn.range" : "jl.start.btn"));
   }
   // another time was chosen: the next look reads or lets go of Journals, and the page starts over from the whole picture (a year or a day that was
@@ -153,7 +180,7 @@
     D.invoke("jlib_range", { days: days }).then(function () {
       DIR.days = days; rangeRows();
       if (!DIR.enabled) return;
-      stopScan(true); SC = null; QV = { active: false }; SEL = null; RSIG = ""; YSIG = ""; CAL.setQuery && CAL.setQuery(null); qStatus(); LV = { k: "lib" };
+      QV = { active: false }; SEL = null; YSIG = ""; CALDUE = true; LV = { k: "lib" };
       RESET = true; ASKED = true; if (!D.n) FILLED = false; pull(true);
     }).catch(function () {});
   }
@@ -230,14 +257,17 @@
     var y0 = D.yMin, y1 = D.yMax, years = y1 - y0 + 1, a = D.dateOf(0), b = D.dateOf(D.n - 1), months = Math.max(1, Math.round((b - a) / 2629800000)), put = anim && firstShow ? countUp : function (n, v, f) { n._cu = (n._cu || 0) + 1; n.textContent = f(v); };
     firstShow = false;
     put(el.stVol, D.n, U.n, 900); put(el.stLines, D.totLines, U.n, 1100); put(el.stSize, D.totBytes, U.bytes, 1000);
-    if (years > 1) { el.stSpanT.textContent = T("jl.st.years"); put(el.stSpan, years, function (x) { return Math.round(x) + ""; }, 800); } else { el.stSpanT.textContent = T("jl.st.months"); put(el.stSpan, months, function (x) { return Math.round(x) + ""; }, 800); }
+    if (years > 1) { el.stSpanT.textContent = T("jl.st.years"); put(el.stSpan, years, function (x) { return Math.round(x) + ""; }, 800); } else { el.stSpanT.textContent = T("jl.st.months", { n: months }); put(el.stSpan, months, function (x) { return Math.round(x) + ""; }, 800); }
+    txt(el.stVol.nextElementSibling, T("jl.st.vols", { n: D.n })); txt(el.stLines.nextElementSibling, T("jl.st.lines", { n: D.totLines }));
     el.stVolIn.textContent = T("jl.st.dirmem", { b: U.bytes(DIR.bytes) });
     el.stLinesIn.textContent = T("jl.st.lines.in");
     el.stSizeIn.textContent = T("jl.st.size.in");
-    el.stSpanIn.textContent = U.mon[a.getUTCMonth()] + " " + a.getUTCFullYear() + " " + T("jl.to") + " " + U.mon[b.getUTCMonth()] + " " + b.getUTCFullYear();
-    var nf = DIR.folders.filter(function (f) { return f.ok; }).length; el.libT.textContent = T(nf > 1 ? "jl.lib.tn" : "jl.lib.t1", { n: U.n(D.n), f: nf });
+    el.stSpanIn.textContent = U.mon[a.getMonth()] + " " + a.getFullYear() + " " + T("jl.to") + " " + U.mon[b.getMonth()] + " " + b.getFullYear();
     [el.stVolIn, el.stLinesIn, el.stSizeIn, el.stSpanIn].forEach(function (n) { n.title = n.textContent; });   // (a long text in a small card is cut: the tip has all of it)
   }
+
+  function libText() { var nf = DIR.folders.filter(function (f) { return f.ok; }).length; txt(el.libT, T(nf > 1 ? "jl.lib.tn" : "jl.lib.t1", { n: U.n(D.n), f: nf }) + (DIR.days > 0 ? " · " + T("jl.range.h") + ": " + T("jl.range." + DIR.days) : "")); }   // (a time that leaves Journals out is always said)
+  function libOpen(x) { el.libPanel.hidden = !x; el.libFolders.classList.toggle("on", x); el.libFolders.setAttribute("aria-expanded", x ? "true" : "false"); }
 
   /* ---------- the lens and the legend ---------- */
   function lensBar() {
@@ -295,17 +325,17 @@
   function dateStr(d) { var d2 = DY(); return U.wdn[d2.wd[d]] + " " + d2.dom[d] + " " + U.mon[d2.mo[d]] + " " + d2.y[d]; }
 
   /* ---------- ask: chips, suggestions, examples ---------- */
-  var CHIPCLS = { kind: "k", system: "s", station: "t", word: "w" };
+  var CHIPCLS = { kind: "k", system: "s", station: "t", word: "w", field: "f", day: "v" };
   function chipIcon(c) {
-    return c.t === "kind" ? U.svg(c.v) : c.t === "system" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>' : c.t === "station" ? '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 12h5"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>';
+    return c.t === "kind" ? U.svg(c.v) : c.t === "system" ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>' : c.t === "station" ? '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 12h5"/></svg>' : c.t === "day" ? '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>' : c.t === "field" ? '<svg viewBox="0 0 24 24"><path d="M9 4c-3 0-1 6-4 8 3 2 1 8 4 8M15 4c3 0 1 6 4 8-3 2-1 8-4 8"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>';
   }
   function renderChips() {
     var h = "";
-    chips.forEach(function (c, i) { h += '<span class="qc ' + CHIPCLS[c.t] + '"' + (STILL ? ' style="animation:none"' : "") + ' title="' + U.esc(T("tip.jl.chip." + c.t)) + '">' + chipIcon(c) + U.esc(c.t === "system" ? T("jl.chip.in", { v: c.v }) : c.t === "station" ? T("jl.chip.at", { v: c.v }) : c.t === "word" ? "“" + c.v + "”" : c.v) + '<button class="x" data-x="' + i + '" title="' + U.esc(T("tip.jl.chip.x")) + '">×</button></span>'; });
+    chips.forEach(function (c, i) { h += '<span class="qc ' + CHIPCLS[c.t] + '"' + (STILL ? ' style="animation:none"' : "") + ' title="' + U.esc(T("tip.jl.chip." + c.t)) + '">' + chipIcon(c) + U.esc(c.t === "system" ? T("jl.chip.in", { v: c.v }) : c.t === "station" ? T("jl.chip.at", { v: c.v }) : c.t === "word" ? "“" + c.v + "”" : c.t === "field" ? T("jl.chip.field", { v: c.v }) : c.v) + '<button class="x" data-x="' + i + '" title="' + U.esc(T("tip.jl.chip.x")) + '">×</button></span>'; });
     if (VER > 0) h += '<span class="qc v"' + (STILL ? ' style="animation:none"' : "") + ' title="' + U.esc(T("tip.jl.chip.v")) + '">' + U.esc(T("jl.chip.game", { v: D.verName(VER) })) + '<button class="x" data-x="v" title="' + U.esc(T("tip.jl.chip.vx")) + '">×</button></span>';
-    el.qChips.innerHTML = h; el.qClear.hidden = !h && !LW.length;
+    if (el.qChips._h !== h) { el.qChips._h = h; el.qChips.innerHTML = h; } el.qClear.hidden = !h && !LW.length;
   }
-  var TYLAB = { kind: "jl.ty.kind", version: "jl.ty.version", system: "jl.ty.system", station: "jl.ty.station", word: "jl.ty.word" };
+  var TYLAB = { kind: "jl.ty.kind", version: "jl.ty.version", system: "jl.ty.system", station: "jl.ty.station", word: "jl.ty.word", field: "jl.ty.field" };
   function showSugg(list, keep) {
     sugg = list; sIdx = list.length ? 0 : -1;
     if (!list.length) { hideSugg(); return; }
@@ -315,127 +345,105 @@
       var more = s.n != null ? T(s.n === 1 ? "jl.sugg.vol" : "jl.sugg.vols", { n: U.n(s.n) }) : s.l != null ? T("jl.room.lines", { n: U.n(s.l) }) : "";
       return '<li role="option" data-i="' + i + '" class="' + (i === sIdx ? "on" : "") + '">' + ic + '<span>' + U.esc(s.v) + (more ? ' <em>· ' + U.esc(more) + '</em>' : "") + '</span><span class="ty">' + U.esc(T(TYLAB[s.t])) + '</span></li>';
     }).join("");
-    el.sugg.hidden = false;
+    el.sugg.hidden = false; el.tryRow.hidden = true; suggFit();
   }
-  function hideSugg() { el.sugg.hidden = true; sIdx = -1; }
-  function liveWords(tx) { return tx.split(/\s+/).filter(function (w) { return w.length >= 2; }).slice(0, 4); }
-  // what the box offers: the typed text first (Enter keeps it as a chip), then the words the library found it in, then the directory's own names
+  // one row of suggestions, so the list below stays where it is. What does not fit is behind a button that says how many there are
+  function suggFit() {
+    if (el.sugg.hidden) return; var li = el.sugg.children, n = 0, i; if (!SUGGALL && sIdx < 1) el.sugg.scrollTop = 0; for (i = 0; i < li.length; i++) if (li[i].offsetTop > li[0].offsetTop + 4) n++;
+    el.suggMore.style.visibility = n && !SUGGALL ? "" : "hidden"; txt(el.suggMore, T("jl.sugg.more", { n: n || 1 }));
+  }
+  var SUGGALL = false;
+  function suggAll(x) { SUGGALL = x; el.sugg.classList.toggle("all", x); suggFit(); }
+  function hideSugg() { suggAll(false); el.sugg.hidden = true; el.tryRow.hidden = false; sIdx = -1; }
+  function liveWords(tx) { return D.typed(tx, true).words; }
+  // what the box offers: the typed text first (Enter keeps it as a chip), then the names the directory knows (systems, stations, events, versions). The words and the
+  // field names it was found in are the chips under the box (jl-find.js facets). It is one row in the place of the examples, so it never lies over the list
   function buildSugg(tx) {
-    var words = liveWords(tx), list = [], key = words.join("\u0001"), mine = SC && words.length && SC.liveKey === key;
-    if (words.length) list.push({ t: "word", v: words.join(" "), l: mine && !SC.running ? SC.lines : null, live: true });
-    if (mine && words.length === 1) SC.forms.slice(0, 6).forEach(function (f) { if (f[0].toLowerCase() !== words[0].toLowerCase()) list.push({ t: "word", v: f[0], l: f[1] }); });
-    return list.concat(dirSugg);
+    var words = liveWords(tx); return (words.length ? [{ t: "word", v: words.join(" "), live: true }] : []).concat(dirSugg);
   }
   function refreshSugg() {
     var tx = el.q.value.trim(); if (el.sugg.hidden || !tx || el.sugg.matches(":hover")) return;
     var cur = sugg[sIdx]; showSugg(buildSugg(tx), cur ? cur.t + "|" + cur.v : "");
   }
   function pick(s) {
-    if (s.t === "version") { var vi = D.vers.indexOf(s.v); if (vi > 0) { VER = vi; CAL.setVer(VER); } }
+    LEFT = s.live ? D.typed(el.q.value.trim(), true).left : []; ONE = "";
+    if (s.t === "version") { var vi = D.vers.indexOf(s.v); if (vi > 0) { VER = vi; if (CALUP) CAL.setVer(VER); } }
     else if (s.live) liveWords(el.q.value.trim()).forEach(function (w) { if (!chips.some(function (c) { return c.t === "word" && c.v === w; })) chips.push({ t: "word", v: w }); });
-    else if (!chips.some(function (c) { return c.t === s.t && c.v === s.v; })) chips.push({ t: s.t, v: s.v });
+    else { if (s.t === "field") keepWords(s.v); if (!chips.some(function (c) { return c.t === s.t && c.v === s.v; })) chips.push({ t: s.t, v: s.v }); }
     el.q.value = ""; LW = []; clearTimeout(LT); hideSugg(); renderChips(); runQuery(); el.q.focus();
+  }
+  // a field name takes the place of the typed words it is made of, the other words stay in the question
+  function keepWords(v) {
+    LW.forEach(function (w) { if (v.toLowerCase().indexOf(w.toLowerCase()) < 0 && !chips.some(function (c) { return c.t === "word" && c.v === w; })) chips.push({ t: "word", v: w }); });
+    chips = chips.filter(function (c) { return c.t !== "word" || v.toLowerCase().indexOf(c.v.toLowerCase()) < 0; });
   }
   function examples() {
     var want = ["Bounty", "Docked", "FSDJump", "Scan", "MarketSell"], ex = want.filter(function (k) { return D.KI[k] != null; }).slice(0, 4);
-    el.tryRow.innerHTML = U.esc(T("jl.try")) + " " + ex.map(function (k) { return '<button class="try" data-k="' + k + '" title="' + U.esc(T("tip.jl.try")) + '">' + U.esc(k) + '</button>'; }).join("");
+    // (the figures come with their word in the box, like everything else on this page)
+    var h = U.esc(T("jl.try")) + " " + D.page.list().map(function (id) { return '<button class="try fig" data-fig="' + id + '" title="' + U.esc(T("tip.jl.fig." + id)) + '">' + U.esc(T("jl.fig." + id)) + '</button>'; }).join("") + ex.map(function (k) { return '<button class="try" data-k="' + k + '" title="' + U.esc(T("tip.jl.try")) + '">' + U.esc(k) + '</button>'; }).join("");
+    if (el.tryRow._h !== h) { el.tryRow._h = h; el.tryRow.innerHTML = h; }
   }
 
   /* ---------- the question ---------- */
+  // what the box asks: the chips, the words typed right now, the game version
   function qJson() {
-    var q = { kinds: [], systems: [], stations: [], words: [], vers: [] };
-    chips.forEach(function (c) { (c.t === "kind" ? q.kinds : c.t === "system" ? q.systems : c.t === "station" ? q.stations : q.words).push(c.v); });
+    var q = { kinds: [], systems: [], stations: [], words: [], fields: [], vers: [] };
+    chips.forEach(function (c) { if (c.t === "day") { q.from = c.from; q.to = c.to; } else (c.t === "kind" ? q.kinds : c.t === "system" ? q.systems : c.t === "station" ? q.stations : c.t === "field" ? q.fields : q.words).push(c.v); });
     LW.forEach(function (w) { if (q.words.indexOf(w) < 0) q.words.push(w); });
     if (VER > 0 && D.vers[VER]) q.vers.push(D.vers[VER]);
-    var sk = D.qlive && D.qlive.skip(); if (sk) q.skip = [sk];   // (Live: the newest Journal is followed on its own, see jl-qlive.js)
+    asText(q.words.filter(function (w) { return LIT[w]; })); if (Object.keys(LIT).length) q.lit = Object.keys(LIT);   // (a word that has left the question is forgotten)
     return q;
   }
-  function hasQuery() { return chips.length > 0 || LW.length > 0; }
-  function stopScan(tell) {
-    if (!SC) return; SC.token++;
-    if (SC.running && tell !== false && SC.id) D.invoke("jlib_stop", { id: SC.id }).catch(function () {});
-    clearTimeout(SC.timer);
-  }
+  // the name of a block of figures that is meant as text: the player pressed "Search for ... as Text" over the list, or took the word from the ones that were found
+  var LIT = {};
+  function asText(ws) { LIT = {}; ws.forEach(function (w) { LIT[w] = 1; }); }
+  function hasQuery() { return chips.length > 0 || LW.length > 0 || VER > 0; }
   function blankQV() {
     var n = D.n, d2 = DY();
     return { active: true, hitsFile: new Uint32Array(n), hitsDay: new Uint32Array(d2.n), pendFile: new Uint8Array(n), pendDay: new Uint16Array(d2.n) };
   }
-  // the directory changed while a question is on screen: the picture is made again from the answer kept by name
+  // the calendar shows where the found lines are: made from the answer's numbers, only while it is open
   function remapQuery() {
-    if (!SC || !QV.active) { if (QV.active) { QV = { active: false }; CAL.setQuery(null, false); } return; }
-    QV = blankQV(); var d2 = DY(), i, j;
-    SC.hits.forEach(function (h) { i = D.byName[h.name]; if (i != null) { QV.hitsFile[i] = h.n; QV.hitsDay[d2.of[i]] += h.n; } });
-    for (j = SC.scanned; j < SC.order.length; j++) { i = D.byName[SC.order[j]]; if (i != null) { QV.pendFile[i] = 1; QV.pendDay[d2.of[i]]++; } }
+    if (!CALON || !CALUP) return; var A = LIST.A, d2 = DY(), i, n; if (!d2) return;
+    if (!A.any) { if (QV.active) { QV = { active: false }; CAL.setQuery(null, false); } return; }
+    QV = blankQV();
+    for (i = 0; i < D.n; i++) { n = LIST.of(D.names[i]); if (n) { QV.hitsFile[i] = n; QV.hitsDay[d2.of[i]] += n; } else if (A.run && A.text && !LIST.read(D.names[i])) { QV.pendFile[i] = 1; QV.pendDay[d2.of[i]]++; } }
     CAL.setQuery(QV, false);
   }
-  function runQuery() {
-    var q = qJson(), js = JSON.stringify(q);
-    if (hasQuery() && SC && QV.active && SC.js === js && (SC.running || (!SC.stopped && !SC.err))) { SC.liveKey = LW.join("\u0001"); renderChips(); return; }   // (the same question is already running or answered: a chip made from the typed text changes nothing)
-    stopScan(true); renderChips(); RSIG = "";
-    if (!hasQuery()) { SC = null; QV = { active: false }; CAL.setQuery(null); qStatus(); renderBelow(); updateCost(); return; }
-    var tok = (SC ? SC.token : 0) + 1, t0 = performance.now();
-    SC = { token: tok, id: 0, q: q, js: js, liveKey: LW.join("\u0001"), running: true, stopped: false, cand: 0, scanned: 0, total: D.n, ruled: {}, lines: 0, bytes: 0, ms: 0, counts: false, order: [], hits: [], sp: {}, forms: [], kinds: [], ver: 0, from: 0, timer: 0, t0: t0, lastList: 0, files: 0, err: "" };
-    if (D.qlive) D.qlive.attach(SC);
-    QV = blankQV(); CAL.setQuery(QV); qStatus(); renderBelow();
-    D.invoke("jlib_ask", { q: q }).then(function (r) {
-      if (!SC || SC.token !== tok) { if (r && r.id) D.invoke("jlib_stop", { id: r.id }).catch(function () {}); return; }
-      SC.id = r.id; SC.order = r.order || []; var d2 = DY();
-      SC.order.forEach(function (name) { var i = D.byName[name]; if (i != null) { QV.pendFile[i] = 1; QV.pendDay[d2.of[i]]++; } });
-      take(r); if (SC.running) SC.timer = setTimeout(function () { pollStep(tok); }, POLL_Q);
-    }).catch(function (e) { if (SC && SC.token === tok) { SC.running = false; SC.err = String(e && e.message || e); qStatus(); } });
+  // the question of the box goes to the list, and to the figures it is about. The list knows when it is the same one again
+  function runQuery(anew) {
+    var q = qJson(); renderChips(); if (!D.n || !DREW) return;
+    D.page.ask(q.words, q.kinds); LIST.ask(q, anew === true); listState();
   }
-  function pollStep(tok) {
-    if (!SC || SC.token !== tok || !SC.running) return;
-    D.invoke("jlib_poll", { id: SC.id, from: SC.from }).then(function (r) {
-      if (!SC || SC.token !== tok) return;
-      if (r && r.gone) { SC.running = false; SC.stopped = true; qStatus(); renderBelow(); return; }
-      take(r); if (SC.running) SC.timer = setTimeout(function () { pollStep(tok); }, POLL_Q);
-    }).catch(function () { if (SC && SC.token === tok) SC.timer = setTimeout(function () { pollStep(tok); }, POLL_Q * 4); });
+  // the list has another answer, or more of it
+  var SAW = -1;
+  function listChanged(A) {
+    qStatus(); var no = D.find.render(); vis(el.hist, !no); if (el.missing) { var m = LIST.missing(); vis(el.missing, !!m); txt(el.missing, m); }
+    if (SAW !== A.tok + A.ver / 1e6 + (A.run ? 0 : .5)) { SAW = A.tok + A.ver / 1e6 + (A.run ? 0 : .5); remapQuery(); if (CALON) renderBelow(); refreshSugg(); updateCost(); }
   }
-  // one answer from Rust (the first or a poll): the new hits, the counters
-  function take(r) {
-    var d2 = DY(), i, prev = SC.scanned, j;
-    if (r.forms) SC.forms = r.forms; if (r.kinds) SC.kinds = r.kinds; SC.ver++;
-    (r.hits || []).forEach(function (h) {
-      SC.hits.push({ name: h[0], n: h[1], sn: h[3] || [] }); SC.sp[h[0]] = h[2]; SC.files++;
-      i = D.byName[h[0]]; if (i != null) { QV.hitsFile[i] = h[1]; QV.hitsDay[d2.of[i]] += h[1]; }
-    });
-    SC.from = r.next != null ? r.next : SC.from; SC.cand = r.cand; SC.scanned = r.scanned; SC.total = r.total; SC.ruled = r.ruled || {}; SC.lines = r.lines; SC.bytes = r.bytes; SC.ms = r.ms; SC.counts = !!r.counts;
-    SC.running = !!r.running; SC.stopped = !!r.stopped;
-    SC.base = { l: SC.lines, f: SC.forms, k: SC.kinds }; if (SC.tail && D.qlive) D.qlive.fold(SC);   // (Live: the newest Journal's part is added to what the whole-library read said)
-    for (j = prev; j < SC.scanned && j < SC.order.length; j++) { i = D.byName[SC.order[j]]; if (i != null) { QV.pendFile[i] = 0; QV.pendDay[d2.of[i]]--; } }
-    if (!SC.running) { COST.scanMs = SC.ms; COST.scanVols = SC.cand; COST.scanBytes = SC.bytes; COST.scanLines = SC.lines; COST.scanRuled = ruledSum(); }
-    CAL.touch(); qStatus();
-    var now = performance.now();
-    if (!SC.running || now - SC.lastList > 450) { SC.lastList = now; renderBelow(); updateCost(); refreshSugg(); }
-  }
-  function ruledSum() { var s = SC.ruled || {}; return (s.time || 0) + (s.ver || 0) + (s.kinds || 0) + (s.places || 0); }
+  // Rust knows more lines than the page's directory: the open calendar follows (the closed one waits for the next look)
+  function listMoved(r) { if (CALON && r.rev !== DIR.rev) { if (el.stLines && r.lines) el.stLines.textContent = U.n(r.lines); } }
+  // the line under the box: what was found, what is still being read, what was not looked for
   function qStatus() {
-    if (!SC || !QV.active) { el.qStat.hidden = true; return; }
-    el.qStat.hidden = false; var pct = SC.cand ? SC.scanned / SC.cand : (SC.running ? 0 : 1), s = SC.ruled || {}, out = ruledSum();
-    el.qBar.style.width = Math.round(Math.min(1, pct) * 100) + "%"; el.qBarWrap.classList.toggle("done", !SC.running); el.qStop.hidden = !SC.running;
-    var B = function (x) { return "<b>" + x + "</b>"; }, what;
-    if (SC.err) what = T("jl.q.err");
-    else if (SC.stopped) what = T("jl.q.stopped", { a: B(U.n(SC.scanned)), b: B(U.n(SC.cand || SC.total)), l: B(U.n(SC.lines)) });   // (stopped before the first answer: the candidates are not known yet, so the whole library is the count)
-    else if (SC.running) what = T("jl.q.looking", { c: B(U.n(SC.cand)), a: B(U.n(SC.scanned)) });
-    else what = T("jl.q.found", { l: B(U.n(SC.lines)), f: B(U.n(SC.files + (D.qlive ? D.qlive.files(SC) : 0))) });
-    var parts = [];
-    if (s.time) parts.push(T("jl.q.by.time", { n: U.n(s.time) }));
-    if (s.ver) parts.push(T("jl.q.by.ver", { n: U.n(s.ver) }));
-    if (s.kinds) parts.push(T("jl.q.by.kinds", { n: U.n(s.kinds) }));
-    if (s.places) parts.push(T("jl.q.by.places", { n: U.n(s.places) }));
-    var skip = T("jl.q.ruled", { n: B(U.n(out)), t: U.n(SC.total) }) + (parts.length ? " (" + parts.join(", ") + ")" : "") + ".";
-    var cost = SC.stopped ? T("jl.q.stopped.d") : SC.running ? T("jl.q.sofar", { l: U.n(SC.lines), f: U.n(SC.files), b: U.bytes(SC.bytes) }) : SC.counts ? T(SC.tail ? "jl.q.counts.live" : "jl.q.counts", { ms: U.ms(SC.ms) }) : T("jl.q.took", { ms: U.ms(SC.ms), b: U.bytes(SC.bytes) });
-    el.qLine.innerHTML = what + " " + skip + "<small>" + cost + (SC.tail && !SC.stopped && !SC.err ? " " + T("jl.q.live") : "") + "</small>";
+    var A = LIST.A, R = LIST.last(), W = A.q ? A.q.words : [], more = (LEFT.length ? " " + T("jl.q.left", { w: "<b>" + U.esc(LEFT.join(" ")) + "</b>" }) : "") + (ONE ? " " + T("jl.q.one", { w: "<b>" + U.esc(ONE) + "</b>" }) : "") + (W.some(D.isClock) ? " <small>" + U.esc(T("jl.q.clock")) + "</small>" : ""); if (!A.any && !more) { vis(el.qStat, false); return; }
+    var B = function (x) { return "<b>" + U.n(x) + "</b>"; }, n = 0, busy = A.text && A.run, what = "", cost = ""; A.per.forEach(function (p, k) { if (LIST.of(k)) n++; });
+    if (A.any && A.text && !busy && !A.sums && !A.stopped && !A.err && el.qLine._h) return;   // (all is read, the number of Journals is on its way: no number that is not the last one)
+    vis(el.qStat, true); vis(el.qBarWrap, busy); vis(el.qStop, busy || A.stopped); txt(el.qStop, T(A.stopped ? "jl.ask.go" : "jl.ask.stop")); el.qStop.title = T(A.stopped ? "tip.jl.ask.go" : "tip.jl.ask.stop"); el.qStop.classList.toggle("warn", !A.stopped); el.qStop.classList.toggle("ghost", A.stopped);
+    if (busy) el.qBar.style.width = Math.round((R.read || 0) / Math.max(1, R.of) * 100) + "%";
+    if (A.any) {
+      if (A.err) what = T("jl.q.err");
+      else if (A.stopped) what = T("jl.q.stopped", { a: B(R.read || 0), b: B(R.of || 0), l: B(A.lines) });
+      else if (busy) { what = T("jl.q.looking", { c: B(R.of), a: B(R.read) }); cost = T("jl.q.sofar", { l: U.n(A.lines), f: U.n(n), b: U.bytes(R.bytes || 0) }); }
+      else if (R.id) { what = T("jl.q.found", { l: B(A.lines), f: B(n) }); cost = A.text ? "" : T("jl.q.counts1"); }
+      if (cost) cost = " <small" + (busy ? "" : " class=\"how\"") + ">" + cost + "</small>";   // (.how: only how it was counted, a small window leaves it out)
+    }
+    var h = what + more + cost; if (el.qLine._h !== h) { el.qLine._h = h; el.qLine.innerHTML = h; }
   }
 
-  /* ---------- below the shelves: highlights, day cards, results ---------- */
+  /* ---------- below the calendar: highlights, the cards of a day ---------- */
   function renderBelow() {
-    if (!D.n) return;
-    if (QV.active) { if (el.below.firstChild) el.below.innerHTML = ""; el.find.hidden = false; resultsView(); return; }
-    el.find.hidden = true; RSIG = "";
-    if (SEL && SEL.days) { dayView(); return; }
-    highlights();
+    if (!D.n || !CALON) return;
+    if (SEL && SEL.days) dayView(); else highlights();
   }
   function topKinds(i, max) {
     var L = D.LENS.filter(function (x) { return x.id === curLens; })[0], fl = L && L.kinds ? D.kindsOf(L.kinds) : null, arr = [], a, kk;
@@ -454,64 +462,53 @@
     var d2 = DY(), days = SEL.days, files = [], lines = 0;
     days.forEach(function (d) { for (var q = 0; q < d2.count[d]; q++) files.push(d2.first[d] + q); lines += d2.lines[d]; });
     var title = SEL.title || (days.length === 1 ? dateStr(days[0]) : T("jl.days", { n: days.length }));
-    var h = '<div class="bh"><h3>' + U.esc(title) + '</h3><small>' + U.esc(T("jl.day.sum", { v: U.n(files.length), l: U.n(lines) })) + '</small></div><div class="vcs">';
+    var h = '<div class="bh"><h3>' + U.esc(title) + '</h3><small>' + U.esc(T("jl.day.sum", { v: U.n(files.length), l: U.n(lines) })) + '</small>' + (files.length ? '<button class="btn ghost sm" data-only="1" title="' + U.esc(T("tip.jl.day.only")) + '">' + U.esc(T("jl.day.only")) + '</button>' : "") + '</div><div class="vcs">';
     files.slice(0, shown).forEach(function (f, i) { h += card(f, i); }); h += '</div>';
     if (files.length > shown) h += '<button class="btn ghost jmore" data-more="1" title="' + U.esc(T("tip.jl.more")) + '">' + U.esc(T("jl.more", { a: Math.min(24, files.length - shown), b: U.n(files.length - shown) })) + '</button>';
     if (!files.length) h = '<div class="jempty">' + U.esc(T("jl.day.none")) + '</div>';
-    el.below.innerHTML = h;
+    put(h);
+  }
+  function put(h) { if (el.below._h !== h) { el.below._h = h; el.below.innerHTML = h; } }
+  // the days that are open, as a part of the question: from the first second of the first one to the last of the last (this PC's days)
+  function onlyDays() {
+    var d2 = DY(), ds = SEL && SEL.days; if (!ds || !ds.length) return; var a = ds[0], b = a; ds.forEach(function (d) { if (d < a) a = d; if (d > b) b = d; });
+    chips = chips.filter(function (c) { return c.t !== "day"; });
+    chips.push({ t: "day", v: a === b ? dateStr(a) : dateStr(a) + " - " + dateStr(b), from: new Date(d2.y[a], d2.mo[a], d2.dom[a]).getTime() / 1000, to: new Date(d2.y[b], d2.mo[b], d2.dom[b] + 1).getTime() / 1000 - 1 });
+    runQuery(); intoView(el.q);
   }
   function highlights() {
     var d2 = DY(), bd = 0, bl = 0, longest = 0, i, d;
     for (d = 1; d < d2.n; d++) if (d2.count[d] > d2.count[bd]) bd = d;
     for (i = 1; i < D.n; i++) { if (D.lines[i] > D.lines[bl]) bl = i; if (D.dur[i] > D.dur[longest]) longest = i; }
     var newest = D.n - 1, dt = function (f) { return U.date(D.dateOf(f)); };
-    el.below.innerHTML = '<div class="bh"><h3>' + U.esc(T("jl.hl.h")) + '</h3><small>' + U.esc(T("jl.hl.sub")) + '</small></div><div class="hls">' +
+    put('<div class="bh"><h3>' + U.esc(T("jl.hl.h")) + '</h3><small>' + U.esc(T("jl.hl.sub")) + '</small></div><div class="hls">' +
       '<button class="hl" data-d="' + bd + '" title="' + U.esc(T("tip.jl.hl.day")) + '"><small>' + U.esc(T("jl.hl.busy")) + '</small><b>' + U.esc(T("jl.n.vols", { n: U.n(d2.count[bd]) })) + '</b><span>' + dateStr(bd) + ' · ' + U.esc(T("jl.room.lines", { n: U.n(d2.lines[bd]) })) + '</span></button>' +
       '<button class="hl" data-f="' + bl + '" title="' + U.esc(T("tip.jl.hl.vol")) + '"><small>' + U.esc(T("jl.hl.big")) + '</small><b>' + U.esc(T("jl.room.lines", { n: U.n(D.lines[bl]) })) + '</b><span>' + dt(bl) + ' · ' + U.bytes(D.sz[bl]) + '</span></button>' +
       '<button class="hl" data-f="' + longest + '" title="' + U.esc(T("tip.jl.hl.vol")) + '"><small>' + U.esc(T("jl.hl.long")) + '</small><b>' + U.dur(D.dur[longest]) + '</b><span>' + dt(longest) + ' · ' + U.esc(T("jl.hl.mostly", { p: D.playName(D.prof[longest]) })) + '</span></button>' +
-      '<button class="hl" data-f="' + newest + '" title="' + U.esc(T("tip.jl.hl.vol")) + '"><small>' + U.esc(T("jl.hl.new")) + '</small><b>' + U.esc(D.verName(D.ver[newest])) + '</b><span>' + dt(newest) + ' · ' + U.esc(T("jl.room.lines", { n: U.n(D.lines[newest]) })) + '</span></button></div>';
+      '<button class="hl" data-f="' + newest + '" title="' + U.esc(T("tip.jl.hl.vol")) + '"><small>' + U.esc(T("jl.hl.new")) + '</small><b>' + U.esc(D.verName(D.ver[newest])) + '</b><span>' + dt(newest) + ' · ' + U.esc(T("jl.room.lines", { n: U.n(D.lines[newest]) })) + '</span></button></div>');
   }
-  // the typed words lit up in a piece of a line (the piece is the game's own text, so it is escaped first)
-  function marked(txt, words) {
-    var ws = words.filter(function (w) { return w; }).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
-    if (!ws.length) return U.esc(txt);
-    var re = new RegExp(ws.join("|"), "gi"), out = "", at = 0, m;
-    while ((m = re.exec(txt)) && m[0]) { out += U.esc(txt.slice(at, m.index)) + "<mark>" + U.esc(m[0]) + "</mark>"; at = m.index + m[0].length; }
-    return out + U.esc(txt.slice(at));
+  // an element to the middle of the page. Only the view scrolls (scrollIntoView moves the frame of the window too: the title bar went up by some pixels)
+  function intoView(e) {
+    var v = e.closest(".view"), r = e.getBoundingClientRect(), w = v.getBoundingClientRect();
+    v.scrollBy({ top: r.top - w.top - Math.max(20, (w.height - r.height) / 2), behavior: REDUCED ? "auto" : "smooth" });
   }
-  function chipRow(label, items, attr, tipKey, icon) {
-    if (!items.length) return "";
-    return '<div class="fs-row"><span class="lb">' + U.esc(label) + '</span>' + items.map(function (x) { return '<button class="fchip" data-' + attr + '="' + U.esc(x[0]) + '" title="' + U.esc(T(tipKey)) + '">' + (icon ? U.svg(x[0]) : "") + U.esc(x[0]) + ' <b>' + U.n(x[1]) + '</b></button>'; }).join("") + '</div>';
+  // what the list of found lines (jl-find.js) reaches of this file
+  function act(a) {
+    if (a === "all") setRange(0);
+    else if (a === "ver") { noVer(); runQuery(); }
+    else if (a === "day") { chips = chips.filter(function (c) { return c.t !== "day"; }); runQuery(); }
+    else if (a === "quiet") LIST.set("quiet", false);
+    else if (a === "fam") LIST.set("fam", "");
+    else if (a === "fold") { libOpen(true); foldRows(); intoView(el.libPanel); }
   }
-  function resultsView() {
-    if (!SC) return;
-    var sig = [SC.token, SC.ver, SC.running ? 1 : 0, SC.stopped ? 1 : 0, SC.err ? 1 : 0, resSort, resShown, DIR.rev, D.n].join(":");   // (the directory in it: a file that came later is a book it can now show) if (sig === RSIG) return; RSIG = sig;
-    var list = [], i, lo = 1e9, hi = -1, shelves = {};
-    SC.hits.forEach(function (h) { i = D.byName[h.name]; if (i != null) { list.push({ i: i, n: h.n, name: h.name, sn: h.sn }); if (i < lo) lo = i; if (i > hi) hi = i; } });
-    if (resSort === "hits") list.sort(function (a, b) { return b.n - a.n; }); else list.sort(function (a, b) { return b.i - a.i; });
-    list.forEach(function (x) { var k = D.yr[x.i] * 12 + D.mo[x.i], sh = shelves[k] || (shelves[k] = { v: 0, l: 0 }); sh.v++; sh.l += x.n; });
-    var sofar = SC.running || SC.stopped, words = SC.q.words || [], chosen = {}; SC.q.kinds.forEach(function (k) { chosen[k] = 1; });
-    var h = '<div class="bh"><h3>' + U.esc(T(sofar ? "jl.res.h.sofar" : "jl.res.h", { l: U.n(SC.lines), f: U.n(list.length) })) + '</h3><div class="jseg sm" id="jlResSort"><button class="segb' + (resSort === "new" ? " on" : "") + '" data-s="new" title="' + U.esc(T("tip.jl.sort.new")) + '">' + U.esc(T("jl.sort.new")) + '</button><button class="segb' + (resSort === "hits" ? " on" : "") + '" data-s="hits" title="' + U.esc(T("tip.jl.sort.hits")) + '">' + U.esc(T("jl.sort.hits")) + '</button></div></div>';
-    if (list.length) h += '<small class="fs-sub">' + U.esc(U.date(D.dateOf(lo)) + " " + T("jl.to") + " " + U.date(D.dateOf(hi))) + ' · ' + U.esc(T("jl.find.hint")) + '</small>';
-    if (words.length) h += chipRow(T("jl.find.words"), SC.forms.filter(function (f) { return words.length !== 1 || f[0].toLowerCase() !== words[0].toLowerCase() || SC.forms.length > 1; }).slice(0, 10), "w", "tip.jl.fc.word", false);
-    h += chipRow(T("jl.find.kinds"), SC.kinds.filter(function (k) { return !chosen[k[0]]; }).slice(0, 10), "k", "tip.jl.fc.kind", true);
-    var last = -1;
-    h += '<div class="books">';
-    list.slice(0, resShown).forEach(function (x) {
-      var dt = D.dateOf(x.i), key = D.yr[x.i] * 12 + D.mo[x.i];
-      if (resSort !== "hits" && key !== last) { last = key; var sh = shelves[key]; h += '<div class="shelf"><b>' + U.esc(U.monL[D.mo[x.i]] + " " + D.yr[x.i]) + '</b><span>' + U.esc(T(sh.v === 1 ? "jl.n.vol" : "jl.n.vols", { n: U.n(sh.v) }) + " · " + T("jl.room.lines", { n: U.n(sh.l) })) + '</span></div>'; }
-      h += '<div class="book"><button class="bk" data-f="' + x.i + '" title="' + U.esc(T("tip.jl.res")) + '"><span class="d">' + U.date(dt) + '<small>' + U.hhmm(dt) + ' · ' + U.esc(D.verName(D.ver[x.i])) + '</small></span><span class="nm">' + U.esc(x.name) + '</span><canvas width="200" height="40" data-b="' + U.esc(x.name) + '"></canvas><span class="c">' + U.n(x.n) + '</span></button>';
-      (x.sn || []).forEach(function (q) { h += '<button class="snip" data-f="' + x.i + '" data-n="' + q[0] + '" title="' + U.esc(T("tip.jl.snip")) + '"><span class="ln">' + U.esc(T("jl.find.line", { n: U.n(q[0] + 1) })) + '</span><span class="kd">' + U.esc(q[1]) + '</span><span class="tx">' + marked(q[3], words) + '</span></button>'; });
-      if (x.sn && x.sn.length && x.n > x.sn.length) h += '<div class="bk-more">' + U.esc(T("jl.find.more", { n: U.n(x.n - x.sn.length) })) + '</div>';
-      h += '</div>';
-    });
-    h += '</div>'; if (list.length > resShown) h += '<button class="btn ghost jmore" data-rmore="1" title="' + U.esc(T("tip.jl.more")) + '">' + U.esc(T("jl.res.more", { n: U.n(list.length - resShown) })) + '</button>';
-    if (!list.length) h += '<div class="jempty">' + U.esc(T(SC.err ? "jl.q.err" : SC.running ? "jl.res.wait" : "jl.res.none")) + '</div>';
-    el.find.innerHTML = h;
-    el.find.querySelectorAll("canvas[data-b]").forEach(function (c) {
-      var b = SC.sp[c.dataset.b]; if (!b || !b.length) return; var x = c.getContext("2d"), mx = 1, q; for (q = 0; q < b.length; q++) if (b[q] > mx) mx = b[q];
-      x.fillStyle = "rgba(255,255,255,.07)"; x.fillRect(0, 36, 200, 2); x.fillStyle = PAL[0]; for (q = 0; q < b.length; q++) if (b[q]) { var hh = 6 + 30 * Math.sqrt(b[q] / mx); x.fillRect(q * 8.33 + 1, 38 - hh, 6, hh); }
-    });
+  function noVer() { VER = -1; if (CALUP) CAL.setVer(-1); }
+  // a near name taken from an empty answer: it stands in the place of the typed word it is near
+  function replaceWord(s) {
+    var gone = String(s.w).split(" "), left = (LIST.A.q ? LIST.A.q.words : []).filter(function (w) { return gone.indexOf(w.toLowerCase()) < 0; });
+    chips = chips.filter(function (c) { return c.t !== "word"; }).concat(left.map(function (w) { return { t: "word", v: w }; }));
+    LW = []; unsplit(); el.q.value = ""; clearTimeout(LT); hideSugg();
+    if (!chips.some(function (c) { return c.t === s.t && c.v === s.v; })) chips.push({ t: s.t, v: s.v });
+    runQuery();
   }
 
   /* ---------- the tooltips of the shelves ---------- */
@@ -575,7 +572,7 @@
   /* ---------- the cost line: real numbers, measured here ---------- */
   var costT = 0;
   function updateCost() {
-    if (!inited || !shownNow()) return;
+    if (!CALON || !shownNow()) return;
     var now = performance.now(); if (now - costT < 250) { clearTimeout(updateCost.t); updateCost.t = setTimeout(updateCost, 280); return; } costT = now;
     var st = CAL.stats, heap = performance.memory ? performance.memory.usedJSHeapSize : 0, ci = D.cacheInfo || { n: 0, bytes: 0 };
     var items = [
@@ -586,7 +583,7 @@
       ["open", COST.open ? U.ms(COST.open) + " ms" : "–"],
       ["vols", ci.n + " · " + U.bytes(ci.bytes) + " / 32 MB"]
     ];
-    if (COST.scanVols || COST.scanLines) items.push(["last", U.ms(COST.scanMs) + " ms · " + U.bytes(COST.scanBytes), { v: U.n(COST.scanVols), r: U.n(COST.scanRuled) }]);
+    var R = LIST.last(); if (LIST.A.text && !LIST.A.run && R.of) items.push(["last", U.ms(R.ms) + " ms · " + U.bytes(R.bytes), { v: U.n(R.of), r: U.n((R.out || {}).ver + (R.out || {}).time) }]);
     if (COST.sugg) items.push(["sugg", U.ms(COST.sugg) + " ms"]);
     if (heap) items.push(["heap", U.bytes(heap)]);
     el.cost.innerHTML = items.map(function (x) { return '<span title="' + U.esc(T("tip.jl.cost." + x[0], x[2])) + '">' + U.esc(T("jl.cost." + x[0])) + ' <b>' + U.esc(x[1]) + '</b></span>'; }).join("");
@@ -639,31 +636,32 @@
   }
   // "Close the library": the page forgets the directory too, nothing is read until the button is pressed again (only GRAVITAS's own copy goes, the game's files are only read)
   function closeLib() {
-    stopScan(true); if (ROOM.isOpen()) ROOM.close(true);
+    if (ROOM.isOpen()) ROOM.close(true);
     D.invoke("jlib_close", {}).then(function (r) {
-      clearTimeout(timer); timer = 0; clearTimeout(LT); fillStop(); FILLED = false; ASKED = false; LSIG = ""; YSIG = ""; toastOff(true); chips = []; LW = []; VER = -1; SC = null; QV = { active: false }; SEL = null; RSIG = ""; el.q.value = ""; hideSugg();
-      CAL.setQuery && CAL.setQuery(null); CAL.release && CAL.release(); D.reset(); hadData = false; firstShow = true; pendingLib = null;
+      clearTimeout(timer); timer = 0; clearTimeout(LT); fillStop(); FILLED = false; ASKED = false; LSIG = ""; YSIG = ""; toastOff(true); chips = []; LW = []; unsplit(); noVer(); QV = { active: false }; DREW = false; LIST.hide(); LIST.clear(); SEL = null; el.q.value = ""; hideSugg();
+      if (CALUP) { CAL.setQuery(null); CAL.release && CAL.release(); } CALDUE = true; CALON = VOLS = CMP = false; vis(el.arch, false); vis(el.cmp, false); panels(); D.page.ask([], []); D.reset(); hadData = false; firstShow = true; pendingLib = null;
       DIR.rev = 0; DIR.enabled = false; DIR.scanning = false; DIR.done = DIR.total = 0; DIR.bytes = 0; if (r && r.folders) DIR.folders = r.folders;
-      el.body.hidden = true; el.find.hidden = true; el.libPanel.hidden = true; RESET = false; DIR.older = 0; renderChips(); qStatus(); foldRows(); rangeRows(); progress(); updateCost();
+      el.body.hidden = true; el.find.hidden = true; libOpen(false); RESET = false; DIR.older = 0; renderChips(); qStatus(); foldRows(); rangeRows(); progress(); updateCost();
     }).catch(function () {});
   }
   // a word or an event taken from the list of what was found: it joins the question as a chip, the typed text goes
   function addChip(t, v) {
     if (!chips.some(function (c) { return c.t === t && c.v === v; })) chips.push({ t: t, v: v });
-    if (t === "word") { el.q.value = ""; LW = []; clearTimeout(LT); hideSugg(); }
+    if (t === "word") LIT[v] = 1; if (t === "field") keepWords(v);
+    if (t === "word" || t === "field") { el.q.value = ""; LW = []; unsplit(); clearTimeout(LT); hideSugg(); }
     renderChips(); runQuery();
   }
 
   /* ---------- wiring ---------- */
   function openRoom(i, o) {
-    o = o || {}; if (QV.active && SC && !o.noq) o.q = SC.q; delete o.noq;
+    o = LIST.roomOpts(o || {});
     D.onRoomOpen = function (ms) { COST.open = ms; updateCost(); };
     ROOM.open(i, o);
   }
   function selectDays(days, title) { SEL = { days: days, title: title }; shown = 24; CAL.setSel({ days: days }); renderBelow(); }
   function texts() {
     if (!el.q) return;
-    rangeRows(); if (D.live && D.live.paintMain) D.live.paintMain();
+    rangeRows();
     el.q.placeholder = T("jl.ask.ph"); el.q.setAttribute("aria-label", T("jl.ask.ph"));
     Array.prototype.forEach.call(document.querySelectorAll("#v-logbook [data-i18n-aria], #jlRoom [data-i18n-aria]"), function (e) { e.setAttribute("aria-label", T(e.dataset.i18nAria)); });
     Array.prototype.forEach.call(document.querySelectorAll("#jlRoom [data-i18n-ph]"), function (e) { e.placeholder = T(e.dataset.i18nPh); });
@@ -671,9 +669,10 @@
   var wired = false;
   function wire() {
     if (wired) return; wired = true;
-    el.cmp.addEventListener("toggle", function () { if (el.cmp.open) renderPatches(); });
+    D.find.start({ el: function () { return el.find; }, chips: function () { return el.chips2; }, open: function () { return VOLS; }, dir: function () { return DIR; }, pal: function () { return PAL; }, addChip: addChip, act: act, replaceWord: replaceWord, openRoom: function (i) { openRoom(i); } });
+    el.bCal.addEventListener("click", function () { panel("cal"); }); el.bVols.addEventListener("click", function () { panel("vols"); }); el.bCmp.addEventListener("click", function () { panel("cmp"); });
     el.startBtn.addEventListener("click", startLib);
-    el.libFolders.addEventListener("click", function () { el.libPanel.hidden = !el.libPanel.hidden; foldRows(); });
+    el.libFolders.addEventListener("click", function () { libOpen(el.libPanel.hidden); foldRows(); LIST.fit(); });
     el.libAgain.addEventListener("click", function () { ASKED = true; if (!D.n) FILLED = false; pull(true); });
     el.libClose.addEventListener("click", closeLib);
     [el.range, el.range2, el.range3].forEach(rangeWire);
@@ -689,15 +688,18 @@
     el.lens.addEventListener("click", function (e) { var b = e.target.closest(".lensb"); if (!b) return; el.lens.querySelectorAll(".lensb").forEach(function (x) { x.classList.toggle("on", x === b); }); curLens = b.dataset.l; CAL.setLens(curLens); if (SEL) renderBelow(); });
     el.qChips.addEventListener("click", function (e) {
       var b = e.target.closest(".x"); if (!b) return; var x = b.dataset.x;
-      if (x === "v") { VER = -1; CAL.setVer(-1); } else chips.splice(+x, 1);
+      if (x === "v") noVer(); else chips.splice(+x, 1);
+      LW = split(el.q.value);
       renderChips(); runQuery();
     });
-    el.qClear.addEventListener("click", function () { chips = []; LW = []; el.q.value = ""; hideSugg(); VER = -1; CAL.setVer(-1); renderChips(); runQuery(); });
-    el.qStop.addEventListener("click", function () { if (!SC) return; stopScan(true); SC.running = false; SC.stopped = true; qStatus(); renderBelow(); });
-    el.tryRow.addEventListener("click", function (e) { var b = e.target.closest(".try"); if (!b) return; chips = [{ t: "kind", v: b.dataset.k }]; LW = []; el.q.value = ""; renderChips(); runQuery(); });
+    el.qClear.addEventListener("click", function () { chips = []; LW = []; el.q.value = ""; hideSugg(); unsplit(); noVer(); runQuery(); el.q.focus(); });
+    el.qStop.addEventListener("click", function () { if (LIST.A.stopped) LIST.go(); else LIST.stop(); });
+    el.tryRow.addEventListener("click", function (e) { var b = e.target.closest(".try"); if (!b) return; clearTimeout(LT); hideSugg(); unsplit(); noVer();
+      if (b.dataset.fig) { chips = []; asText([]); el.q.value = T("jl.fig.word." + b.dataset.fig); LW = D.typed(el.q.value).words; } else { chips = [{ t: "kind", v: b.dataset.k }]; LW = []; el.q.value = ""; }
+      runQuery(); });
     el.q.addEventListener("input", function () {
-      var tx = el.q.value.trim(); clearTimeout(sT); clearTimeout(LT);
-      if (!tx) { hideSugg(); dirSugg = []; if (LW.length) { LW = []; runQuery(); } return; }
+      var tx = el.q.value.trim(); clearTimeout(sT); clearTimeout(LT); if (SUGGALL) suggAll(false);
+      if (!tx) { hideSugg(); dirSugg = []; unsplit(); if (LW.length) { LW = []; runQuery(); } else qStatus(); return; }
       var my = ++sSeq;
       sT = setTimeout(function () {
         var t0 = performance.now();
@@ -708,55 +710,51 @@
       }, 90);
       // the library looks as you type: about 0.2 s after the last key, from two letters on (a new question stops the one that is running)
       LT = setTimeout(function () {
-        var w = liveWords(tx);
-        if (w.join("\u0001") !== LW.join("\u0001")) { LW = w; runQuery(); }
+        var w = split(tx);
+        if (w.join("\u0001") !== LW.join("\u0001")) { LW = w; runQuery(); } else qStatus();
       }, 200);
     });
     el.q.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!sugg.length) return; sIdx = (sIdx + (e.key === "ArrowDown" ? 1 : -1) + sugg.length) % sugg.length; el.sugg.querySelectorAll("li").forEach(function (li, i) { li.classList.toggle("on", i === sIdx); }); e.preventDefault(); }
+      if (e.key === "ArrowDown" && el.sugg.hidden) { LIST.focus(); e.preventDefault(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!sugg.length || el.sugg.hidden) return; sIdx = (sIdx + (e.key === "ArrowDown" ? 1 : -1) + sugg.length) % sugg.length; el.sugg.querySelectorAll("li").forEach(function (li, i) { li.classList.toggle("on", i === sIdx); if (i === sIdx) li.scrollIntoView({ block: "nearest", inline: "nearest" }); }); e.preventDefault(); }
       else if (e.key === "Enter") { if (sugg[sIdx]) { pick(sugg[sIdx]); e.preventDefault(); } else if (liveWords(el.q.value.trim()).length) { pick({ t: "word", live: true, v: el.q.value.trim() }); e.preventDefault(); } }
       else if (e.key === "Escape") { hideSugg(); e.stopPropagation(); }
-      else if (e.key === "Backspace" && !el.q.value) { if (chips.length) chips.pop(); else if (VER >= 0) { VER = -1; CAL.setVer(-1); } else return; renderChips(); runQuery(); }
+      else if (e.key === "Backspace" && !el.q.value) { if (chips.length) chips.pop(); else if (VER >= 0) noVer(); else return; runQuery(); }
     });
     el.sugg.addEventListener("mousedown", function (e) { var li = e.target.closest("li"); if (li) { e.preventDefault(); pick(sugg[+li.dataset.i]); } });
+    el.suggMore.addEventListener("mousedown", function (e) { e.preventDefault(); suggAll(true); });   // (the box keeps the keyboard)
+    addEventListener("resize", suggFit);
     el.q.addEventListener("blur", function () { setTimeout(hideSugg, 120); });
     document.addEventListener("keydown", function (e) {
       if (!shownNow() || ROOM.isOpen()) return;
-      if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "SELECT") { el.q.focus(); e.preventDefault(); }
-      else if (e.key === "Escape" && LV.k !== "lib" && CAL.mode() === "cal") zoom(-1);
+      if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { el.q.focus(); e.preventDefault(); }
+      else if (e.key === "Escape" && CALON && LV.k !== "lib" && CAL.mode() === "cal") zoom(-1);
     });
     el.below.addEventListener("click", function (e) {
       var f = e.target.closest("[data-f]"); if (f) { var i = +f.dataset.f; CAL.setSel({ f: i }); openRoom(i); return; }
       var d = e.target.closest("[data-d]"); if (d) { var dd = +d.dataset.d, D2 = DY(); LV = { k: "month", Y: D2.y[dd], M: D2.mo[dd] }; if (CAL.mode() === "cal") { CAL.goto(LV); crumbs(); } selectDays([dd]); return; }
+      if (e.target.closest("[data-only]")) { onlyDays(); return; }
       if (e.target.closest("[data-more]")) { shown += 24; renderBelow(); return; }
-    });
-    el.find.addEventListener("click", function (e) {
-      var w = e.target.closest("[data-w]"); if (w) { addChip("word", w.dataset.w); return; }
-      var k = e.target.closest("[data-k]"); if (k) { addChip("kind", k.dataset.k); return; }
-      var n = e.target.closest(".snip"); if (n) { var li = +n.dataset.f; CAL.setSel({ f: li }); openRoom(li, { line: +n.dataset.n }); return; }
-      var f = e.target.closest("[data-f]"); if (f) { var i = +f.dataset.f; CAL.setSel({ f: i }); openRoom(i); return; }
-      if (e.target.closest("[data-rmore]")) { resShown += 40; RSIG = ""; renderBelow(); return; }
-      var s = e.target.closest("#jlResSort button"); if (s) { resSort = s.dataset.s; RSIG = ""; renderBelow(); }
     });
     el.patch.addEventListener("change", function (e) { if (e.target.id === "jlPtA") { PA = +e.target.value; renderPatches(); } else if (e.target.id === "jlPtB") { PB = +e.target.value; renderPatches(); } });
     el.patch.addEventListener("click", function (e) {
       var b = e.target.closest("[data-ev]"); if (!b) return;
-      chips = [{ t: "kind", v: b.dataset.ev }]; LW = []; el.q.value = ""; VER = PB > 0 ? PB : -1; CAL.setVer(VER); renderChips(); runQuery();
-      el.q.scrollIntoView({ block: "center", behavior: REDUCED ? "auto" : "smooth" });
+      chips = [{ t: "kind", v: b.dataset.ev }]; LW = []; unsplit(); el.q.value = ""; VER = PB > 0 ? PB : -1; if (CALUP) CAL.setVer(VER); runQuery();
+      intoView(el.q);
     });
   }
 
   // the language changed: every text made in this file is made again
   JL.relang = function () {
-    if (!booted) return; U.setLoc(); texts(); [el.folders, el.folders2].forEach(function (b) { if (b) foldInit(b); }); foldRows();
-    [el.range, el.range2, el.range3].forEach(function (b) { if (b) b.textContent = ""; }); rangeRows();
+    if (!booted) return; U.setLoc(); texts(); if (D.page) D.page.relang(); [el.folders, el.folders2].forEach(function (b) { if (b) foldInit(b); }); foldRows();
+    [el.range, el.range2, el.range3].forEach(function (b) { if (b) b.textContent = ""; }); rangeRows(); LIST.relang();
     if (!inited || !D.n || FILL) { progress(); return; }
-    RSIG = ""; YSIG = ""; stats(false); crumbs(); legend(); lensBar(); examples(); renderChips(); renderBelow(); qStatus(); updateCost();
-    if (el.cmp.open) renderPatches();
-    ROOM.relang(); CAL.touch(); CAL.drawRib();
+    D.find.reset(); YSIG = ""; libText(); examples(); renderChips(); qStatus(); D.find.render(); el.missing.textContent = LIST.missing();
+    if (CALON) { stats(false); crumbs(); legend(); lensBar(); renderBelow(); updateCost(); CAL.touch(); CAL.drawRib(); } else CALDUE = true;
+    if (CMP) renderPatches();
+    ROOM.relang();
   };
-  // what jl-qlive.js (Live on this page) reaches of this file
-  if (D.live && D.live.sub) D.live.sub(function () { if (shownNow() && DIR.enabled) { clearTimeout(timer); timer = setTimeout(function () { pull(false); }, 60); } });   // (Live was switched: the pace of the next look changes at once)
-  D.qhost = { sc: function () { return SC; }, qv: function () { return QV; }, DY: DY, hasQuery: hasQuery, rerun: runQuery, shown: shownNow, redraw: function () { qStatus(); renderBelow(); updateCost(); refreshSugg(); CAL.touch(); } };
-  JL.debug = function () { return { D: D, SC: SC, QV: QV, DIR: DIR, CAL: CAL }; };
+  if (D.live && D.live.sub) D.live.sub(function () { if (shownNow() && DIR.enabled) { clearTimeout(timer); timer = setTimeout(function () { pull(false); }, 60); } });   // (the room's Live was switched: the pace of the next look changes at once)
+  D.pull = function () { if (DIR.enabled) pull(false); };   // (the list has heard of a Journal the directory here does not have yet)
+  JL.debug = function () { return { D: D, A: LIST.A, QV: QV, chips: chips, DIR: DIR, CAL: CAL }; };
 })();

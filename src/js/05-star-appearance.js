@@ -32,45 +32,48 @@ const STAR_NOISE = `
     return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
                mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
   float fbm3(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * n3(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
+  // the same, w = how many units of p one pixel spans: a layer finer than the pixels becomes its average (it sparkled on a small star)
+  float fbm3w(vec3 p, float w){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { float k = 1.0 - smoothstep(0.45, 1.1, w); s += a * (k > 0.0 ? mix(0.5, n3(p), k) : 0.5); p = p * 2.03 + 11.7; w *= 2.03; a *= 0.5; } return s; }
   float fbm3l(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * n3(p); p = p * 2.03 + 11.7; a *= 0.5; } return s * 1.143; }`;   // v0.75.7: 3 layers, for the flames
 function starMaterial(b, color, K) {
   const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: true,                          // only for the soft edge (LIMB_V, LIMB_F)
     defines: { STAR_LITE: QUALITY === PRESETS.low ? 1 : 0 },   // v0.71: Low draws a lighter star surface
-    uniforms: { uCol: { value: color.clone() }, uTime: STAR_T, uKind: { value: K.kind }, uSeed: { value: (b.bodyId * 7.31) % 50 },
+    uniforms: { uPxH: PXH, uCol: { value: color.clone() }, uTime: STAR_T, uKind: { value: K.kind }, uSeed: { value: (b.bodyId * 7.31) % 50 },
       uScale: { value: K.scale || 0 }, uSpots: { value: K.spots || 0 }, uLin: LIN, uWarm: { value: Math.max(0, Math.min(1, (5600 - (b.surfaceTemperature || 5600)) / 2400)) }, uBoost: { value: K.kind === 5 ? 1.3 : K.kind === 1 || K.kind === 2 ? 3 : 1.25 } },
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      varying vec3 vP; varying vec3 vN; varying vec3 vW;
-      void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * w;
+      varying vec3 vP; varying vec3 vN; varying vec3 vW; ${LIMB_V}
+      void main() { vP = position; vec3 lp = limbGrow(position); vec4 w = modelMatrix * vec4(lp, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(lp, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: `
       #include <common>
       #include <logdepthbuf_pars_fragment>
       uniform vec3 uCol; uniform float uTime; uniform int uKind; uniform float uSeed; uniform float uScale; uniform float uSpots, uLin, uBoost, uWarm;
-      varying vec3 vP; varying vec3 vN; varying vec3 vW;
+      varying vec3 vP; varying vec3 vN; varying vec3 vW; ${LIMB_F}
       ${STAR_NOISE}
       void main() {
         #include <logdepthbuf_fragment>
         vec3 n = normalize(vN), v = normalize(cameraPosition - vW), u = normalize(vP);
         float mu = clamp(dot(n, v), 0.0, 1.0);
-        vec3 p = u + uSeed, c;
+        vec3 p = u + uSeed, c; float px = max(length(dFdx(vP)), length(dFdy(vP))) / max(length(vP), 1e-9);
         if (uKind == 5) {                         // brown dwarf: cloud bands, dim
-          float w = fbm3(p * 3.0 + vec3(0.0, 0.0, uTime * 0.01));
+          float w = fbm3w(p * 3.0 + vec3(0.0, 0.0, uTime * 0.01), px * 3.0);
           float band = sin((u.y + (w - 0.5) * 0.18) * 16.0) * 0.5 + 0.5;
           c = mix(uCol * 0.45, uCol * 1.1, band) * mix(0.45, 1.0, sqrt(mu));
         } else if (uKind == 1 || uKind == 2) {    // white dwarf / neutron star: tiny, hot, almost featureless
           c = uCol * (2.4 - 0.5 * (1.0 - mu));
         } else {
           // boiling surface: warped cells, bright hot patches, dark cool lanes (seen in game: orange disc, yellow-white patches)
-          vec3 q = p * uScale * 1.1 + vec3(uTime * 0.012, uTime * 0.009, 0.0);
+          vec3 q = p * uScale * 1.1 + vec3(uTime * 0.012, uTime * 0.009, 0.0); float qw = px * uScale * 1.1;
           #if STAR_LITE
-          float g = fbm3(q * 1.3 + 3.1), f = 0.5;                                  /* v0.71 Low: one noise instead of five, still cells */
+          float g = fbm3w(q * 1.3 + 3.1, qw * 1.3), f = 0.5;                                  /* v0.71 Low: one noise instead of five, still cells */
           #else
-          vec3 wq = q + 1.6 * vec3(fbm3(q + 3.1), fbm3(q + 7.3), fbm3(q + 11.9)) + vec3(0.0, 0.0, uTime * 0.02);
-          float g = fbm3(wq), f = fbm3(wq * 3.1 + vec3(uTime * 0.05));
+          vec3 wq = q + 1.6 * vec3(fbm3w(q + 3.1, qw), fbm3w(q + 7.3, qw), fbm3w(q + 11.9, qw)) + vec3(0.0, 0.0, uTime * 0.02);
+          float g = fbm3w(wq, qw * 1.4), f = fbm3w(wq * 3.1 + vec3(uTime * 0.05), qw * 4.3);
           #endif
           float heat = clamp((g - 0.5) * 2.2 + 0.5 + (f - 0.5) * 0.6, 0.0, 1.0);
           vec3 mid = mix(uCol, vec3(1.0, 0.55, 0.16), uWarm), cool = mid * vec3(0.8, 0.45, 0.25), hot = mix(mid, vec3(1.0, 0.92, 0.6), 0.8);   // cool stars: game-like orange
@@ -79,10 +82,11 @@ function starMaterial(b, color, K) {
           vec3 rim = mix(vec3(1.0, 0.45, 0.2), vec3(1.0), 0.25) * uCol;             // edges turn deeper and redder
           c = mix(rim * 0.8, base, smoothstep(0.0, 0.6, mu)) * limb * 1.15;
           if (uSpots > 0.0) c *= 1.0 - uSpots * smoothstep(0.62, 0.7, fbm3(u * 2.3 + uSeed * 3.0 + 17.0)) * 0.4;
-          if (uKind == 4) c *= 0.75 + 0.6 * fbm3(p * 4.0 + vec3(uTime * 0.12));
+          if (uKind == 4) c *= 0.75 + 0.6 * fbm3w(p * 4.0 + vec3(uTime * 0.12), px * 4.0);
         }
         c *= mix(1.0, uBoost, uLin);              // true scale: a star is far brighter than anything it lights (HDR, the tone curve rolls it to white)
-        gl_FragColor = vec4(c, 1.0);
+        float edge = limb(n, v); if (edge < 0.5) gl_FragDepth = 1.0;
+        gl_FragColor = vec4(c, edge);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

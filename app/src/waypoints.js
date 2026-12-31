@@ -62,7 +62,8 @@
   }
   // what the page asked for after its own change: the list is already as Rust has it, only the live part is read again
   function live2() { return loadLive().then(function () { lastRev = LIVE.rev; lastRevDrawn = LIVE.rev; lastSig = sigOf(); strip(); distOnly(); }); }
-  function sigOf() { return [LIVE.rev, LIVE.lat, LIVE.lon, LIVE.body, LIVE.scope, LIVE.guide, LIVE.system, LIVE.radius, LIVE.alt, LIVE.fly].join("|"); }
+  function edgeSig() { var e = LIVE.edge; return e ? [e.id, e.n, e.paused, e.away, LIVE.mode].join(",") : ""; }
+  function sigOf() { return [edgeSig(), LIVE.rev, LIVE.lat, LIVE.lon, LIVE.body, LIVE.scope, LIVE.guide, LIVE.system, LIVE.radius, LIVE.alt, LIVE.fly].join("|"); }
   // every 0.4 s while the page shows (nothing else is running for it): the live part is read, the rest only when something moved
   function tick() {
     if (busy) return;
@@ -74,7 +75,7 @@
     }).then(function (r) {
       busy = false;
       if (r === "same" || !el || !el.root.isConnected) return;
-      strip();
+      strip(); if (dlg) dlg.fill();
       // (a change made elsewhere, a key in the game: the rows are built again, but never under a box the player is typing in: that waits for the box to be left)
       if (LIVE.rev !== lastRevDrawn) { if (typing()) { dirty = true; distOnly(); } else { lastRevDrawn = LIVE.rev; rebuild(); } } else softRows();
     }).catch(function () { busy = false; });
@@ -98,6 +99,7 @@
     el.guide.textContent = g && d !== null ? tr("wp.guided", { note: g.note || tr("wp.nonote"), dist: fmtD(d) }) : "";
     el.key.textContent = keyText;
     el.key.hidden = !keyText;
+    if (el.edge) el.edge.update(viewNow === "map" ? null : LIVE.edge, LIVE.mode === false);   // (over the map there is one too)
   }
 
   // ---- the list ----
@@ -106,7 +108,7 @@
     view = DATA.filter(function (w) {
       if (flt === "body" && !(LIVE.scope ? same(w.body, LIVE.scope) : same(w.body, LIVE.body))) return false;
       if (flt === "sys" && !same(w.system, LIVE.system)) return false;
-      return !q || (w.note + " " + w.system + " " + w.body).toLowerCase().indexOf(q) >= 0;
+      return !q || (w.note + " " + w.system + " " + w.body + " " + (w.mined || "")).toLowerCase().indexOf(q) >= 0;
     });
     if (sortBy === "new") view.sort(function (a, b) { return (b.added - a.added) || (b.id - a.id); });
     else if (sortBy === "sys") view.sort(function (a, b) { return a.system.localeCompare(b.system) || a.body.localeCompare(b.body) || (a.id - b.id); });
@@ -119,7 +121,7 @@
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
   function rowHtml(w) {
     var d = dist(w), g = w.id === guided, bad = function (v, lim) { return v != null && !(isFinite(v) && Math.abs(v) <= lim); };
-    var T_ = function (k) { return esc(tr(k)); };
+    var T_ = function (k) { return esc(tr(k)); }, P = window.GVWpPlace;
     return '<div class="wp-row' + (g ? " guided" : "") + (w.on ? "" : " off") + '" data-id="' + w.id + '">' +
       '<button class="sw" role="switch" aria-checked="' + w.on + '" data-a="on" title="' + T_("tip.wp.r.on") + '" aria-label="' + T_("wp.h.on") + '"></button>' +
       '<button class="wp-ib' + (g ? " on" : "") + '" data-a="go" title="' + T_("tip.wp.r.go") + '" aria-label="' + T_("tip.wp.r.go") + '"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>' +
@@ -129,7 +131,7 @@
       '<input class="wp-cell num' + (bad(w.lat, 90) ? " bad" : "") + '" data-f="lat" value="' + (w.lat != null ? w.lat : "") + '" placeholder="' + T_("wp.lat") + '" title="' + T_("tip.wp.r.lat") + '" aria-label="' + T_("wp.lat") + '">' +
       '<input class="wp-cell num' + (bad(w.lon, 180) ? " bad" : "") + '" data-f="lon" value="' + (w.lon != null ? w.lon : "") + '" placeholder="' + T_("wp.lon") + '" title="' + T_("tip.wp.r.lon") + '" aria-label="' + T_("wp.lon") + '">' +
       '<span class="wp-dist' + (d !== null && d < 500 ? " near" : "") + '" title="' + T_("tip.wp.r.dist") + '">' + (d === null ? "-" : fmtD(d)) + '</span>' +
-      '<button class="wp-ib" data-a="more" title="' + T_("tip.wp.r.more") + '" aria-label="' + T_("tip.wp.r.more") + '"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button></div>';
+      '<button class="wp-ib' + (P && P.has(w) ? " has" : "") + '" data-a="more" title="' + (P && P.has(w) ? esc(P.line(w)) + "\n" : "") + T_("tip.wp.r.more") + '" aria-label="' + T_("tip.wp.r.more") + '"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button></div>';
   }
   function paint() {
     var rh = rowH(), top = el.vp.scrollTop, hh = el.vp.clientHeight || 400;
@@ -157,10 +159,10 @@
   // ---- editing: each change goes to Rust at once, the file is saved there ----
   function setField(w, f, v, input) {
     return call("wp_update", { id: w.id, field: f, value: v }).then(function (r) {
-      if (r) { w.system = r.system; w.body = r.body; w.note = r.note; w.lat = r.lat; w.lon = r.lon; w.on = r.on; }
+      if (r) { w.system = r.system; w.body = r.body; w.note = r.note; w.lat = r.lat; w.lon = r.lon; w.on = r.on; if (window.GVWpPlace) GVWpPlace.take(w, r); }
       if (input) input.classList.remove("bad");
       return true;
-    }).catch(function () { if (input) input.classList.add("bad"); toast(tr("wp.t.badnum")); return false; });
+    }).catch(function (e) { if (farSaid(e)) return false; if (input) input.classList.add("bad"); toast(tr("wp.t.badnum")); return false; });
   }
   function onChange(e) {
     var r = e.target.closest && e.target.closest(".wp-row"); if (!r || !e.target.getAttribute("data-f")) return;
@@ -201,26 +203,37 @@
   function menu(b, w) {
     closeMenu();
     var m = mk("div", "wp-menu"); m.id = "wpm";
-    [["here", "wp.m.here", "tip.wp.m.here", ""], ["dup", "wp.m.dup", "tip.wp.m.dup", ""], ["del", "wp.m.del", "tip.wp.m.del", "wp-del"]].forEach(function (x) {
+    [["area", "wp.m.area", "tip.wp.m.area", ""], ["here", "wp.m.here", "tip.wp.m.here", ""], ["dup", "wp.m.dup", "tip.wp.m.dup", ""], ["del", "wp.m.del", "tip.wp.m.del", "wp-del"]].forEach(function (x) {
       var i = mk("button", x[3], tr(x[1])); i.type = "button"; h.tip(i, x[2]); i.setAttribute("data-m", x[0]); m.appendChild(i);
     });
-    var rc = b.getBoundingClientRect(); m.style.left = Math.max(8, rc.right - 240) + "px"; m.style.top = Math.max(8, Math.min(innerHeight - 150, rc.bottom + 4)) + "px";
+    var rc = b.getBoundingClientRect(); m.style.left = Math.max(8, rc.right - 240) + "px"; m.style.top = Math.max(8, Math.min(innerHeight - 188, rc.bottom + 4)) + "px";
     document.body.appendChild(m);
     m.onclick = function (e) {
       var k = e.target.getAttribute && e.target.getAttribute("data-m"); if (!k) return;
+      // (the edge of this place is being driven: Delete takes that line along, so it says so and asks once more. The click must not close the menu.)
+      var drove = k === "del" && LIVE.edge && LIVE.edge.id === w.id;
+      if (drove && !e.target.classList.contains("sure")) { e.stopPropagation(); e.target.classList.add("sure"); e.target.textContent = tr("we.del"); return; }
       closeMenu();
-      if (k === "here") call("wp_use_here", { id: w.id }).then(function (r) { if (r) { w.system = r.system; w.body = r.body; w.lat = r.lat; w.lon = r.lon; } toast(tr("wp.t.here")); rebuild(); }).catch(function () { toast(tr("wp.t.nopos")); });
-      if (k === "dup") call("wp_dup", { id: w.id }).then(function () { return refresh(true); });
-      if (k === "del") call("wp_delete", { id: w.id }).then(function () { toast(tr("wp.t.deleted")); return refresh(true); });
+      if (k === "area" && window.GVWpPlace) {
+        // (the row says what the place holds: painted again when the window closes, and once more when its last box is saved after that)
+        var row = function () { if (dlg || !el || !el.root.isConnected || viewNow !== "list" || typing() && document.activeElement.tagName === "INPUT") return; paint(); var i = el.rows.querySelector('[data-id="' + w.id + '"] [data-a="more"]'); if (i) i.focus({ preventScroll: true }); };
+        dlg = GVWpPlace.dialog(w, { live: function () { return LIVE; }, toast: toast, saved: function (p) { var q = byId(p.id); if (q && q !== p) GVWpPlace.take(q, p); row(); live2(); }, closed: function () { dlg = null; row(); },
+          points: function (p) { setView("map"); if (map) map.points(p.id); } });
+      }
+      if (k === "here") call("wp_use_here", { id: w.id }).then(function (r) { if (r) { w.system = r.system; w.body = r.body; w.lat = r.lat; w.lon = r.lon; if (window.GVWpPlace) GVWpPlace.take(w, r); } toast(tr("wp.t.here")); rebuild(); }).catch(function () { toast(tr("wp.t.nopos")); });
+      if (k === "dup") call("wp_dup", { id: w.id }).then(function () { return refresh(true); }).catch(farSaid);
+      if (k === "del") call("wp_delete", { id: w.id }).then(function () { toast(tr(drove ? "we.t.deleted" : "wp.t.deleted")); return refresh(true); });
     };
     setTimeout(function () { document.addEventListener("click", closeMenu, { once: true }); });
   }
+  // (a second screen: the gaming PC did not do it, and said why)
+  function farSaid(e) { var s = window.GVSecond && GVSecond.said(e); if (s) toast(s); return !!s; }
   function addEmpty() {
     call("wp_add").then(function (w) {
       if (!w) return;
       DATA.unshift(w); flt = "all"; sortBy = "new"; query = ""; el.q.value = ""; el.sort.value = "new"; tabs();
       return live2().then(function () { rebuild(); el.vp.scrollTop = 0; paint(); var i = el.rows.querySelector('[data-id="' + w.id + '"] [data-f="system"]'); if (i) i.focus(); });
-    }).catch(function () {});
+    }).catch(farSaid);
   }
   function saveHere() {
     if (!fixed()) { toast(tr("wp.t.nopos")); return; }
@@ -228,7 +241,7 @@
       if (!w) return;
       DATA.unshift(w); flt = "all"; sortBy = "new"; query = ""; el.q.value = ""; el.sort.value = "new"; tabs();
       return live2().then(function () { rebuild(); el.vp.scrollTop = 0; paint(); var i = el.rows.querySelector('[data-id="' + w.id + '"] [data-f="note"]'); if (i) { i.focus(); i.select(); } toast(tr("wp.t.saved")); });
-    }).catch(function () { toast(tr("wp.t.nopos")); });
+    }).catch(function (e) { if (!farSaid(e)) toast(tr("wp.t.nopos")); });
   }
 
   // ---- import and export ----
@@ -238,7 +251,7 @@
     rd.onload = function () {
       call("wp_import", { text: String(rd.result || "") }).then(function (r) {
         if (!r || (!r.added && !r.already)) { toast(tr("wp.t.badfile")); return; }
-        toast(tr("wp.t.imported", { n: num(r.added || 0), a: num(r.already || 0), b: num(r.bad || 0) })); return refresh(true);
+        toast(tr("wp.t.imported", { n: num(r.added || 0), a: num(r.already || 0), b: num(r.bad || 0) }) + (r.filled ? " " + tr("wp.t.filled2", { n: num(r.filled) }) : "")); return refresh(true);
       }).catch(function () { toast(tr("wp.t.badfile")); });
     };
     rd.onerror = function () { toast(tr("wp.t.badfile")); };
@@ -251,12 +264,13 @@
   }
 
   // ---- the two views ----
-  var map = null, viewNow = "list";
+  var map = null, viewNow = "list", dlg = null;   // (dlg: the ring and area window while it is open)
   function setView(v) {
     viewNow = v;
     el.vtabs.forEach(function (x) { x[1].classList.toggle("on", x[0] === v); x[1].setAttribute("aria-selected", x[0] === v ? "true" : "false"); });
     var m = v === "map" && window.GVWpMap;
     el.bar.hidden = el.lb.hidden = !!m; el.mapHost.hidden = !m;
+    if (el.edge) el.edge.update(m ? null : LIVE.edge, LIVE.mode === false);
     if (m) {
       if (window.innerHeight < 900) el.vtabs[0][1].scrollIntoView({ block: "start" });   // (a short window: the map first, not the live strip above it)
       if (!map) map = GVWpMap.mount(el.mapHost, { h: h, tr: tr, call: call, toast: toast, data: function () { return DATA; }, rev: function () { return lastRev; }, reload: loadAll });
@@ -281,6 +295,7 @@
     l.appendChild(el.where); l.appendChild(el.nums); l.appendChild(el.guide);
     el.key = mk("div", "wp-keyc"); live.appendChild(el.key);
     el.save = btn(tr("wp.save"), "tip.wp.save", "go map", saveHere); el.save.id = "wpSave"; live.appendChild(el.save);
+    if (window.GVWpEdge) { el.edge = GVWpEdge({ toast: toast, nameOf: function (id) { var w = byId(id); return w && w.note.trim() ? w.note.trim() : tr("wp.nonote"); }, changed: function () { refresh(true); } }); root.appendChild(el.edge.root); }
     // the two views: the list and the map (the map is built the first time it is asked for)
     var vw = mk("div", "wp-bar wp-views"); root.appendChild(vw);
     var vt = mk("div", "tabs"); vt.setAttribute("role", "tablist"); vw.appendChild(vt); el.vtabs = [];
@@ -328,10 +343,11 @@
   function keys() {
     call("hotkeys_get").then(function (a) { (a || []).forEach(function (k) { if (k[0] === "wp_save") { keyText = k[1] || ""; if (el) { el.key.textContent = keyText; el.key.hidden = !keyText; } } }); }).catch(function () {});
   }
-  // the page is opened, or the window wakes while it is open
-  function show() { if (el && el.root.isConnected) { keys(); refresh(true); if (map && viewNow === "map") map.show(); } }
-  window.GVWp = { show: show };
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && el && el.root.offsetParent) show(); });
+  // the page is opened, or the window wakes while it is open. (Nothing was asked while it was not seen: where you are now comes first, then the list.)
+  function show() { if (el && el.root.isConnected) { loadLive().then(function () { if (el && el.root.isConnected) strip(); }); keys(); refresh(true); if (map && viewNow === "map") map.show(); } }
+  window.GVWp = window.GVWp || {}; window.GVWp.show = show;   // (wpplace.js puts addPlace there)
+  window.GVWp.left = function () { if (map) map.left(); };   // (another page was opened)
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && el && GVC.onScreen(el.root)) show(); });
 
-  GVC.add("wplive", function (p) { build(p); keys(); refresh(true); clearInterval(poll); poll = setInterval(function () { if (el && el.root.isConnected && el.root.offsetParent && document.visibilityState === "visible") tick(); }, 400); });
+  GVC.add("wplive", function (p) { build(p); keys(); refresh(true); clearInterval(poll); poll = setInterval(function () { if (el && GVC.onScreen(el.root) && document.visibilityState === "visible") tick(); }, 400); });
 })();

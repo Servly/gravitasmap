@@ -65,16 +65,19 @@ mod panelkeys;
 mod slingshot;
 mod waypoints;
 mod warnsound;
+mod gameproc;
+mod mining;
+mod g2g;
+mod second;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::{Emitter, Manager, State};
 
 type Shared = Arc<Mutex<journal::State>>;
 
-const GAME: &str = "EliteDangerous64.exe";
 const POLL: Duration = Duration::from_millis(50);
+const SECOND_EVERY: u32 = 10; // Second Screen is looked after twice a second, when it is on
 const PROCESS_EVERY: u32 = 100; // the game's process is looked for about every 5 s (100 polls)
 
 #[tauri::command]
@@ -205,7 +208,7 @@ fn pvp_folder() -> bool {
     let _ = std::fs::create_dir_all(&d);
     // the full path (never a name that a folder next to the app could answer to)
     let sys = std::env::var_os("SystemRoot").filter(|s| !s.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
-    std::process::Command::new(sys.join("explorer.exe")).arg(&d).spawn().is_ok()
+    appprefs::launch(std::process::Command::new(sys.join("explorer.exe")).arg(&d)).is_ok()
 }
 
 /// The diagnostic report (About page): counts of what the game wrote that this version does not know, as plain text. In memory only, nothing is sent:
@@ -281,11 +284,13 @@ fn logbook_set(on: bool) -> bool { logbook::set_on(on); on }
 /// The Detailed Logbook (jlib/): the Journal library. The directory of every Journal file (the first call starts a low-priority look at the folder), a question,
 /// one opened file's cards and rows. Every call only READS the game's files. Nothing is written, nothing is sent anywhere.
 #[tauri::command(async)]
-fn jlib_dir(rev: Option<u64>, force: Option<bool>, live: Option<bool>) -> serde_json::Value { jlib::dir(rev, force, live) }
+fn jlib_dir(rev: Option<u64>, force: Option<bool>, live: Option<bool>) -> serde_json::Value { jlib::opened(jlib::HERE); jlib::dir(rev, force, live) }
 #[tauri::command(async)]
 fn jlib_suggest(text: String, max: Option<u32>) -> serde_json::Value { jlib::suggest(&text, max) }
 #[tauri::command(async)]
-fn jlib_ask(q: serde_json::Value) -> serde_json::Value { jlib::ask_start(&q) }
+fn jlib_near(text: String) -> serde_json::Value { jlib::near_names(&text) }
+#[tauri::command(async)]
+fn jlib_ask(q: serde_json::Value) -> serde_json::Value { jlib::ask_start(&q, jlib::HERE) }
 #[tauri::command(async)]
 fn jlib_poll(id: u64, from: Option<u64>) -> serde_json::Value { jlib::ask_poll(id, from) }
 #[tauri::command(async)]
@@ -293,7 +298,7 @@ fn jlib_stop(id: u64) -> bool { jlib::ask_stop(id) }
 #[tauri::command(async)]
 fn jlib_volume(name: String, fresh: Option<bool>) -> serde_json::Value { jlib::volume(&name, fresh) }
 #[tauri::command(async)]
-fn jlib_ask_tail(q: serde_json::Value, name: String, from: u64, ln: u64, tell: u64, snap: u64) -> serde_json::Value { jlib::ask_tail(&q, &name, from, ln, tell, snap) }
+fn jlib_ask_tail(q: serde_json::Value, name: String, from: u64, ln: u64) -> serde_json::Value { jlib::ask_tail(&q, &name, from, ln) }
 #[tauri::command(async)]
 fn jlib_volume_since(name: String, have: u64, known: u64) -> serde_json::Value { jlib::volume_since(&name, have, known) }
 #[tauri::command(async)]
@@ -303,7 +308,7 @@ fn jlib_lines_at(name: String, ns: Vec<u64>) -> serde_json::Value { jlib::lines_
 #[tauri::command(async)]
 fn jlib_line(name: String, n: u64) -> serde_json::Value { jlib::line(&name, n) }
 #[tauri::command(async)]
-fn jlib_vmatch(name: String, q: serde_json::Value) -> serde_json::Value { jlib::vmatch(&name, &q) }
+fn jlib_vmatch(name: String, q: serde_json::Value, from: Option<u64>) -> serde_json::Value { jlib::vmatch(&name, &q, from) }
 /// "Read all my Journal files": the library is built from now on (and again at the next start of the app, until it is closed).
 #[tauri::command(async)]
 fn jlib_start() -> serde_json::Value { jlib::start() }
@@ -319,9 +324,31 @@ fn jlib_folders_set(list: Vec<String>) -> serde_json::Value { jlib::folders_set(
 /// The Windows folder chooser over the app window: the chosen folder's path or null. It only asks for a path, nothing is opened.
 #[tauri::command(async)]
 fn jlib_pick_folder(window: tauri::WebviewWindow) -> Option<String> { jlib::pick_folder(window.hwnd().map(|h| h.0 as isize).unwrap_or(0)) }
+/// The History page of the Detailed Logbook (jlib/hist.rs): what is new in its list, and the rows it shows right now.
+#[tauri::command(async)]
+fn jlib_hist_look(a: serde_json::Value) -> serde_json::Value { jlib::hist::look(&a) }
+#[tauri::command(async)]
+fn jlib_hist_rows(id: u64, from: u64, n: u64) -> serde_json::Value { jlib::hist::rows(id, from, n) }
+/// What the found lines add up to: per Journal, the words, fields and events they sat in.
+#[tauri::command(async)]
+fn jlib_hist_files(a: serde_json::Value) -> serde_json::Value { jlib::hist::files(&a) }
+/// The Merits page: what every operation, session, day and system earned (jlib/merits.rs).
+#[tauri::command(async)]
+fn jlib_merits_look(a: serde_json::Value) -> serde_json::Value { jlib::merits::look(&a) }
+/// The blocks Combat, Missions, Flight and Achievements (jlib/fig_log.rs): the rows that are new.
+#[tauri::command(async)]
+fn jlib_figlog_look(a: serde_json::Value) -> serde_json::Value { jlib::fig_log::look(&a) }
+/// the newest Statistics line (jlib/fig_stats.rs)
+#[tauri::command(async)]
+fn jlib_stats_look(a: serde_json::Value) -> serde_json::Value { jlib::fig_stats::look(&a) }
+/// Credits: what came in and went out per day and kind (jlib/fig_money.rs), and the rows of its list
+#[tauri::command(async)]
+fn jlib_money_look(a: serde_json::Value) -> serde_json::Value { jlib::fig_money::look(&a) }
+#[tauri::command(async)]
+fn jlib_money_rows(a: serde_json::Value) -> serde_json::Value { jlib::fig_money::rows(&a) }
 /// The Detailed Logbook has been hidden for a while: its opened files and last answer are let go.
-#[tauri::command]
-fn jlib_idle() { jlib::idle() }
+#[tauri::command(async)]
+fn jlib_idle() { jlib::idle(jlib::HERE) }
 
 /// Opens THIRD-PARTY-LICENSES.txt (installed next to the exe; in a dev run the copy in the repo root), by its full path.
 #[tauri::command]
@@ -333,7 +360,7 @@ fn open_licences() -> Result<(), String> {
         found = exe_dir.ancestors().map(|a| a.join("THIRD-PARTY-LICENSES.txt")).find(|p| p.is_file()).ok_or("THIRD-PARTY-LICENSES.txt was not found")?;
     }
     let sys = std::env::var_os("SystemRoot").filter(|s| !s.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
-    std::process::Command::new(sys.join("explorer.exe")).arg(&found).spawn().map(|_| ()).map_err(|e| e.to_string())
+    appprefs::launch(std::process::Command::new(sys.join("explorer.exe")).arg(&found)).map_err(|e| e.to_string())
 }
 
 /// Which of the game's ship keys DEBRIEF follows (read from the Bindings file now), and which it cannot.
@@ -446,7 +473,7 @@ fn combat_settings() -> serde_json::Value {
 /// One setting changed: its name ("opacity", "win.status.on") and its new value.
 #[tauri::command]
 fn combat_setting(key: String, value: serde_json::Value) {
-    if let Ok(mut c) = live::CHANGES.lock() { c.push((key, value)); }
+    if let Ok(mut c) = live::CHANGES.lock() { c.retain(|x| x.0 != key); c.push((key, value)); }   // (only the newest value of each)
 }
 
 /// One of the keys' jobs done from a button: flip, report, reset, clear, hide, claims, report_clear.
@@ -551,12 +578,54 @@ fn sling_names(text: String) -> Vec<String> { slingshot::names(&text) }
 /// The names for a System ("system") or Body ("body") box of a place: this computer's own at once (online false), then with gravitasmap.com's (online true).
 #[tauri::command(async)]
 fn wp_suggest(kind: String, text: String, system: String, online: bool) -> serde_json::Value { waypoints::suggest(&kind, &text, &system, online) }
+// the Second Screen page (second/mod.rs). async: ending a connection can take 2 s, never on the window's thread
+#[tauri::command(async)]
+fn second_state(full: bool) -> serde_json::Value { second::state(full) }
+#[tauri::command(async)]
+fn second_pair(role: String, turned: bool, at: String, own: String) -> serde_json::Value { second::pair(&role, turned, &at, &own) }
+#[tauri::command(async)]
+fn second_press(digits: String, yes: bool) -> serde_json::Value { second::press(&digits, yes) }
+#[tauri::command(async)]
+fn second_cancel() -> serde_json::Value { second::cancel() }
+#[tauri::command(async)]
+fn second_on(on: bool) -> serde_json::Value { second::set_on(on) }
+#[tauri::command(async)]
+fn second_act(on: bool) -> serde_json::Value { second::set_acts(on) }
+#[tauri::command(async)]
+fn second_way(turned: bool, at: String, own: String) -> serde_json::Value { second::set_way(turned, &at, &own) }
+#[tauri::command(async)]
+fn second_remove() -> serde_json::Value { second::remove() }
+/// Live, on a second screen: the HUD's windows as pictures (second/hud_show.rs says how the bytes are laid out). `have`: the newest one the page has.
+#[tauri::command(async)]
+fn second_live(have: u64) -> tauri::ipc::Response { tauri::ipc::Response::new(second::hud_show::view(have)) }
+// the Mining page (mining/mod.rs): asked by the page only, nothing runs by itself. async: a slow answer of Spansh must not hold the window
+#[tauri::command(async)]
+fn mine_here(rev: u64) -> serde_json::Value { mining::here(rev) }
+#[tauri::command]
+async fn mine_names(text: String, online: bool, no: u64) -> serde_json::Value { mining::off(move || mining::names(&text, online, no)).await }
+#[tauri::command]
+async fn mine_system(name: String, id: u64, force: bool, no: u64) -> serde_json::Value { mining::off(move || mining::system(&name, id, force, no)).await }
+#[tauri::command]
+async fn mine_search(q: serde_json::Value, force: bool, no: u64) -> serde_json::Value { mining::off(move || mining::search(&q, force, no)).await }
+#[tauri::command]
+fn mine_stop(no: u64) { mining::stop(no) }
+#[tauri::command(async)]
+fn mine_past(stamp: u64) -> serde_json::Value { mining::past(stamp) }
 #[tauri::command]
 fn wp_all() -> serde_json::Value { waypoints::view_all() }
 #[tauri::command]
 fn wp_live() -> serde_json::Value { waypoints::live() }
 #[tauri::command]
 fn wp_add() -> serde_json::Value { waypoints::add_blank() }
+/// A new place with everything it holds, in one step (the names of the fields: waypoints::State::add_place).
+#[tauri::command]
+fn wp_add_place(place: serde_json::Value) -> Result<serde_json::Value, String> { waypoints::add_place(&place) }
+/// The shape of a place from points clicked on the page's map.
+#[tauri::command]
+fn wp_shape(id: u64, pts: serde_json::Value) -> Result<serde_json::Value, String> { waypoints::set_shape(id, &pts) }
+/// The edge of an area driven in the SRV: "start", "go", "stop", "drop", "line" (waypoints::edge).
+#[tauri::command]
+fn wp_edge(step: String, id: Option<u64>) -> Result<serde_json::Value, String> { waypoints::edge(&step, id.unwrap_or(0)) }
 #[tauri::command]
 fn wp_save_here() -> Result<serde_json::Value, String> { waypoints::save_here() }
 #[tauri::command]
@@ -625,6 +694,13 @@ fn bgs_forget() -> serde_json::Value { bgs::forget() }
 /// The Edit table: the player's corrections to saved values and snapshot times.
 #[tauri::command(async)]
 fn bgs_edit(edits: serde_json::Value) -> serde_json::Value { bgs::edit(&serde_json::json!({"edits": edits})) }
+/// Two look-alike systems that changed values in saved snapshots: found, put right (with a copy first), taken back.
+#[tauri::command(async)]
+fn bgs_twins() -> serde_json::Value { bgs::twins() }
+#[tauri::command(async)]
+fn bgs_twins_fix(at: String, a: String, b: String, to: String, n: usize, first: bool) -> serde_json::Value { bgs::twins_fix(&bgs::twinfix::Which { at, a, b, to, n }, first) }
+#[tauri::command(async)]
+fn bgs_twins_undo(a: String, b: String, stamp: String) -> serde_json::Value { bgs::twins_undo(&a, &b, &stamp) }
 /// Deletes one saved snapshot.
 #[tauri::command(async)]
 fn bgs_delete_snapshot(id: String) -> serde_json::Value { bgs::delete_snapshot(&id) }
@@ -852,7 +928,7 @@ fn mode_set(name: String, on: bool, app: tauri::AppHandle) {
         "pvp" => { live::PVP_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_mode", on); }
         "lookout" => { live::LOOKOUT_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_mode", on); }
         "slingshot" => { slingshot::CARD_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "slingshot_card", on); }
-        "waypoints" => { waypoints::MODE_ON.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "waypoints_mode", on); }
+        "waypoints" => { waypoints::set_mode(on); save_setting(&app, "waypoints_mode", on); }
         "lookout_always" => { live::LOOKOUT_ALWAYS.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "lookout_always", on); }
         "pvp_shield" => { live::PVP_SHIELD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_shield", on); }
         "pvp_build" => { live::PVP_BUILD.store(on, std::sync::atomic::Ordering::Relaxed); save_setting(&app, "pvp_build", on); }
@@ -900,7 +976,7 @@ fn li_sound_test() { warnsound::play() }
 #[tauri::command]
 fn combat_info() -> serde_json::Value {
     let i = live::info();
-    serde_json::json!({ "li_sound": warnsound::info(), "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints": waypoints::armed(), "waypoints_auto": waypoints::AUTO_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_rows": waypoints::rows(), "waypoints_heading_up": waypoints::map::HEADING_UP.load(std::sync::atomic::Ordering::Relaxed), "waypoints_smooth": waypoints::SMOOTH_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_online": waypoints::names::ONLINE_ON.load(std::sync::atomic::Ordering::Relaxed) })
+    serde_json::json!({ "shares": second::shares(), "li_sound": warnsound::info(), "on": live::ENABLED.load(std::sync::atomic::Ordering::Relaxed), "thargoid": live::THARGOID_ON.load(std::sync::atomic::Ordering::Relaxed), "foot": live::FOOT_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief": live::DEBRIEF_ON.load(std::sync::atomic::Ordering::Relaxed), "debrief_rules": live::DEBRIEF_RULES.load(std::sync::atomic::Ordering::Relaxed), "pvp": live::PVP_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout": live::LOOKOUT_ON.load(std::sync::atomic::Ordering::Relaxed), "lookout_always": live::LOOKOUT_ALWAYS.load(std::sync::atomic::Ordering::Relaxed), "pvp_shield": live::PVP_SHIELD.load(std::sync::atomic::Ordering::Relaxed), "pvp_build": live::PVP_BUILD.load(std::sync::atomic::Ordering::Relaxed), "windows": i.windows, "shown": i.shown, "gui": i.gui, "error": i.error, "look": live::LOOKINFO.lock().map(|l| l.clone()).unwrap_or_default(), "preview": live::PREVIEW.load(std::sync::atomic::Ordering::Relaxed), "preview_of": live::preview_name(live::PREVIEW_OF.load(std::sync::atomic::Ordering::Relaxed)), "slingshot": slingshot::armed(), "slingshot_card": slingshot::CARD_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints": waypoints::armed(), "waypoints_auto": waypoints::AUTO_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_rows": waypoints::rows(), "waypoints_heading_up": waypoints::map::HEADING_UP.load(std::sync::atomic::Ordering::Relaxed), "waypoints_smooth": waypoints::SMOOTH_ON.load(std::sync::atomic::Ordering::Relaxed), "waypoints_online": waypoints::names::ONLINE_ON.load(std::sync::atomic::Ordering::Relaxed) })
 }
 
 fn settings_file(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -920,11 +996,6 @@ fn load_flag(app: &tauri::AppHandle, key: &str, default: bool) -> bool {
 
 fn save_setting(_app: &tauri::AppHandle, key: &str, on: bool) {
     store::set(&[(key, serde_json::json!(on))]);
-}
-
-fn game_running(sys: &mut System) -> bool {
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    sys.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(GAME))
 }
 
 /// One GRAVITAS at a time: a second start (also the one after an update) leaves at once.
@@ -1024,6 +1095,8 @@ fn main() {
                 let set = read_settings(&handle);
                 slingshot::setting_loaded(set.get("slingshot_fuel_pct").and_then(|v| v.as_u64()), set.get("slingshot_find_fuel").and_then(|v| v.as_bool()), set.get("slingshot_card_name").and_then(|v| v.as_bool()));
             }
+            // SECOND SCREEN: its key file and its copy live in the same local folder. Off by default: then nothing is read or started (before the Journal readers)
+            if let Some(d) = &sl_dir { second::init(d.clone(), read_settings(&handle).get(second::KEY).unwrap_or(&serde_json::Value::Null)); }
             if let Some(d) = sl_dir { slingshot::init(d); }
             // WAYPOINTS: its list lives in the app's own data folder (with a copy in GRAVITAS-backup, store.rs)
             {
@@ -1065,13 +1138,14 @@ fn main() {
             std::thread::spawn(move || guard::keep_running("journal", || {
                 let mut tail = journal::Tail::new();
                 tail.book = true; // the one reader that feeds the Logbook (logbook.rs)
-                let mut sys = System::new();
                 let mut n: u32 = 0;
                 let mut running = false;
+                let mut far = false;
                 loop {
+                    if n % SECOND_EVERY == 0 { second::tick(); } // (one look at a flag while Second Screen is off)
                     let mut changed = tail.poll();
                     if n % PROCESS_EVERY == 0 {
-                        let r = game_running(&mut sys);
+                        let r = gameproc::running();
                         if r != running {
                             running = r;
                             changed = true;
@@ -1080,12 +1154,16 @@ fn main() {
                     }
                     n = n.wrapping_add(1);
                     tail.state.game_running = running;
+                    // SECOND SCREEN: a gaming PC tells its state, a second screen's page gets that one instead of this PC's own (second/gate.rs)
+                    let screen = second::is_screen();
+                    if std::mem::replace(&mut far, screen) && !screen { changed = true; }
+                    second::tell_state(&tail.state, changed);
                     updater::GAME_RUNNING.store(running, std::sync::atomic::Ordering::Relaxed);
                     if changed || n == 1 {
                         if let Ok(mut s) = for_thread.lock() {
                             *s = tail.state.clone();
                         }
-                        let _ = handle.emit("journal-state", tail.state.clone());
+                        if !screen { let _ = handle.emit("journal-state", tail.state.clone()); }
                     }
                     std::thread::sleep(POLL);
                 }
@@ -1135,12 +1213,16 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_volume_since, jlib_ask_tail, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, li_sound_set, li_sound_test, wp_trail, wp_trail_clear, wp_site])
+        .invoke_handler({
+            // SECOND SCREEN: on a second screen the pages' commands go to the gaming PC (second/gate.rs, second/table.rs). Else one look at a flag
+            let here: fn(tauri::ipc::Invoke) -> bool = tauri::generate_handler![second_state, second_pair, second_press, second_cancel, second_on, second_way, second_remove, second_act, second_live, mine_here, mine_names, mine_system, mine_search, mine_stop, mine_past, get_state, overlay_info, overlay_set_test, overlay_set_hover_hide, combat_set, mode_set, combat_preview, combat_info, combat_settings, combat_setting, combat_action, menu_toggle, menu_close, hotkeys_get, whatsnew_state, whatsnew_seen, update_status, store_build, update_check, update_install, set_auto_update, hotkey_conflicts, hotkeys_capture, save_text_file, save_png_file, bgs_import_csv, bgs_edit, bgs_twins, bgs_twins_fix, bgs_twins_undo, bgs_delete_snapshot, combat_op, combat_extra, editor_rects, editor_ping, editor_typing, ship_names_list, set_hud_language, hide_to_tray, edit_hud, edit_hud_state, menu_rect, menu_room, menu_raise, menu_collapse, past_list, past_report, past_show, past_delete, past_undo, past_fav, th_list, th_report, th_show, th_delete, th_undo, th_fav, db_list, db_get, db_show, db_delete, db_undo, db_fav, db_binds, pvp_list, pvp_get, pvp_folder, pvp_text, pvp_pairs, pvp_pair_get, map_get, map_set, map_open_site, pair_status, pair_kick, pair_stop, pair_open_browser, pair_link_code, visits_list, visits_index, visits_month, visits_find, visits_forget, visits_keep_set, bgs_get, bgs_scan, bgs_commit, bgs_snapshots, bgs_snapshot, bgs_tick_windows, bgs_names_import_csv, bgs_names_set, bgs_names_get, bgs_settings_set, bgs_pop_refresh, bgs_fmap_get, bgs_fmap_refresh, bgs_fmap_bodies, bgs_handoff_take, show_main_bgs, bgs_export_csv, bgs_forget, diagnostic_report, send_feedback, prefs_get, theme_get, theme_set, autostart_set, tray_pref_set, settings_export, settings_import, folder_open, drift_flag, open_licences, logbook_get, logbook_set, jlib_dir, jlib_suggest, jlib_near, jlib_hist_look, jlib_hist_rows, jlib_hist_files, jlib_merits_look, jlib_ask, jlib_poll, jlib_stop, jlib_volume, jlib_volume_since, jlib_ask_tail, jlib_lines, jlib_lines_at, jlib_line, jlib_vmatch, jlib_idle, jlib_start, jlib_close, jlib_range, jlib_folders_set, jlib_pick_folder, sling_view, sling_plan, sling_import, sling_action, sling_fetch, sling_fetch_stop, sling_map, sling_setting, sling_names, sling_run_picture, sling_run_folder, wp_all, wp_suggest, wp_live, wp_add, wp_add_place, wp_shape, wp_edge, wp_save_here, wp_update, wp_delete, wp_dup, wp_use_here, wp_set_guide, wp_next, wp_clear, wp_import, wp_export, wp_parse, wp_setting, li_sound_set, li_sound_test, wp_trail, wp_trail_clear, wp_site, jlib_figlog_look, jlib_stats_look, jlib_money_look, jlib_money_rows];
+            move |inv| match second::gate::turn(inv) { Some(inv) => here(inv), None => true }
+        })
         .build(tauri::generate_context!())
         .expect("error while building GRAVITAS")
         .run(|_app, event| {
             // however the app ends, the tray icon goes with it (a static is never dropped, and Windows 10 keeps a dead icon until the mouse passes over it)
-            if let tauri::RunEvent::Exit = event { remove_tray_icon(); }
+            if let tauri::RunEvent::Exit = event { remove_tray_icon(); waypoints::closing(); }
         });
 }
 

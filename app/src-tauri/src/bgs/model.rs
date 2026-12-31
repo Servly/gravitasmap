@@ -24,9 +24,15 @@ pub struct StoredRow {
     /// the player typed this value in the Edit table (it is a correction, shown as such)
     #[serde(default)]
     pub edited: bool,
+    /// look-alike systems (as in `system`, upper case) the player told apart from this one in this snapshot (twinfix.rs): an answer about other snapshots leaves it alone
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told_from: Vec<String>,
     /// sent by the UI with a commit: this row was uncertain
     #[serde(default, skip_serializing)]
     pub flagged: bool,
+    /// sent by the UI with a commit: the player decided this row's NAME (typed it, clicked another one, answered the question about two look-alike names)
+    #[serde(default, skip_serializing)]
+    pub name_ok: bool,
     /// sent by the UI with a commit: the row's position in the proposal (for learning from a correction)
     #[serde(default, skip_serializing)]
     pub pos: u32,
@@ -103,15 +109,24 @@ pub struct Cell {
     pub prev_x10: Option<i32>,
     /// true when the player should look at this row
     pub uncertain: bool,
+    /// The positions of the rows this row may have changed names with (systems whose names differ by one character, see twins.rs). Empty = no such question.
+    pub twins: Vec<u32>,
     /// the value as the second reading sees it, when the two readings differ
     pub inf_second: Option<String>,
     /// small PNG crops (data URLs) of a flagged name and a flagged value cell, made in memory for this answer only, never stored
     pub crop_name: Option<String>,
     pub crop_inf: Option<String>,
+    /// the same for the part of the name in which two look-alike names differ
+    pub crop_twin: Option<String>,
     #[serde(skip)]
     pub name_box: [i64; 4],
     #[serde(skip)]
     pub inf_box: [i64; 4],
+    #[serde(skip)]
+    pub name_spots: Vec<[i64; 4]>,
+    /// the word of the name that holds the character a twin differs in (C12-6), for the picture of the question
+    #[serde(skip)]
+    pub twin_box: [i64; 4],
     #[serde(skip)]
     pub name_glyphs: Vec<(Vec<u8>, f32)>,
     #[serde(skip)]
