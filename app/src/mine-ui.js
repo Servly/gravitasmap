@@ -150,6 +150,13 @@
     if (b.sale && b.sale.ls > C.FAR_LS) c.appendChild(para("mine.note.far", { st: b.sale.st.name, ls: S.ls(b.sale.ls) }, "warn"));
     if (b.place && a.err !== "rule") c.appendChild(mk("p", "mn-sure", S.sure(T, b.place)));
     if (b.sale && b.sale.old) c.appendChild(para("mine.note.old", null, "warn"));
+    if (b.sale) {
+      // (the usual price beside it, a plain word when this one is far above it, and where to go when it is gone)
+      var good = (b.place && b.place.good) || a.good || q.good, us = good ? C.usual(T, good) : 0, hi = good ? C.high(T, good, b.sale.price) : 0;
+      if (hi) c.appendChild(para("mine.note.high", { n: S.num(us), x: hi.toLocaleString(h.lang(), { maximumFractionDigits: 1 }) }, "warn")); else if (us) c.appendChild(para("mine.note.usual", { n: S.num(us) }));
+      var next = (a.sales || []).filter(function (x) { return x.st !== b.sale.st && !x.old; }).slice(0, 3);
+      if (next.length) c.appendChild(para("mine.note.next", { list: next.map(function (x) { return x.st.name + " (" + x.sys.name + ") " + tr("mine.cr", { n: S.num(x.price) }); }).join(", ") }));
+    }
     if ((a.compared || []).length) c.appendChild(para(a.busy ? "mine.cmp.busy" : a.compared.length > 1 ? "mine.cmp" : "mine.cmp.one", { list: a.compared.join(", ") }));
     if (b.sale && b.sale.st.fc) c.appendChild(para("mine.note.fc"));
     if (q.reason === "acquire" && b.sale && b.place) { c.appendChild(para("mine.note.merits", { n: S.num(C.merits(b.sale.price)) })); c.appendChild(para("mine.note.untested")); }
@@ -232,7 +239,7 @@
     if (polling || !shows()) return; polling = Date.now();
     call("mine_here", { rev: hereRev }).then(function (r) {
       polling = 0; if (!r || r.same) return;
-      var first = !here, was = here && here.power; here = r; hereRev = r.rev;
+      var first = !here, was = here && here.power; here = r; hereRev = r.rev; C.means(r.means);
       if (!form.typed && r.sys && r.sys.name && r.sys.name !== form.system) { setSystem(r.sys.name, r.sys.id); }
       var ch = false; KINDS.forEach(function (k) { var a = ans[k]; if (a && a.sys && !a.stopped && C.live(a.sys, (a.rows || []).map(function (x) { return x.body; }), r)) { ch = ch || k === F.kind; if (a.q.dir === "look") a.places = C.placesIn(T, k, a.sys, a.sys.bodies, ""); else if (a.again && a.rule && a.rule.ok && a.good) a.again(); } });
       if (first || was !== r.power) draw(); else { state(); el.me.disabled = !(r.sys && r.sys.name); if (ch) answer(); }

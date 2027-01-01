@@ -270,8 +270,9 @@
       var x = e.target, b;
       if ((b = x.closest("[data-gosetup]"))) { var tb = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="setup"]'); if (tb) tb.click(); return; }
       if (x.closest("[data-scango]")) {   // the same as Setup > Import from screenshots: Setup opens and its own button runs, the confirm table is shown there
-        var st = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="setup"]'), sg = document.querySelector("#bgs-setup .bg-scan .btn.go");
-        if (st) st.click(); if (sg) { sg.click(); var sc = sg.closest(".bg-scan"); if (sc && sc.scrollIntoView) sc.scrollIntoView({ block: "start" }); }
+        // saved: back to the tab he came from, with the new data in it
+        var was = document.querySelector('.tabs[data-scope="bgs"] .tab.on'), st = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="setup"]'), sg = document.querySelector("#bgs-setup .bg-scan .btn.go");
+        if (st) st.click(); if (sg) { BG.afterScan = was && was !== st ? function () { if (st.classList.contains("on")) was.click(); } : null; sg.click(); var sc = sg.closest(".bg-scan"); if (sc && sc.scrollIntoView) sc.scrollIntoView({ block: "start" }); }
         return;
       }
       if ((b = x.closest("[data-seg] button"))) { ui[b.parentNode.dataset.seg] = b.dataset.v; persistUi(); renderAll(); return; }

@@ -88,6 +88,7 @@ acts! { a:
     wp_add Light => room(|| out(&crate::wp_add()));
     wp_add_place Light => { let p = a.value("place")?; room(|| told(crate::wp_add_place(p))) };
     wp_shape Light => told(crate::wp_shape(a.number("id")?, a.value("pts")?));
+    wp_picture Slow => out(&crate::waypoints::picture(a.number("id")?));
     wp_edge Light => told(crate::wp_edge(a.text("step", 20)?, a.may_number("id")?));
     wp_save_here Light => room(|| told(crate::wp_save_here()));
     wp_update Light => told(crate::wp_update(a.number("id")?, a.text("field", 20)?, a.text("value", 4000)?));

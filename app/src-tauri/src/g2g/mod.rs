@@ -7,15 +7,16 @@
 //! Three things are kept apart on purpose:
 //!  - `Role`: who has the game (Game sends, Screen receives). The Screen says its version, "I have up to byte N" and
 //!    the questions of its pages (ask.rs). What it may ask is decided by the app on the Game side, nothing in here carries out anything.
-//!  - `Side`: who listens and who calls. Normally the Screen listens, but it can be turned round when a tablet may not listen.
+//!  - `Side`: who listens and who calls. Normally the Game listens and the Screen finds it by itself (find.rs), but it can be turned round.
 //!  - `Mode`: pairing (any key may knock, and it can only reach the six digits) or running (only the one saved key gets in).
 //!
-//! Files: addr.rs (which addresses are allowed), ask.rs (questions of the pages and their answers), keys.rs (the own key, the paired device), tls.rs (TLS 1.3 with raw keys), frame.rs (messages),
+//! Files: addr.rs (which addresses are allowed), ask.rs (questions of the pages and their answers), find.rs (finding the Game without an address), keys.rs (the own key, the paired device), tls.rs (TLS 1.3 with raw keys), frame.rs (messages),
 //! link.rs (one connection that never waits), pair.rs (the sealed numbers and the digits), folder.rs (the Screen's own folder), send.rs (Game),
 //! recv.rs (Screen), engine.rs (the one thread).
 pub mod addr;
 pub mod ask;
 pub mod engine;
+pub mod find;
 pub mod folder;
 pub mod frame;
 pub mod keys;

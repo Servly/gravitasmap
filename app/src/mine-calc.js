@@ -4,7 +4,7 @@
 (function (root) {
   var REACH = { Fortified: 20, Stronghold: 30 }, OWNED = ["Exploited", "Fortified", "Stronghold"];
   var RESERVES = ["Pristine", "Major", "Common", "Low", "Depleted"];
-  // How dear a good usually is. ONLY to choose which good is looked at first when the player says "Best Here": no such number is ever shown, every price on the page is a
+  // How dear a good usually is. To choose which good is looked at first when the player says "Best Here", and as the usual price (said with "about") while the game's own average is not known (see `usual`). Any other price on the page is a
   // market report. Averages of notes/mining.md table A (21 Sep 2026); the goods that table does not have (Painite and the ones after it) from the markets of 31 Dec 2026.
   var RANK = { "Helium": 105, "Helium-3": 99, "Tritium": 53, "Water": 0.5, "Iridium": 216, "Platinum": 70, "Palladium": 52, "Gold": 48, "Osmium": 56, "Silver": 38, "Samarium": 29, "Tantalum": 14, "Thorium": 12, "Uranium": 7.6, "Titanium": 4.8, "Lithium": 2.1, "Copper": 0.8, "Thortveitite": 208, "Periclase Dunite": 209, "Monazite": 220, "Rhodplumsite": 186, "Diamond": 138, "Alexandrite": 229, "Sapphire": 131, "Ruby": 113, "Grandidierite": 211, "Serendibite": 187, "Bastnasite": 82, "Low Temperature Diamonds": 132, "Quartz Pyroxenite": 49, "Deuterium": 43, "Magnesite": 40, "Olivine": 33, "Jadeite": 43, "Uraninite": 3, "Haematite": 2.9, "Methanol Monohydrate Crystals": 2.5,
     "Painite": 53, "Void Opals": 126, "Musgravite": 177, "Benitoite": 132, "Bromellite": 31, "Hydrogen Peroxide": 3, "Liquid Oxygen": 2, "Lithium Hydroxide": 5.6, "Methane Clathrate": 1.5, "Bertrandite": 21, "Indite": 13, "Praseodymium": 8, "Coltan": 7, "Gallite": 14, "Lepidolite": 1, "Bauxite": 1.5, "Cobalt": 5.5, "Rutile": 2.9 };
@@ -50,6 +50,16 @@
     return true;
   }
 
+  // ---- is a price too good to last? (feedback 19, Jan 2027: 433,725 cr promised, 3 days old, 214,425 paid, the galactic average was 195,083) ----
+  var MEAN = {}, HIGH = 1.7, FRESH = 86400000;
+  /** the galactic averages of the game's own Market.json: { code in small letters: credits } */
+  function means(m) { MEAN = m || {}; }
+  function usual(T, good) { return MEAN[T.codeOf(good).toLowerCase()] || (RANK[good] ? Math.round(RANK[good] * 1000) : 0); }
+  /** how many times the usual price, when that is unusually much; else 0 */
+  function high(T, good, price) { var u = usual(T, good); return u && price >= u * HIGH ? price / u : 0; }
+  /** What a report is worth in the choice: an unusually high price older than a day counts as the usual price only, it has mostly gone by then */
+  function trust(T, good, s, now) { var h = high(T, good, s.price); return h && !(s.time && now - s.time < FRESH) ? s.worth / h : s.worth; }
+
   // ---- one shape for all: a system { name, id, x, y, z, state, power, bodies, stations }, a place { kind, sys, body, ring, good ... }, a sale { sys, st, price ... } ----
   function sysOf(r) { return { name: r.sys, id: r.sysId, x: r.x, y: r.y, z: r.z, state: r.state, power: r.power }; }
   /** A station as minetable.js reads it. A carrier comes only when the player asked for carriers, so it counts as a buyer here. */
@@ -77,7 +87,7 @@
     return nearFirst(out.map(function (k) {
       var b = T.bestBuyer(new Map([["x", by[k]]]), "x"); if (!b) return null;
       return nearFirst([sale(b.best, from)].concat(by[k].filter(function (x) { return x !== b.best; }).map(function (x) { return sale(x, from); })))[0];
-    }).filter(Boolean).sort(function (a, b) { return a.old - b.old || b.worth - a.worth || (a.ly || 0) - (b.ly || 0); }));
+    }).filter(Boolean).sort(function (a, b) { return a.old - b.old || trust(T, good, b, Date.now()) - trust(T, good, a, Date.now()) || (a.ly || 0) - (b.ly || 0); }));
   }
 
   /** Where a good may be mined in one system (good "": everything of this kind). A ring nobody probed is a place only for goods that have no hotspots. */
@@ -164,8 +174,8 @@
     var two = sold.map(function (s) { var p = l.filter(function (p) { return p.sys.name === s.sys.name; })[0]; return p && { place: p, sale: s, x: s.worth * (s.old ? 0.25 : 1) * chance(p) }; }).filter(Boolean).sort(function (a, b) { return b.x - a.x; });
     return two.filter(function (t) { return t !== two[0] && t.x >= two[0].x * 0.9 && sooner(t.sale, two[0].sale); })[0] || two[0] || null;
   }
-  /** Merits of a tonne when an Unoccupied system is won over: the sale's value / about 1,333 (23 real sales, notes/mining.md). Always said with "about". */
-  function merits(price) { return Math.round(price / 1333); }
+  /** Merits of a tonne when an Unoccupied system is won over: the sale's value / 1,330 (two sales to the unit, 1 Jan 2027, and 23 before, notes/mining.md). Always said with "about". */
+  function merits(price) { return Math.round(price / 1330); }
 
   // ---- what the newest Journal knows goes over Spansh's page of the system ----
   function sameName(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); }
@@ -206,5 +216,5 @@
   /** A system Spansh does not know, from the Journal alone */
   function fromHere(here) { var s = here.sys; return { name: s.name, id: s.id, x: s.x, y: s.y, z: s.z, state: s.state, power: s.power, bodies: [], stations: [], here: true }; }
 
-  root.GVMineCalc = { REACH: REACH, RESERVES: RESERVES, RANK: RANK, NO_SPOTS: NO_SPOTS, goods: goods, ringTypes: ringTypes, bodyAsks: bodyAsks, ringAsks: ringAsks, fitsRow: fitsRow, FAR_LS: FAR_LS, sysOf: sysOf, station: station, buyers: buyers, sales: sales, placesIn: placesIn, better: better, pick: pick, next: next, choose: choose, tries: tries, rule: rule, reaches: reaches, join: join, merits: merits, live: live, fromHere: fromHere, dist: dist, ms: ms };
+  root.GVMineCalc = { REACH: REACH, RESERVES: RESERVES, RANK: RANK, NO_SPOTS: NO_SPOTS, goods: goods, ringTypes: ringTypes, bodyAsks: bodyAsks, ringAsks: ringAsks, fitsRow: fitsRow, FAR_LS: FAR_LS, sysOf: sysOf, station: station, buyers: buyers, sales: sales, placesIn: placesIn, better: better, pick: pick, next: next, choose: choose, tries: tries, rule: rule, reaches: reaches, join: join, means: means, usual: usual, high: high, merits: merits, live: live, fromHere: fromHere, dist: dist, ms: ms };
 })(typeof window !== "undefined" ? window : globalThis);

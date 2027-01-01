@@ -119,6 +119,8 @@
   "wp.site.near": "БЛИЖАЙШЕЕ: {t} {d}",
   "wp.site.far": "РУИНЫ GUARDIAN {n} {d}",
   "wp.site.ship": "КОРАБЛЬ {d}",
+  "wp.rig": "БУРОВАЯ {n}: {d}",
+  "wp.rig.here": "ВЫ У БУРОВОЙ {n}",
   "wp.edge": "КОНТУР {d}",
   "wp.edge.wait": "КОНТУР: ПАУЗА",
   "wp.ring.edge": "КРАЙ КРУГА {d}",

@@ -31,6 +31,20 @@ impl Density {
     pub fn of(s: &str) -> Option<Density> { match s.trim().to_lowercase().as_str() { "low" => Some(Density::Low), "medium" => Some(Density::Medium), "high" => Some(Density::High), _ => None } }
 }
 
+/// Where the rigs go in an area (rigfit.js worked it out, the player chose): metres between two rigs, and the places in the order to drive them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Spots { pub d: f64, pub pts: Vec<(f64, f64)> }
+const SPOTS_MAX: usize = 60;
+impl Spots {
+    /// None: damaged or impossible.
+    pub fn read(v: &Value) -> Option<Spots> {
+        let d = v.get("d")?.as_f64().filter(|d| (1.0..=10_000.0).contains(d))?;
+        let pts = super::shape::pts_of(v.get("pts")?);
+        (!pts.is_empty() && pts.len() <= SPOTS_MAX && pts.iter().all(|p| p.0.abs() <= 90.0 && p.1.abs() <= 180.0)).then_some(Spots { d, pts })
+    }
+    fn write(&self) -> Value { json!({"d": self.d, "pts": super::shape::pts_json(&self.pts)}) }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Extra {
     /// "ring_m": the ring's radius on the ground, metres
@@ -47,6 +61,11 @@ pub struct Extra {
     pub location_no: Option<u32>,
     /// "shape"
     pub shape: Option<Shape>,
+    /// "spots": where the rigs go (not in a CSV file: it belongs to the exact line of the shape, which a CSV rounds)
+    pub spots: Option<Spots>,
+    /// "mined_t", "mined_at": the tonnes mined here and the time of the last one (digs.rs counts them; not in a CSV file)
+    pub mined_t: Option<u32>,
+    pub mined_at: Option<i64>,
     /// "body_r_m": the body's radius the game wrote, metres (kept by the app, not typed)
     pub body_r_m: Option<f64>,
 }
@@ -77,6 +96,9 @@ impl Extra {
             density: Density::of(s("density")),
             location_no: f("location_no").and_then(|x| count(x, NO_MAX)),
             shape: v.get("shape").and_then(|x| Shape::from_json(x, body_r_m)),
+            spots: v.get("spots").and_then(Spots::read),
+            mined_t: f("mined_t").and_then(|x| count(x, 100_000_000)),
+            mined_at: v.get("mined_at").and_then(Value::as_i64).filter(|t| *t > 0),
             body_r_m,
         }
     }
@@ -89,6 +111,9 @@ impl Extra {
         if let Some(x) = self.density { v["density"] = json!(x.word()); }
         if let Some(x) = self.location_no { v["location_no"] = json!(x); }
         if let Some(x) = &self.shape { v["shape"] = x.to_json(); }
+        if let Some(x) = self.mined_t { v["mined_t"] = json!(x); }
+        if let Some(x) = self.mined_at { v["mined_at"] = json!(x); }
+        if let Some(x) = &self.spots { v["spots"] = x.write(); }
         if let Some(x) = self.body_r_m { v["body_r_m"] = json!(x); }
     }
 
@@ -110,7 +135,12 @@ impl Extra {
             "mined" => { self.mined = clean(value); Ok(()) }
             "density" if t.is_empty() => { self.density = None; Ok(()) }
             "density" => Density::of(t).ok_or_else(|| "must be low, medium or high".to_string()).map(|x| self.density = Some(x)),
-            "shape" if t.is_empty() => { self.shape = None; Ok(()) }
+            "shape" if t.is_empty() => { self.shape = None; self.spots = None; Ok(()) }
+            "mined_t" if t.is_empty() => { self.mined_t = None; self.mined_at = None; Ok(()) }
+            "mined_t" => whole(100_000_000).map(|x| self.mined_t = Some(x)),
+            "mined_at" => num().map(|x| self.mined_at = (x > 0.0).then_some(x as i64)),
+            "spots" if t.is_empty() => { self.spots = None; Ok(()) }
+            "spots" => serde_json::from_str::<Value>(t).ok().and_then(|v| Spots::read(&v)).ok_or_else(|| "no such places".to_string()).map(|x| self.spots = Some(x)),
             "shape" => Err("a shape is set by its points".into()),
             "body_r_m" => num().and_then(|x| body_radius(x).ok_or_else(|| "no such body".to_string())).map(|x| { self.know(x); }),
             _ => return None,
@@ -165,8 +195,9 @@ impl Extra {
         self.rigs = self.rigs.or(o.rigs);
         if self.mined.is_empty() { self.mined = o.mined.clone(); }
         self.density = self.density.or(o.density);
+        if self.mined_t.is_none() { (self.mined_t, self.mined_at) = (o.mined_t, o.mined_at); }
         self.location_no = self.location_no.or(o.location_no);
-        if self.shape.is_none() { self.shape = o.shape.clone(); }
+        if self.shape.is_none() { self.shape = o.shape.clone(); self.spots = o.spots.clone(); }
         // (a shape without its area is measured at once when the body's size is known, here or there)
         if let Some(r) = self.body_r_m.or(o.body_r_m) { self.know(r); }
         *self != was
@@ -190,6 +221,9 @@ impl Extra {
             density: Density::of(&g(4)),
             location_no: n(5).and_then(|x| count(x, NO_MAX)),
             shape: Shape::from_cell(&g(7), body_r_m),
+            spots: None,
+            mined_t: None,
+            mined_at: None,
             body_r_m,
         }
     }
@@ -212,10 +246,23 @@ mod tests {
     pub fn full() -> Extra {
         Extra {
             ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::Medium), location_no: Some(17),
-            shape: Shape::make(By::Driven, &[(4.74, 23.82), (4.75, 23.82), (4.75, 23.84), (4.742, 23.845)], Some(1_036_862.4375)), body_r_m: Some(1_036_862.4375),
+            shape: Shape::make(By::Driven, &[(4.74, 23.82), (4.75, 23.82), (4.75, 23.84), (4.742, 23.845)], Some(1_036_862.4375)), spots: None, mined_t: None, mined_at: None, body_r_m: Some(1_036_862.4375),
         }
     }
 
+    #[test]
+    fn the_rig_places_are_kept_checked_and_go_with_the_shape() {
+        let mut x = Extra::default();
+        assert!(x.set("spots", "{\"d\":80,\"pts\":[[1.5,2.5],[1.6,2.5]]}").unwrap().is_ok());
+        let mut v = json!({});
+        x.write(&mut v);
+        assert_eq!(Extra::read(&v).spots, x.spots);
+        for bad in ["x", "{}", "{\"d\":0,\"pts\":[[1,2]]}", "{\"d\":80,\"pts\":[]}", "{\"d\":80,\"pts\":[[95,2]]}"] {
+            assert!(x.set("spots", bad).unwrap().is_err(), "{bad}");
+            assert_eq!(x.spots.as_ref().unwrap().pts.len(), 2, "a refused value changes nothing");
+        }
+        assert!(x.set("shape", "").unwrap().is_ok() && x.spots.is_none());
+    }
     #[test]
     fn nothing_is_written_for_a_place_without_them() {
         let mut v = json!({"id": 1});

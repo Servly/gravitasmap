@@ -3,7 +3,7 @@
 // ("showing your gaming PC", "no connection, what you see is from ..."). The other pages know nothing of it: Rust turns their questions to the gaming PC.
 // Rust is asked once a second while the page shows, every 5 seconds while a card shows and something is switched on, and otherwise not at all.
 (function () {
-  var t = null, invoke = null, go = null, toast = null, V = null, st = null, app = null, role = "", turned = false, typed = "", keep = "", armed = 0, timer = 0, busy = false, sig = "", onPage = false, cur = "", since = 0, held = false, late = false, saidAt = 0, removing = false, due = false, words = null;
+  var t = null, invoke = null, go = null, toast = null, V = null, st = null, app = null, role = "", turned = true, hand = false, typed = "", keep = "", armed = 0, timer = 0, busy = false, sig = "", onPage = false, cur = "", since = 0, held = false, late = false, saidAt = 0, removing = false, due = false, words = null;
   var NEAR = ["li.info2", "map.open.note", "prefs.data.note", "past.note", "th.past.note", "db.past.note", "db.privacy", "menu.th.rec", "pvp.privacy", "vis.empty.p", "tip.vis.keep", "page.bgs.sub", "jl.start.p", "mine.log.off", "hub.legal", "hub.sync.note"];
   var HINT = 20000;   // so long nobody met at the address: the other device may have the same role
   function $(id) { return document.getElementById(id); }
@@ -25,7 +25,7 @@
     var near = !!(st.on && st.paired && st.role === "game"); if (near !== V.near) { V.near = near; words(); }   // (see `more`)
     if (!st.pairing || st.phase === "digits" || st.phase === "pressed") since = 0; else if (!since) since = Date.now();
     // the page is built anew only when something else than a time or a number changed, and never between press and release of a button
-    var s = JSON.stringify([Object.assign({}, st, { seen: 0 }), role, turned, armed > 0, keep, hintDue()]);
+    var s = JSON.stringify([Object.assign({}, st, { seen: 0 }), role, turned, hand, armed > 0, keep, hintDue()]);
     if (s !== sig) { if (held) late = true; else { sig = s; draw(); } }
     seen(); cards();
   }
@@ -69,59 +69,78 @@
       r.appendChild(b);
     });
   }
-  function address(p) {
-    p.appendChild(mk("p", "ss-p", t("ss.addr")));
-    var a = mk("output", "ss-big"); a.textContent = st.here || "?"; p.appendChild(a);
-    var more = (st.list || []).filter(function (x) { return x !== st.here && x.indexOf(":") < 0; });
-    if (!more.length) return;
-    p.appendChild(mk("p", "note", t("ss.addr.other")));
-    addresses(p, more);
-  }
   function pair(own) { call("second_pair", { role: role, turned: turned, at: listens() ? "" : typed, own: own || "" }); }
-  function turn() {
-    turned = !turned;
-    if (st.pairing || st.failed) call("second_cancel"); else take(st);
-  }
   function digits(p, d) {
     var c = step(p, t("ss.s3"), t("ss.s3.d")), o = mk("output", "ss-big ss-dig", d.slice(0, 3) + " " + d.slice(3)); o.setAttribute("aria-live", "assertive"); c.appendChild(o);
     if (st.phase === "pressed") { c.appendChild(mk("p", "ss-p", t("ss.pressed"))); acts(c, [btn("cancel", "", function () { call("second_cancel"); })]); return; }
     acts(c, [btn("yes", "go map", function () { call("second_press", { digits: d, yes: true }); }), btn("nope", "", function () { call("second_press", { digits: d, yes: false }); })]);
   }
+  // ---- the picture guide: four small pictures, no words in them. `now`: the one that is this moment's turn ----
+  var PC = '<rect x="8" y="16" width="42" height="29" rx="3"/><path d="M22 53h14M29 45v8"/><rect x="55" y="16" width="13" height="37" rx="3"/><path d="M59 22h5"/>', TAB = '<rect x="92" y="20" width="40" height="29" rx="4"/><path d="M107 45h10"/>',
+    HANDP = '<path d="M0 0v13l3.4-3 2.6 6 3-1.3-2.6-5.9 4.6-.3z"/>', OK = '<path d="M0 5l4 4 8-9"/>';
+  var PICS = [
+    PC + TAB + '<g class="a"><path d="M72 14q8-7 16 0M75 19q5-4 10 0"/><circle class="f" cx="80" cy="24" r="1.6"/></g>',
+    PC + TAB + '<g class="a"><rect x="15" y="25" width="28" height="11" rx="5.5"/><rect x="98" y="28" width="28" height="11" rx="5.5"/></g><g class="h" transform="translate(33 31)">' + HANDP + '</g><g class="h" transform="translate(116 34)">' + HANDP + '</g>',
+    '<rect x="22" y="10" width="96" height="46" rx="4"/><path d="M22 20h96M32 28h50M32 34h34"/><g class="a"><rect x="76" y="41" width="33" height="10" rx="3"/></g><rect x="40" y="41" width="30" height="10" rx="3"/><g class="h" transform="translate(96 46)">' + HANDP + '</g>',
+    PC + TAB + '<g class="t"><text x="29" y="34">482 913</text><text x="112" y="36">482 913</text></g><g class="g" transform="translate(23 4)">' + OK + '</g><g class="g" transform="translate(106 7)">' + OK + '</g>'
+  ];
+  function pic(i) { var d = mk("div", "ss-pic"); d.innerHTML = '<svg viewBox="0 0 140 62" aria-hidden="true">' + PICS[i] + "</svg>"; return d; }
+  function guide(p, now) {
+    var o = mk("ol", "ss-guide"); o.setAttribute("aria-label", t("ss.g.h"));
+    PICS.forEach(function (x, i) { var li = mk("li", i === now ? "now" : ""); if (i === now) li.setAttribute("aria-current", "step"); li.appendChild(pic(i)); li.appendChild(mk("b", null, String(i + 1))); li.appendChild(mk("span", null, t("ss.g." + (i + 1)))); o.appendChild(li); });
+    p.appendChild(o);
+  }
+  // what to look at when nobody is found, in the order in which it mostly is the reason
+  function help(p) {
+    var c = mk("div", "ss-help"); c.appendChild(mk("b", null, t("ss.help.h"))); var l = mk("ul"); c.appendChild(l);
+    [1, 2, 3, 4, 5].forEach(function (i) { l.appendChild(mk("li", null, t("ss.help." + i))); }); p.appendChild(c);
+  }
+  function handBtn() { var b = btn("hand", "", function () { hand = !hand; take(st); }); b.setAttribute("aria-expanded", String(hand)); if (hand) b.textContent = t("ss.hand.hide"); return b; }
+  function turnBtn(way, fn) { var b = btn("turn", "", fn); if (!way) { b.textContent = t("ss.turn.back"); b.title = t("tip.ss.turn.back"); } return b; }
+  // by hand: the one that waits shows its address, the other one types it
+  function byHand(p, waits, go2, key) {
+    var c = mk("div", "ss-hand"); p.appendChild(c);
+    if (waits) {
+      c.appendChild(mk("p", "ss-p", t("ss.addr"))); var a = mk("output", "ss-big"); a.textContent = st.here || "?"; c.appendChild(a);
+      var more = (st.list || []).filter(function (x) { return x !== st.here && x.indexOf(":") < 0; });
+      if (!more.length) return;
+      c.appendChild(mk("p", "note", t("ss.addr.other")));
+      if (st.turned) c.appendChild(mk("p", "ss-more", more.slice(0, 6).join("   "))); else addresses(c, more);
+    } else { c.appendChild(mk("p", "ss-p", t("ss.hand.type"))); acts(c, [field(c, typed || st.at || "", go2, key)]); }
+  }
   function setup(p) {
     if (st.pairing) { role = st.role; turned = st.turned; }
-    if (st.pairing && (st.phase === "digits" || st.phase === "pressed") && st.digits) { digits(p, st.digits); return; }
+    if (st.pairing && (st.phase === "digits" || st.phase === "pressed") && st.digits) { digits(p, st.digits); guide(p, 3); return; }
     if (!role) {
       var c = step(p, t("ss.s1"), t("ss.s1.d")), g = mk("div", "ss-roles"); c.appendChild(g);
       ["game", "screen"].forEach(function (x) {
         var b = mk("button", "ss-role"); b.type = "button"; b.title = t("tip.ss.role." + x); b.setAttribute("data-k", "role-" + x);
+        var i = mk("div", "ss-pic"); i.innerHTML = '<svg viewBox="' + (x === "game" ? "0 8 76 50" : "74 8 76 50") + '" aria-hidden="true">' + (x === "game" ? PC : TAB) + "</svg>"; b.appendChild(i);
         b.appendChild(mk("b", null, t("ss.role." + x))); b.appendChild(mk("span", null, t("ss.role." + x + ".d")));
-        b.onclick = function () { role = x; turned = false; take(st); }; g.appendChild(b);
+        // one press: the gaming PC waits, the other one looks for it
+        b.onclick = function () { role = x; turned = true; hand = false; typed = ""; pair(""); }; g.appendChild(b);
       });
       if (st.why === "keys") { warn(c, whyText()); acts(c, [removeBtn()]); }
+      guide(p, -1);
       return;
     }
-    var w = listens(), s = step(p, t(w ? "ss.s2.wait" : "ss.s2.call"), t(w ? "ss.s2.wait.d" : "ss.s2.call.d"));
+    var w = listens(), s = step(p, t("ss.w." + role), t("ss.w." + role + ".d")), auto = turned && !typed;
     var bad = !st.pairing && (st.failed || st.no) ? whyText() : "";
-    var back = btn("back", "", function () { role = ""; if (st.failed || st.no) call("second_cancel"); else take(st); });
+    var back = btn("back", "", function () { role = ""; typed = ""; hand = false; turned = true; if (st.pairing || st.failed || st.no) call("second_cancel"); else take(st); });
     if (st.pairing) {
-      if (w) address(s);
+      if (w) s.appendChild(mk("p", "ss-win", t("ss.win")));
       var line = mk("p", "ss-line"); line.setAttribute("role", "status"); line.appendChild(mk("span", "dot")); line.appendChild(mk("span", null, t((w ? "ss.st.wait." : "ss.st.call.") + role))); s.appendChild(line);
       if (!w && st.at) s.appendChild(mk("p", "note", st.at));
-      if (st.why === "samerole") warn(s, whyText()); else if (hintDue()) s.appendChild(mk("p", "ss-p ss-hint", t("ss.hint." + role)));
-      acts(s, [btn("cancel", "", function () { call("second_cancel"); }), w ? btn("turn", "", turn) : null]);
-      if (w) s.appendChild(mk("p", "note", t("ss.turn.d")));
-      return;
     }
-    if (w) {
-      s.appendChild(mk("p", "note ss-win", t("ss.win")));
-      if (bad) warn(s, bad);
-      acts(s, [btn("show", "go map", function () { pair(""); }), btn("turn", "", turn), back]);
-    } else {
-      var b = field(s, typed || st.at || "", function (v) { typed = v; pair(""); }, "connect");
-      if (bad) { warn(s, bad); if (st.why === "notfound") s.appendChild(mk("p", "ss-p ss-hint", t("ss.hint." + role))); }
-      acts(s, [b, btn("turn", "", turn), back]);
+    if (st.pairing && st.why === "samerole") warn(s, t("ss.why.samerole")); else if (bad) warn(s, bad);
+    if (hintDue() || (bad && st.why === "notfound")) help(s);
+    acts(s, [!st.pairing ? btn("again", "go map", function () { if (auto || w) typed = ""; pair(""); }) : null, back, handBtn()]);
+    if (hand) {
+      byHand(s, w, function (v) { typed = v; if (st.pairing) call("second_cancel", {}, function () { pair(""); }); else pair(""); }, "connect");
+      s.appendChild(mk("p", "note", t("ss.turn.d")));
+      acts(s, [turnBtn(turned, function () { turned = !turned; typed = ""; var on = listens(), f = function () { if (on || turned) pair(""); }; if (st.pairing || st.failed) call("second_cancel", {}, f); else { take(st); f(); } })]);
     }
-    s.appendChild(mk("p", "note", t("ss.turn.d")));
+    guide(p, role === "screen" ? 1 : st.pairing ? 2 : 1);
   }
   // gaming PC: may the second screen change things here?
   function actsRow(c) {
@@ -132,7 +151,7 @@
   function removeBtn() {
     var sure = armed > Date.now(), b = mk("button", "btn" + (sure ? " warn" : ""), t(sure ? "ss.remove.sure" : "ss.remove")); b.type = "button"; b.title = t("tip.ss.remove"); b.id = "ssRemove"; b.setAttribute("data-k", "remove");
     b.onclick = function () {
-      if (armed > Date.now()) { armed = 0; role = ""; turned = false; typed = ""; keep = ""; removing = true; call("second_remove", {}, function (r) { if (r && r.left) keep = t("ss.left"); else say(t("ss.removed")); sig = ""; take(r); }, function () { removing = false; if (due) anew(); }); return; }
+      if (armed > Date.now()) { armed = 0; role = ""; turned = true; hand = false; typed = ""; keep = ""; removing = true; call("second_remove", {}, function (r) { if (r && r.left) keep = t("ss.left"); else say(t("ss.removed")); sig = ""; take(r); }, function () { removing = false; if (due) anew(); }); return; }
       armed = Date.now() + 4000; setTimeout(function () { if (armed && armed <= Date.now()) { armed = 0; take(st); } }, 4100); take(st);
     };
     return b;
@@ -156,13 +175,18 @@
       if (whyText()) warn(c, whyText());
       if (st.no === "gone" && (st.list || []).length) addresses(c, st.list.filter(function (x) { return x.indexOf(":") < 0; }));
       if (!st.no && !gone) {   // (removed on the other device: no address helps, only Remove Device)
-        if (st.listens) { if (st.here) address(c); c.appendChild(mk("p", "note", t("ss.win"))); }
-        else { var b = field(c, typed || st.at, function (v) { typed = v; call("second_way", { turned: st.turned, at: v, own: st.own }); }, "change"); acts(c, [b]); }
-        c.appendChild(mk("p", "note", t("ss.turn.d")));
+        if (st.why === "notfound" || (st.listens && !st.why)) help(c);
+        var old = !st.turned;   // (paired before the gaming PC was the one that waits: its address stays in sight)
+        if (!old) acts(c, [handBtn()]);
+        if (hand || old) {
+          byHand(c, st.listens, function (v) { typed = v; call("second_way", { turned: st.turned, at: v, own: st.own }); }, "change");
+          c.appendChild(mk("p", "note", t(old ? "ss.turn.back.d" : "ss.turn.d")));
+          acts(c, [turnBtn(!old, function () { typed = ""; call("second_way", { turned: old, at: "", own: old ? "" : st.own }); })]);
+        }
       }
     }
     if (st.role === "game") actsRow(c); else c.appendChild(mk("p", "note", t("ss.map.own")));
-    acts(c, [st.on && !up && !st.no && !gone ? btn("turn", "", function () { call("second_way", { turned: !st.turned, at: typed || st.at, own: st.own }); }) : null, removeBtn()]);
+    acts(c, [removeBtn()]);
   }
   function draw() {
     var box = $("second-main"); if (!box || !st || !onPage) return;
@@ -190,7 +214,7 @@
         var b = mk("div", "ss-ct"); b.appendChild(mk("h2")); b.appendChild(mk("p", "note"));
         var l = mk("p", "ss-line"); l.appendChild(mk("span", "dot")); l.appendChild(mk("span")); b.appendChild(l);
         c.appendChild(b); c.appendChild(btn("open", "", function () { go("second"); }));
-        p.appendChild(c);
+        if (x[0] === "sync-main") p.insertBefore(c, p.firstChild); else p.appendChild(c);
       }
       var up = !!st && st.phase === "connected", bt = c.querySelector("button"), ln = c.querySelector(".ss-line");
       put(c.querySelector("h2"), t("nav.second")); put(c.querySelector(".note"), t("ss.card.d")); put(ln.lastChild, st ? statusText() : t("ss.st.none"));

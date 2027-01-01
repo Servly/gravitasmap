@@ -45,7 +45,7 @@ pub fn devices(paired: bool) -> Pc {
 }
 
 pub fn cfg(d: &Dev, role: Role, side: Side, mode: Mode) -> Config {
-    Config { role, side, mode, keys: d.keys.clone(), folder: d.dir.clone(), game_folders: vec![], running: Box::new(|| true), version: "0.9.99".into(),
+    Config { role, side, mode, more: vec![], keys: d.keys.clone(), folder: d.dir.clone(), game_folders: vec![], running: Box::new(|| true), version: "0.9.99".into(),
         rules: Rules::loopback_only(), times: quick(), fresh: Default::default(), asker: Default::default(), heard: Box::new(|_, _| {}), answer: Box::new(|q| drop(q)), news: Default::default(), log: Box::new(|_| {}) }
 }
 pub fn at(s: &str) -> SocketAddr { s.parse().unwrap() }

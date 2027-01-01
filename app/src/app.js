@@ -105,7 +105,7 @@
   // planned On Foot (its button shows only while its page is open). Kept in localStorage gv_favs (an empty list is kept too).
   var FAV = ["map", "slingshot", "combat", "thargoid", "pvp", "debrief", "instance", "bgs", "visits", "waypoints", "mining", "logbook"];   // (our order, for the ones that are not favourites)
   var FAV_START = ["map", "combat", "thargoid", "instance", "bgs", "visits"];
-  var RAIL_REST = ["foot", "live", "second"];
+  var RAIL_REST = ["foot", "live"];   // (second: always at the bottom, next to Sync, feedback 16)
   function favs() {
     var o = store.get("favs", null); if (!Array.isArray(o)) return FAV_START.slice();
     return GVSep.tidy(o.filter(function (v, i) { return GVSep.is(v) || (FAV.indexOf(v) >= 0 && o.indexOf(v) === i); }));   // (a line may come many times: railsep.js)

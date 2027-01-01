@@ -1,6 +1,6 @@
 "use strict";
 /* BGS Watch in the GRAVITAS menu over the game: the mode switch, how many screenshots to read, one button and the summary of the last result.
-   The confirm table lives in the GRAVITAS window (it needs room): the menu only says how the reading went. */
+   The scan saves the newest list by itself. Only a list with a page missing waits in the GRAVITAS window. */
 (function () {
   var T = window.__TAURI__ || {}, invoke = T.core && T.core.invoke, BG = window.BG = window.BG || {};
   BG.tr = BG.tr || function (k, v) { return window.GVC ? GVC.h.tr(k, v) : k; };
@@ -31,9 +31,9 @@
         var ps = last.proposals || [], p = ps[0];
         if (!last.files || !last.files.length) txt = last.pictures_dir ? tr("bgs.scan.nofiles") : tr("bgs.scan.nodir");
         else if (!p) txt = tr("bgs.scan.noprop");
-        else { var u = p.uncertain_rows || 0; txt = tr("bgs.menu.sum", { p: (p.pages_found || []).length, q: p.pages_total, s: p.systems_read, a: (p.rows || []).length - u, u: u }); sum.className = "bg-msg " + (u ? "" : "ok"); }
+        else { var u = p.uncertain_rows || 0; txt = tr("bgs.menu.sum", { p: (p.pages_found || []).length, q: p.pages_total, s: p.systems_read, a: (p.rows || []).length - u, u: u }); sum.className = "bg-msg " + (u ? "" : "ok"); var sv = last.saved || {}; if (sv.done) { txt = tr("bgs.cf.saved", { id: sv.id, n: sv.rows }); sum.className = "bg-msg ok"; } else if (sv.why === "already") txt = tr("bgs.cf.already"); else if (sv.why === "same") txt = tr("bgs.menu.same"); }
       } else if (g && g.last_scan) txt = tr("bgs.menu.last", { f: g.last_scan.files, p: g.last_scan.proposals });
-      var waiting = !!(on && !busy && !err && last && (last.proposals || []).length);
+      var waiting = !!(on && !busy && !err && last && (last.proposals || []).length && !(last.saved && (last.saved.done || last.saved.why === "already" || last.saved.why === "same")));
       if (waiting) txt += " " + tr("bgs.menu.waiting");
       openB.style.display = waiting ? "" : "none";
       sum.textContent = txt;

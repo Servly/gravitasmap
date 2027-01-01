@@ -3,30 +3,26 @@
 //! 1. the pictures of the one character that differs are compared with each other, the arrangement that fits better wins,
 //! 2. a pair whose two arrangements fit almost equally well is a question to the player (both rows marked, `Cell::twins` names the other row),
 //! 3. so is a pair whose values would have changed places since the last snapshot: in 300,000 steps of real histories that happened once.
-//! The last snapshot never decides a name (it may hold the swap itself), and a value is never moved or changed.
+//! The last snapshot never CHANGES a name (it may hold the swap itself), it only takes a question away where the pictures lean the same way. A value is never moved.
 //! Only the built-in shapes are used: a shape learned from an older swap would repeat it.
 use super::model::{Cell, Snapshot};
 use super::snap::{lev, norm};
 use super::tpl::{Templates, NPIX, WIDTH_W_NAME};
 use std::collections::HashMap;
 
-/// Two arrangements closer than this are not told apart by the pictures. The right arrangement of every pair on 72 real pages (1080p, 1440p, 4K) wins by 0.17 or
-/// more, nearly all by 0.3 or more (`measure_pair_margins` in tests9.rs).
-pub const T_PAIR: f32 = 0.15;
-/// Characters that do not look alike (4 and 6) stand far apart: there the gain is also compared with how badly the pictures fit at all. On real pages it is 2 times
-/// that and more, a picture halfway between the two characters gives 0.5.
-pub const T_FAR: f32 = 1.0;
-/// Each of the two rows on its own prefers the character it gets by this much (look-alikes, others): then a smaller gain is enough. Measured on blurred and scaled
-/// copies of the real pages: no wrong name without a question.
-const BOTH: (f32, f32) = (0.04, 0.07);
-const T_PAIR_BOTH: f32 = 0.11;
-const T_FAR_BOTH: f32 = 0.7;
+/// Two arrangements closer than this are not told apart by the pictures. Measured by softcmp.rs (0 = the same, 1 = nothing in common): of 320 real pairs on sharp and on
+/// softened pages (1080p, 1440p) the right arrangement always wins, by 0.46 or more on sharp pages, 0.32 in the worst softened one (tests13.rs).
+/// Two pictures made 55 % of the other character, the worst lie the tests can tell, stay below.
+pub const T_PAIR: f32 = 0.42;
+/// Characters that do not look alike (B and C, 4 and 6) stand much further apart on real pages: less than this is strange and is asked.
+pub const T_FAR: f32 = 0.7;
+const ALIKE: &str = "689035";
+/// enough when both names also have exactly the values of the last snapshot
+pub const T_PAIR_BEFORE: f32 = 0.25;
 /// One row alone, when its twin has no row at all: the picture must fit the character of the name better than the twin's by this much, else it is a doubt.
-/// 970 right names on real pages: 0.043 and more.
-pub const T_ALONE: f32 = 0.04;
+pub const T_ALONE: f32 = 0.03;
 /// one row alone, a letter: the picture fits the read character better than the one of its name by this much. A mere misreading on real pages: 0.026.
 pub const T_CLEAR: f32 = 0.05;
-const ALIKE: &str = "689035";
 
 /// the place where two names of the same length differ, when it is exactly one place and a letter or a digit on both sides
 pub fn twin_place(a: &[char], b: &[char]) -> Option<usize> {
@@ -76,7 +72,7 @@ pub fn costs_at(c: &Cell, name: &str, at: usize, chars: &[char], base: &Template
     let read = no_space(&norm(&c.read_name));
     let Some(p) = place_in_read(&read, &no_space(name), at) else { return vec![0.0; chars.len()] };
     match c.name_glyphs.get(p).filter(|_| c.name_glyphs.len() == read.len()) {
-        Some(g) => chars.iter().map(|&x| cost(base, g, x)).collect(),
+        Some(g) => super::softcmp::rank(base, g, chars).unwrap_or_else(|| chars.iter().map(|&x| cost(base, g, x)).collect()),
         // no picture (never in the app): the text alone
         None => chars.iter().map(|&x| if read[p] == x { 0.0 } else { 1.0 }).collect(),
     }
@@ -161,7 +157,7 @@ fn changed_places(x: (i32, i32), was: (i32, i32)) -> bool {
 
 pub fn settle(cells: &mut [Cell], known: &[String], prev: Option<&Snapshot>, base: &Templates) {
     // 1. the best arrangement of every group (a name can be in two groups, C12-6 with C12-8 and with C11-6: a second round sees the new names)
-    let mut unclear: Vec<(usize, usize)> = Vec::new();
+    let mut close: Vec<(usize, usize, f32)> = Vec::new();
     for _ in 0..3 {
         let (mut moved, mut open) = (false, Vec::new());
         for g in groups(cells) {
@@ -175,25 +171,24 @@ pub fn settle(cells: &mut [Cell], known: &[String], prev: Option<&Snapshot>, bas
             // how much worse is it when two rows, or three, change places
             let n = g.rows.len();
             let e = |a: usize, b: usize| cost[a][o[b]] - cost[a][o[a]];
-            let own = |a: usize| cost[a][o[a]];
-            let same = |a: usize, b: usize| ALIKE.contains(chars[o[a]]) && ALIKE.contains(chars[o[b]]);
             for a in 0..n { for b in a + 1..n {
                 let gain = e(a, b) + e(b, a);
-                // two pictures that EACH say the same as the arrangement are worth more than one strong and one weak one (blurred pages)
-                let both = e(a, b).min(e(b, a));
-                let few = gain < if same(a, b) && both >= BOTH.0 { T_PAIR_BOTH } else { T_PAIR };
-                let far = !same(a, b) && gain < (own(a) + own(b)) * if both >= BOTH.1 { T_FAR_BOTH } else { T_FAR };
-                if few || far { open.push((g.rows[a], g.rows[b])); }
+                let alike = ALIKE.contains(chars[o[a]]) && ALIKE.contains(chars[o[b]]);
+                if gain < if alike { T_PAIR } else { T_FAR } { open.push((g.rows[a], g.rows[b], gain)); }
                 for c in b + 1..n {
-                    if e(a, b) + e(b, c) + e(c, a) < T_PAIR || e(a, c) + e(c, b) + e(b, a) < T_PAIR { open.extend([(g.rows[a], g.rows[b]), (g.rows[b], g.rows[c])]); }
+                    if e(a, b) + e(b, c) + e(c, a) < T_PAIR || e(a, c) + e(c, b) + e(b, a) < T_PAIR { open.extend([(g.rows[a], g.rows[b], 0.0), (g.rows[b], g.rows[c], 0.0)]); }
                 }
             } }
         }
-        unclear = open;
+        close = open;
         if !moved { break; }
     }
-    // 2. values that changed places
+    // 2. the last snapshot. It never changes a name: where the pictures lean to these names and both names still have exactly the values they had,
+    //    there is nothing to ask. (An old swap cannot hide here: the pictures would lean the other way.)
     let was: HashMap<String, i32> = prev.map(|p| p.rows.iter().filter_map(|r| r.inf_x10.map(|v| (norm(&r.system), v))).collect()).unwrap_or_default();
+    let as_before = |c: &Cell| c.inf_x10.is_some() && !c.inf_unsure && was.get(&norm(&c.system)).copied() == c.inf_x10;
+    let mut unclear: Vec<(usize, usize)> = close.into_iter().filter(|&(a, b, gain)| !(gain >= T_PAIR_BEFORE && as_before(&cells[a]) && as_before(&cells[b]))).map(|(a, b, _)| (a, b)).collect();
+    // values that changed places
     if !was.is_empty() {
         for g in groups(cells) {
             for (i, &a) in g.rows.iter().enumerate() { for &b in &g.rows[i + 1..] {
@@ -221,12 +216,12 @@ pub fn settle(cells: &mut [Cell], known: &[String], prev: Option<&Snapshot>, bas
             if let Some(p) = at { cells[r].twin_box = word_box(&cells[r], p); }
         }
     }
-    if !known.is_empty() { alone(cells, known, base); }
+    if !known.is_empty() { alone(cells, known, base, &was); }
 }
 
 /// A row whose twin is known but has no row in this list. The picture decides whether the player is asked: it must speak clearly for the name, else he is.
 /// A name is never changed here.
-fn alone(cells: &mut [Cell], known: &[String], base: &Templates) {
+fn alone(cells: &mut [Cell], known: &[String], base: &Templates, was: &HashMap<String, i32>) {
     let kn: Vec<Vec<char>> = known.iter().map(|k| norm(k).chars().collect()).collect();
     let taken: std::collections::HashSet<Vec<char>> = cells.iter().filter(|c| named(c)).map(|c| norm(&c.system).chars().collect()).collect();
     let nameless: Vec<String> = cells.iter().filter(|c| !named(c)).map(|c| norm(&c.read_name)).collect();
@@ -268,7 +263,9 @@ fn alone(cells: &mut [Cell], known: &[String], base: &Templates) {
             let Some(p) = twin_place(&me, o) else { continue };
             let at = me[..p].iter().filter(|x| **x != ' ').count();
             let k = costs_at(c, &sys, at, &[me[p], o[p]], base);
-            if wanted || k[1] - k[0] < T_ALONE {
+            // the same value as in the last snapshot, and the twin had another one: it is this system
+            let before = k[1] > k[0] && !c.inf_unsure && c.inf_x10.is_some() && was.get(&sys).copied() == c.inf_x10 && was.get(&o.iter().collect::<String>()).copied() != c.inf_x10;
+            if wanted || (k[1] - k[0] < T_ALONE && !before) {
                 ask = true;
                 let o: String = o.iter().collect();
                 if let Some(o) = known.iter().find(|x| norm(x) == o) { if !c.name_alts.contains(o) { c.name_alts.insert(0, o.clone()); } }

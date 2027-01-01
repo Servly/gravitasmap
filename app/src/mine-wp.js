@@ -19,6 +19,17 @@
       return w;
     }).catch(function () { h.toast(tr("mine.wp.no")); });
   }
+  /** Many places at once, without a window: one after the other, only those that are not there. */
+  function addAll(l) {
+    var n = 0, have = [];
+    return all().then(function (w) {
+      have = w.slice();
+      return l.reduce(function (p, f) { return p.then(function () {
+        if (have.some(function (w) { return same(w.body, f.body) && w.location_no === f.location_no; })) return;
+        return window.GVWp.addPlace(f).then(function (w) { n++; have.push(w || f); });
+      }); }, Promise.resolve());
+    }).then(function () { h.toast(tr("mine.log.saved", { n: n })); }, function () { h.toast(tr("mine.wp.no")); });
+  }
   function go(system, body) {
     var say = function (k) { h.toast(tr(k, { system: system })); };
     var copied = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(system).then(function () { return true; }, function () { return false; }) : Promise.resolve(false);
@@ -31,5 +42,5 @@
       }).catch(function () { say(ok ? "mine.go.copied" : "mine.go.no"); });
     });
   }
-  window.GVMineWp = { add: add, go: go };
+  window.GVMineWp = { add: add, addAll: addAll, go: go };
 })();

@@ -9,6 +9,7 @@
 //! does not have to wait until the old one is given up).
 use super::addr::{self, Rules};
 use super::ask::{Asker, Desk, News, Question, MAX_ASK, NEWS};
+use super::find::{self, Ear};
 use super::folder::Own;
 use super::frame::{Msg, BIG};
 use super::keys::{self, Keys, Peer};
@@ -40,7 +41,12 @@ const SHORT: Duration = Duration::from_millis(10);
 const QUICK: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side { Listen(SocketAddr), Call(SocketAddr) }
+pub enum Side {
+    Listen(SocketAddr),
+    Call(SocketAddr),
+    /// calls the one it finds by itself at this port (find.rs). First the address where it was the last time, when there is one
+    Find(Option<SocketAddr>, u16),
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode { Pair, Run }
 
@@ -89,6 +95,8 @@ pub struct Config {
     pub role: Role,
     pub side: Side,
     pub mode: Mode,
+    /// Listen: more addresses of this device to wait at. One that cannot be used is left out
+    pub more: Vec<SocketAddr>,
     /// the key file (keys.rs)
     pub keys: PathBuf,
     /// Game: the game's Journal folder, only read. Screen: the folder for the copy (folder.rs)
@@ -151,6 +159,8 @@ pub struct Status {
     pub times: u32,
     /// the last true sign of the other side, Unix seconds (0: none yet). Written down when it came, not when its absence was noticed
     pub heard: i64,
+    /// Find: where the other device was met
+    pub met: Option<SocketAddr>,
 }
 
 struct Shared {
@@ -197,8 +207,8 @@ impl Drop for Handle { fn drop(&mut self) { self.stop(); } }
 
 /// Starts it. Everything that can be refused at once is refused here, before a socket is opened.
 pub fn start(cfg: Config) -> Result<Handle, Why> {
-    let a = match cfg.side { Side::Listen(a) | Side::Call(a) => a };
-    if !cfg.rules.ok(&a) { return Err(Why::Address); }
+    let a = match cfg.side { Side::Listen(a) | Side::Call(a) => Some(a), Side::Find(a, _) => a };
+    if a.is_some_and(|a| !cfg.rules.ok(&a)) { return Err(Why::Address); }
     let own = match cfg.role { Role::Screen => { let o = Own::open(&cfg.folder, &cfg.game_folders)?; o.trial()?; Some(o) } Role::Game => None };
     let prov = super::tls::provider();
     let keys = match cfg.mode {
@@ -214,12 +224,19 @@ pub fn start(cfg: Config) -> Result<Handle, Why> {
     };
     let tls = Tls::new(&keys.me, allow)?;
     let (door, at) = match cfg.side {
-        Side::Listen(a) => { let l = addr::listen(&cfg.rules, a)?; let at = l.local_addr().ok(); (Some(l), at) }
-        Side::Call(_) => (None, None),
+        Side::Listen(a) => {
+            let all: Vec<_> = std::iter::once(a).chain(cfg.more.iter().copied()).map(|a| addr::listen(&cfg.rules, a)).collect();
+            let first = all.iter().find_map(|l| l.as_ref().err().copied());
+            let all: Vec<TcpListener> = all.into_iter().flatten().collect();
+            let Some(l) = all.first() else { return Err(first.unwrap_or(Why::Listen)) };
+            let at = l.local_addr().ok();
+            (all, at)
+        }
+        _ => (vec![], None),
     };
-    let phase = if door.is_some() { Phase::Waiting } else { Phase::Calling };
+    let phase = if !door.is_empty() { Phase::Waiting } else { Phase::Calling };
     let sh = Arc::new(Shared {
-        st: Mutex::new(Status { phase, last: None, other_version: None, running: None, file: None, have: 0, all: 0, times: 0, heard: 0 }),
+        st: Mutex::new(Status { phase, last: None, other_version: None, running: None, file: None, have: 0, all: 0, times: 0, heard: 0, met: None }),
         stop: AtomicBool::new(false), bye: AtomicBool::new(false), dialling: AtomicBool::new(false), press: Mutex::new(None),
     });
     let sh2 = sh.clone();
@@ -227,7 +244,7 @@ pub fn start(cfg: Config) -> Result<Handle, Why> {
         let sh = sh2.clone();
         let end = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let mut e = Engine { cfg, tls, keys, own, sh, tries: 0, asked: None, running: false, quick: false };
-            let end = match door { Some(d) => e.listen(d), None => e.call() };
+            let end = if door.is_empty() { e.call() } else { e.listen(door) };
             (e.cfg.log)(&format!("second screen: ended ({end:?})"));
             end
         })).unwrap_or(Phase::Ended(Why::Broken));
@@ -469,7 +486,11 @@ impl Engine {
     }
 
     // ----- the two sides -----
-    fn listen(&mut self, door: TcpListener) -> Phase {
+    /// Who is meant when this device is asked for, or asks: the paired one, or anybody while pairing.
+    fn meant(&self, me: bool) -> Option<[u8; 32]> { if self.cfg.mode == Mode::Pair { None } else if me { Some(self.tls.me) } else { self.keys.peer.as_ref().map(|p| p.key) } }
+
+    fn listen(&mut self, door: Vec<TcpListener>) -> Phase {
+        let ears: Vec<Ear> = door.iter().filter_map(|d| Ear::open(&self.cfg.rules, d.local_addr().ok()?, self.cfg.role, self.meant(true))).collect();
         let opened = Instant::now();
         let mut knocks: Vec<Knock> = Vec::new();
         let mut live: Option<Live> = None;
@@ -478,8 +499,8 @@ impl Engine {
         loop {
             if self.stopping() { if let Some(l) = &mut live { self.part(l); } return Phase::Off; }
             let mut busy = false;
-            for _ in 0..TAKE_AT_ONCE {
-                let Ok((sock, from)) = door.accept() else { break };
+            for e in &ears { e.look(); }
+            for (sock, from) in door.iter().flat_map(|d| (0..TAKE_AT_ONCE).map_while(|_| d.accept().ok())) {
                 busy = true;
                 if let Some(k) = self.knock(sock, from) {
                     let there: Vec<IpAddr> = knocks.iter().map(|x| x.from).collect();
@@ -539,15 +560,29 @@ impl Engine {
     }
 
     fn call(&mut self) -> Phase {
-        let Side::Call(to) = self.cfg.side else { return Phase::Ended(Why::Broken) };
+        let (mut to, port) = match self.cfg.side { Side::Call(a) => (Some(a), None), Side::Find(a, p) => (a, Some(p)), Side::Listen(_) => return Phase::Ended(Why::Broken) };
         let mut again = self.cfg.times.again;
+        let (opened, mut lost) = (Instant::now(), false);
         loop {
+            if let (Some(port), true) = (port, lost || to.is_none()) {
+                let Ok(n) = keys::random(&super::tls::provider()) else { return Phase::Ended(Why::Broken) };
+                let sh = self.sh.clone();
+                if let Some(a) = find::seek(&self.cfg.rules, port, self.cfg.role, self.meant(false), n[..16].try_into().unwrap(), || sh.stop.load(Ordering::SeqCst)) { to = Some(a); }
+            }
             let began = Instant::now();
-            let end = self.one_call(to);
+            let ups = self.sh.st().times;
+            let end = match to { Some(a) => self.one_call(a), None => Err(Why::NotFound) };
             if self.stopping() { return Phase::Off; }
             let w = match end { Ok(()) => return Phase::Paired, Err(w) => w };
-            // pairing is one call for one press of the button, it does not try again by itself
-            if self.cfg.mode == Mode::Pair { return Phase::Ended(w); }
+            // pairing is one call for one press of the button, it does not try again by itself. Only a search goes on until the other player pressed his button too
+            if self.cfg.mode == Mode::Pair {
+                if port.is_none() || !matches!(w, Why::NotFound | Why::NotPairing) { return Phase::Ended(w); }
+                if opened.elapsed() > self.cfg.times.window { return Phase::Ended(w); }
+                (to, self.sh.st().last) = (None, None);
+                std::thread::park_timeout(self.cfg.times.again / 4);
+                continue;
+            }
+            lost = self.sh.st().times == ups;
             let was_up = self.sh.st().phase == Phase::Connected;
             self.lost(w);
             if self.over(w) { return Phase::Ended(w); }
@@ -577,6 +612,7 @@ impl Engine {
             if let Some(v) = self.greet(&mut k)? { break v; }
             nap.rest(true, SHORT);
         };
+        self.sh.st().met = Some(to);
         if self.cfg.mode == Mode::Pair {
             let mut p = self.pairing(k)?;
             loop {

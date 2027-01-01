@@ -174,6 +174,14 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         if u.get(2).and_then(Value::as_i64) == Some(1) { guide = Some(p); continue; }
         cv.poly(turned(&DIA, 0.0, p.0, p.1, 0.85 * s), "", &c.dim, 1.2 * s, false);
     }
+    // where the rigs go: a numbered circle each, the nearest one bright (waypoints/lines.rs, `rigs`)
+    for u in m.get("rigs").and_then(Value::as_array).into_iter().flatten() {
+        let Some(p) = at(u) else { continue };
+        let near = u.get(3).and_then(Value::as_i64) == Some(1);
+        let tone: &str = if near { GREEN } else { &c.hi };
+        cv.poly(ring_at(p, 8.0 * s, 24), "", tone, if near { 2.0 } else { 1.3 } * s, false);
+        if let Some(n) = u.get(2).and_then(Value::as_i64) { cv.g_text(p.0, p.1, &n.to_string(), 10.0 * s, tone, &c.glow, true, "center", 0.0, false); }
+    }
     // the parked ship (amber): drawn where it stands, or as an arrow on the ring when it is farther than the map reaches
     if let Some(sh) = m.get("ship").and_then(Value::as_array).filter(|a| a.len() >= 4) {
         if let (Some(x), Some(y)) = (sh[0].as_f64(), sh[1].as_f64()) {
@@ -622,6 +630,12 @@ mod tests {
         for d in [40.0, 20.0, 0.0] { let p = off(me, 180.0, d); st.feed(&json!({"BodyName": "Demo A 1", "PlanetRadius": R, "Latitude": p.0, "Longitude": p.1, "Heading": 60, "Altitude": 0}), (1 << 21) | (1 << 26)); }
         st.edge = Some(e);
         scenes.push(("driving the edge", st));
+        // the eighth: a mining area of 130 m with four places for rigs, the player at the second
+        let small: Vec<(f64, f64)> = (0..40).map(|i| off(mid, i as f64 * 9.0, 62.0 + 8.0 * (i as f64 * 0.6).sin())).collect();
+        let mut p = place(mid, "Alexandrite", None);
+        p.x.shape = Shape::make(By::Driven, &small, Some(R));
+        p.x.spots = Some(crate::waypoints::place::Spots { d: 80.0, pts: (0..4).map(|i| off(mid, 20.0 + i as f64 * 90.0, 60.0)).collect() });
+        scenes.push(("rigs", make(vec![p], off(off(mid, 110.0, 60.0), 200.0, 9.0), 25.0, true)));
         for scale in [1.0, 1.5, 2.0] {
             let s = crate::hud::pieces::scale(h, scale);
             let mut canvas = tiny_skia::Pixmap::new((510.0 * scale) as u32 * scenes.len() as u32, (690.0 * scale) as u32).unwrap();

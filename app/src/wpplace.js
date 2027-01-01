@@ -6,8 +6,8 @@
 (function () {
   if (!window.GVC) return;
   var h = GVC.h, mk = h.mk, tr = function (k, v) { return h.tr(k, v); }, call = function (n, a) { return h.invoke(n, a); };
-  var EXTRA = ["ring_m", "area_km2", "rigs", "mined", "density", "location_no", "shape", "body_r_m"], OLD = ["system", "body", "note", "lat", "lon", "on"];
-  var RINGS = [1000, 2000, 5000, 10000];
+  var EXTRA = ["ring_m", "area_km2", "rigs", "mined", "density", "location_no", "shape", "spots", "mined_t", "mined_at", "body_r_m"], OLD = ["system", "body", "note", "lat", "lon", "on"];
+  var RINGS = [1000, 5000];
 
   function loc() { var l = String(h.lang() || "en"); return l === "pt-br" ? "pt-BR" : l; }
   function num(x, d) { try { return x.toLocaleString(loc(), { maximumFractionDigits: d }); } catch (e) { return String(x); } }
@@ -50,14 +50,17 @@
     var more = mk("button", "btn sm wq-more", ""); more.type = "button"; h.tip(more, "tip.wq.more"); if (!k.open) root.appendChild(more);
     var box = mk("div", "wq-box"); root.appendChild(box);
     more.onclick = function () { open = !open; fold(); };
-    function fold() { box.hidden = !open; more.textContent = tr(open ? "wq.less" : "wq.more"); more.setAttribute("aria-expanded", open ? "true" : "false"); }
+    function fold() { box.hidden = !open; if (root.classList) root.classList.toggle("open", open); more.textContent = tr(open ? "wq.less" : "wq.more"); more.setAttribute("aria-expanded", open ? "true" : "false"); }
     fold();
-    box.appendChild(field("mined", text("mined", "mined"), "wide"));
-    box.appendChild(field("size", text("area_km2", "size", "decimal")));
-    var den = mk("select", "sel"); option(den, "", tr("wq.d.none")); ["low", "medium", "high"].forEach(function (d) { option(den, d, tr("wq.d." + d)); });
-    box.appendChild(field("density", den));
-    box.appendChild(field("rigs", text("rigs", "rigs", "numeric")));
-    box.appendChild(field("no", text("location_no", "no", "numeric")));
+    // what GRAVITAS fills in by itself while you mine (waypoints/digs.rs); each can be put right. It stands over the rest, and only when there is something to say
+    var auto = mk("div", "wq-auto"), got = mk("div", "wq-got"); auto.appendChild(got);
+    auto.appendChild(field("mined", text("mined", "mined"), "wide"));
+    auto.appendChild(field("rigs", text("rigs", "rigs", "numeric")));
+    auto.appendChild(field("no", text("location_no", "no", "numeric")));
+    var den = mk("div", "wq-den"), dens = {}; den.setAttribute("role", "group"); den.setAttribute("aria-label", tr("wq.density"));
+    ["low", "medium", "high"].forEach(function (d) { var b = mk("button", "btn sm", tr("wq.d." + d)); b.type = "button"; h.tip(b, "tip.wq.density"); b.onclick = function () { save("density", cur && cur.density === d ? "" : d, null); }; dens[d] = b; den.appendChild(b); });
+    var dl = mk("div", "wq-f wide"); dl.appendChild(mk("span", null, tr("wq.density"))); dl.appendChild(den); auto.appendChild(dl);
+    root.insertBefore(auto, rr);
     var sh = mk("div", "wq-f wide"), shT = mk("div", "wq-sh"), shB = mk("div", "row"); sh.appendChild(mk("span", null, tr("wq.shape"))); sh.appendChild(shT); sh.appendChild(shB); box.appendChild(sh);
     var bDrive = btn("drive", "", function () { if (cur) startEdge(cur); }), bPts = btn("points", "", function () { if (cur) k.points(cur); });
     var bDel = btn("remove", "wm-del", function () {
@@ -65,6 +68,9 @@
       if (!delAt || Date.now() - delAt > 3000) { delAt = Date.now(); bDel.textContent = tr("wq.remove2"); setTimeout(function () { if (Date.now() - delAt >= 2900) { delAt = 0; bDel.textContent = tr("wq.remove"); } }, 3000); return; }
       delAt = 0; save("shape", "", null);
     });
+    // where the rigs go in it (wprigs.js, feedback 22)
+    var rig = window.GVWpRigs ? window.GVWpRigs({ shape: function (w, pts) { return call("wp_shape", { id: w.id, pts: pts }).then(function (r) { take(w, r); if (cur && cur.id === w.id) { cur = w; fill(); } k.saved(w, "shape"); }); }, save: function (v) { return save("spots", v, null); }, toast: k.toast, radius: function (w) { var L = k.live() || {}; return w.body_r_m || (String(L.body || "").toLowerCase() === String(w.body || "").trim().toLowerCase() ? L.radius : 0) || 0; }, from: function (w) { var L = k.live() || {}; return typeof L.lat === "number" && typeof L.lon === "number" && String(L.body || "").toLowerCase() === String(w.body || "").trim().toLowerCase() ? [L.lat, L.lon] : null; } }) : null;
+    if (rig) root.insertBefore(rig.root, more.parentNode === root ? more : box);
     shB.appendChild(bDrive); shB.appendChild(bPts); shB.appendChild(bDel);
 
     function save(f, v, el) {
@@ -89,8 +95,7 @@
       save("ring_m", v, own).then(function (ok) { if (ok && v) k.toast(tr("wq.ring") + " " + dist(v)); });   // (what was understood: "1,000" is one kilometre)
     });
     own.addEventListener("blur", function () { if (other && !own.value.trim()) { other = false; fill(); } });   // (left without a number: the ring is what it was)
-    den.onchange = function () { save("density", den.value, null); };
-    box.addEventListener("change", function (e) { var f = e.target.getAttribute && e.target.getAttribute("data-f"); if (f && F[f] === e.target) save(f, e.target.value, e.target); });
+    root.addEventListener("change", function (e) { var f = e.target.getAttribute && e.target.getAttribute("data-f"); if (f && F[f] === e.target) save(f, e.target.value, e.target); });
     root.addEventListener("keydown", function (e) { if (e.target.tagName === "INPUT") { if (e.key === "Enter") e.target.blur(); if (e.key !== "Escape") e.stopPropagation(); } });
     if (window.GVWpNames) GVWpNames(root, null);   // (what is mined there: the known goods and what you wrote before)
 
@@ -101,7 +106,9 @@
       // ("Other" stays while the player is still in the list or in the box: a new position every second must not take the number away under the keys)
       var a = document.activeElement; if (a !== own && a !== ring) other = false;
       if (!other && (a !== own || std)) { set(ring, r ? (std ? String(r) : "own") : ""); ownw.hidden = !r || std; set(own, r && !std ? String(r / 1000) : ""); }
-      set(F.mined, w.mined || ""); set(F.area_km2, w.area_km2 != null ? String(w.area_km2) : ""); set(F.rigs, w.rigs != null ? String(w.rigs) : ""); set(F.location_no, w.location_no != null ? String(w.location_no) : ""); set(den, w.density || "");
+      set(F.mined, w.mined || ""); set(F.rigs, w.rigs != null ? String(w.rigs) : ""); set(F.location_no, w.location_no != null ? String(w.location_no) : ""); ["low", "medium", "high"].forEach(function (d) { dens[d].classList.toggle("on", w.density === d); dens[d].setAttribute("aria-pressed", String(w.density === d)); });
+      got.textContent = w.mined_t ? tr("wq.got", { t: num(w.mined_t, 0), d: w.mined_at ? new Date(w.mined_at * 1000).toLocaleDateString(loc()) : "" }) : tr(typeof w.lat === "number" ? "wq.got.none" : "wq.got.land");
+      got.classList.toggle("on", !!w.mined_t); auto.classList.toggle("bare", !(w.mined_t || w.mined || w.rigs || w.location_no || w.density));
       // a ring or a shape needs the body's size: without it nothing is drawn, and it says so
       var L = k.live() || {}, known = w.body_r_m > 0 || (L.radius > 0 && String(L.body || "").toLowerCase() === String(w.body || "").trim().toLowerCase());
       var at = typeof w.lat === "number" && typeof w.lon === "number", named = !!String(w.body || "").trim();
@@ -110,6 +117,7 @@
       var e = L.edge, mine = !!(e && e.id === w.id);
       shT.textContent = mine ? tr("wq.driving") : w.shape ? tr(w.shape.by === "driven" ? "wq.by.driven" : "wq.by.clicked") + ", " + shapeText(w) : tr("wq.noshape");
       bDrive.disabled = !!e; bPts.disabled = mine || !at || !named; bDel.hidden = !w.shape || mine;
+      if (rig) rig.show(mine ? null : w);
     }
     return {
       root: root,

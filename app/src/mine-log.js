@@ -33,15 +33,18 @@
       st.textContent = (going ? tr("mine.log.read", { n: S.num(lib ? r.done : r.read), of: S.num(lib ? r.todo : r.of) }) + " " : "") + (rows.length ? tr("mine.log.sum", { n: S.num(V.total) }) : going ? "" : tr("mine.log.none")) + (V && V.others ? " " + tr("mine.log.others") : "") + (r.days ? " " + tr("mine.log.days", { n: S.num(r.days) }) : "");
       var s = stamp + "|" + all + "|" + !!k.table(); if (s === sig) return; sig = s;
       list.textContent = "";
+      // (every place whose position the Journals tell, saved with one press; those that are there already stay as they are)
+      var known = []; rows.forEach(function (x) { if (!x.ring && x.at) x.spots.forEach(function (p) { known.push({ system: x.sys, body: x.at, mined: name(x.good), location_no: p[0], lat: p[1], lon: p[2], rigs: p[3] || undefined }); }); });
+      if (known.length) { var sv = mk("button", "btn sm", tr("mine.log.save", { n: S.num(known.length) })); sv.type = "button"; h.tip(sv, "tip.mine.log.save"); sv.onclick = function () { sv.disabled = true; GVMineWp.addAll(known).then(function () { sv.disabled = false; }); }; list.appendChild(sv); }
       (all ? rows : rows.slice(0, 12)).forEach(function (x) {
         var d = mk("div", "mn-past"), t = mk("div", "mn-nm"), g = name(x.good); d.appendChild(t);
         t.appendChild(mk("b", null, tr("mine.log.row", { n: S.num(x.n), good: g, place: x.at || tr("mine.log.somewhere", { sys: x.sys }) })));
-        t.appendChild(mk("small", null, [when(x.t0, x.t1)].concat(x.outings ? [tr(x.outings === 1 ? "mine.log.out1" : "mine.log.out", { n: S.num(x.outings) })] : [], x.core ? [tr("mine.log.core")] : []).join(" · ")));
+        t.appendChild(mk("small", null, [when(x.t0, x.t1)].concat(x.rigs ? [tr(x.rigs === 1 ? "mine.log.rig1" : "mine.log.rigs", { n: S.num(x.rigs) })] : []).concat(x.outings ? [tr(x.outings === 1 ? "mine.log.out1" : "mine.log.out", { n: S.num(x.outings) })] : [], x.core ? [tr("mine.log.core")] : []).join(" · ")));
         x.sold.forEach(function (y) { t.appendChild(mk("small", "mn-sold", tr("mine.log.sold", { n: S.num(y.n), st: y.st || tr("mine.log.station"), sys: y.sys, cr: S.num(y.cr), each: S.num(y.cr / y.n) }))); });
         if (x.left) t.appendChild(mk("small", "mn-dim", tr("mine.log.left", { n: S.num(x.left) })));
         if (!x.ring && x.at) {
           var sp = x.spots.length ? x.spots : [[0]];
-          sp.forEach(function (p) { var b = mk("button", "btn sm ghost", p[0] ? tr("mine.log.wp", { n: p[0] }) : tr("mine.wp")); b.type = "button"; h.tip(b, p[0] ? "tip.mine.log.wp" : "tip.mine.wp"); b.onclick = function () { GVMineWp.add(p[0] ? { system: x.sys, body: x.at, mined: g, location_no: p[0], lat: p[1], lon: p[2] } : { system: x.sys, body: x.at, mined: g }, b); }; d.appendChild(b); });
+          sp.forEach(function (p) { var b = mk("button", "btn sm ghost", p[0] ? tr("mine.log.wp", { n: p[0] }) : tr("mine.wp")); b.type = "button"; h.tip(b, p[0] ? "tip.mine.log.wp" : "tip.mine.wp"); b.onclick = function () { GVMineWp.add(p[0] ? { system: x.sys, body: x.at, mined: g, location_no: p[0], lat: p[1], lon: p[2], rigs: p[3] || undefined } : { system: x.sys, body: x.at, mined: g }, b); }; d.appendChild(b); });
         }
         list.appendChild(d);
       });

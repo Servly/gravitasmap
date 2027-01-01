@@ -481,7 +481,7 @@ mod tests {
         use super::super::{place::Density, shape::{By, Shape}};
         let mut l = sample();
         let r = 1_036_862.4375;
-        l.items[0].x = Extra { ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::High), location_no: Some(17), shape: Shape::make(By::Driven, &[(4.79, 23.92), (4.8, 23.92), (4.8, 23.93), (4.79, 23.935)], Some(r)), body_r_m: Some(r) };
+        l.items[0].x = Extra { ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::High), location_no: Some(17), shape: Shape::make(By::Driven, &[(4.79, 23.92), (4.8, 23.92), (4.8, 23.93), (4.79, 23.935)], Some(r)), spots: None, mined_t: None, mined_at: None, body_r_m: Some(r) };
         l.items[1].x = Extra { ring_m: Some(1_000.0), ..Extra::default() };
         l.items[3].x = Extra { mined: "=1+1, \"x\"; y".into(), shape: Shape::make(By::Clicked, &[(-0.1, -0.5), (-0.1, -0.4), (0.0, -0.4)], None), ..Extra::default() };
         l

@@ -15,6 +15,21 @@ const NOW: i64 = 1_798_675_200; // 31 Dec 2026, 00:00 UTC
 fn filters(q: Value) -> Value { ask::request(&q, NOW).unwrap().body.unwrap()["filters"].clone() }
 
 #[test]
+fn the_galactic_averages_come_from_the_market_opened_last() {
+    let d = std::env::temp_dir().join(format!("gv-market-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let mut h = super::here::Here::default();
+    h.look(&d);
+    assert_eq!(h.json(0)["means"], serde_json::json!({}));
+    std::fs::write(d.join("Market.json"), r#"{"Items":[{"Name":"$monazite_name;","MeanPrice":195083},{"Name":"$water_name;","MeanPrice":0}]}"#).unwrap();
+    h.look(&d);
+    assert_eq!(h.json(0)["means"], serde_json::json!({"monazite": 195083}));
+    let rev = h.json(0)["rev"].as_u64().unwrap();
+    h.look(&d);
+    assert_eq!(h.json(rev)["same"], true, "the same file is not read again");
+    let _ = std::fs::remove_dir_all(&d);
+}
+#[test]
 fn buyers_question() {
     let r = ask::request(&json!({"kind": "buyers", "from": " Test  One ", "good": "Void Opals", "max": 20, "states": ["Unoccupied"], "power": "Li Yong-Rui"}), NOW).unwrap();
     assert_eq!(r.url, "https://spansh.co.uk/api/stations/search");

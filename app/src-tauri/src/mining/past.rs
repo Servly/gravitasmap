@@ -113,7 +113,7 @@ impl File {
                 events(&j, &mut w);
                 for what in w {
                     // (thousands of lines, one for each tonne: a run of the same good is one entry)
-                    if let (What::Mined(g, _), Some(Ev { what: What::Mined(h, c), line, t: lt })) = (&what, self.ev.last_mut()) { if g == h { *c += 1; *line = n; *lt = t.clone(); continue; } }
+                    if let (What::Mined(g, _), Some(Ev { what: What::Mined(h, c), line, t: lt })) = (&what, self.ev.last_mut()) { if g == h && apart(lt, &t) <= RUN { *c += 1; *line = n; *lt = t.clone(); continue; } }
                     self.ev.push(Ev { line: n, t: t.clone(), what });
                 }
             }
@@ -124,9 +124,18 @@ impl File {
     }
 }
 
-/// One place and one good.
+/// Seconds between two Journal times (a time that cannot be read is no gap).
+fn apart(a: &str, b: &str) -> i64 { match (crate::bgs::timeutil::parse_iso(a), crate::bgs::timeutil::parse_iso(b)) { (Some(a), Some(b)) => (b - a).abs(), _ => 0 } }
+/// Tonnes of one rig's load come at most this far apart, seconds; a load has about 11 of them; loads of rigs that stand together end at most ROUND apart (notes/mining.md,
+/// tried on real Journals). More than MOST rigs cannot be told from a second round.
+const RUN: i64 = 8;
+const LOAD: std::ops::RangeInclusive<u32> = 6..=15;
+const ROUND: i64 = 87;
+const MOST: u32 = 6;
+
+/// One place and one good. `rigs`: how many were emptied in one round, at least. `row`: the round that runs, its loads and the end of its last one.
 #[derive(Clone, Default, Debug)]
-struct Batch { who: String, sys: String, at: String, good: String, n: u64, left: u64, t0: String, t1: String, core: bool, outings: u32, spots: Vec<(u64, f64, f64)>, sold: Vec<Sale> }
+struct Batch { who: String, sys: String, at: String, good: String, n: u64, left: u64, t0: String, t1: String, core: bool, outings: u32, rigs: u32, row: (u32, String), spots: Vec<(u64, f64, f64, u32)>, sold: Vec<Sale> }
 #[derive(Clone, Default, Debug)]
 struct Sale { station: String, sys: String, n: u64, cr: u64, best: u64, t: String }
 
@@ -157,7 +166,13 @@ fn fold<'a>(files: impl Iterator<Item = &'a File>) -> (Vec<Batch>, Vec<(String, 
                 let b = &mut all[i];
                 b.n += *n as u64; b.left += *n as u64; b.t1 = e.t.clone(); b.core |= crack;
                 if rhino > 0 && !is_ring(&place) && out_for.insert(i) { b.outings += 1; }
-                if let Some((_, i, a, o)) = land.as_ref().filter(|l| l.0 == place) { if !b.spots.iter().any(|s| s.0 == *i) { b.spots.push((*i, *a, *o)); } }
+                if let Some((_, i, a, o)) = land.as_ref().filter(|l| l.0 == place) { if !b.spots.iter().any(|s| s.0 == *i) { b.spots.push((*i, *a, *o, 0)); } }
+                if !is_ring(&place) && !place.is_empty() && LOAD.contains(n) {
+                    b.row = (if b.row.0 > 0 && apart(&b.row.1, &e.t) <= ROUND { b.row.0 + 1 } else { 1 }, e.t.clone());
+                    let r = b.row.0.min(MOST);
+                    b.rigs = b.rigs.max(r);
+                    if let Some(l) = land.as_ref().filter(|l| l.0 == place) { if let Some(s) = b.spots.iter_mut().find(|s| s.0 == l.1) { s.3 = s.3.max(r); } }
+                }
             }
             What::Sold { good, n, price, market } => {
                 let (station, sy) = if *market == dock_id { dock.clone() } else { (String::new(), sys.clone()) };
@@ -237,9 +252,10 @@ impl Past {
         let others = all.iter().filter(|b| b.who != who).map(|b| b.who.as_str()).collect::<HashSet<_>>().len();
         let sale = |x: &Sale| json!({"st": x.station, "sys": x.sys, "n": x.n, "cr": x.cr, "best": x.best, "t": x.t});
         let mut rows: Vec<&Batch> = all.iter().filter(|b| b.who == who).collect();
-        rows.sort_by(|a, b| b.t1.cmp(&a.t1));
-        json!({"others": others, "places": rows.len(), "total": rows.iter().map(|b| b.n).sum::<u64>(), "rows": rows.iter().take(ROWS).map(|b| json!({"sys": b.sys, "at": b.at, "ring": is_ring(&b.at), "core": b.core, "good": b.good, "n": b.n, "left": b.left, "t0": b.t0, "t1": b.t1, "outings": b.outings,
-            "spots": b.spots.iter().map(|s| json!([s.0, s.1, s.2])).collect::<Vec<_>>(), "sold": b.sold.iter().map(sale).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+        // (the places that took three rigs or more first: those are the good ones)
+        rows.sort_by(|a, b| (b.rigs >= 3).cmp(&(a.rigs >= 3)).then_with(|| b.t1.cmp(&a.t1)));
+        json!({"others": others, "places": rows.len(), "total": rows.iter().map(|b| b.n).sum::<u64>(), "rows": rows.iter().take(ROWS).map(|b| json!({"sys": b.sys, "at": b.at, "ring": is_ring(&b.at), "core": b.core, "good": b.good, "n": b.n, "left": b.left, "t0": b.t0, "t1": b.t1, "outings": b.outings, "rigs": b.rigs,
+            "spots": b.spots.iter().map(|s| json!([s.0, s.1, s.2, s.3])).collect::<Vec<_>>(), "sold": b.sold.iter().map(sale).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "loose": loose.iter().filter(|l| l.0 == who).map(|l| { let mut v = sale(&l.2); v["good"] = json!(l.1); v }).collect::<Vec<_>>(), "rings": rings.values().collect::<Vec<_>>()})
     }
 }

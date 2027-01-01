@@ -80,3 +80,5 @@
   .mn-row .mn-nm{grid-row:span 1}
   .mn-acts .btn{flex:1 1 auto}
 }
+
+.mn-list>.btn{justify-self:start;align-self:flex-start;margin-bottom:8px}

@@ -11,12 +11,14 @@ pub mod ball;
 pub mod card;
 #[cfg(test)]
 mod dev;
+pub mod digs;
 pub mod est;
 pub mod geo;
 pub mod lines;
 pub mod list;
 pub mod map;
 pub mod names;
+pub mod pink;
 pub mod place;
 pub mod shape;
 pub mod site;
@@ -138,13 +140,15 @@ pub struct State {
     pub edge: Option<shape::Edge>,
     /// the edge of a place that was deleted: its file goes with the next list that is written (a list that is held by another program is written later)
     gone: Option<shape::Edge>,
+    /// the tonnes that are being mined (digs.rs)
+    digs: digs::Digs,
 }
 
 fn same(a: &str, b: &str) -> bool { let (a, b) = (a.trim(), b.trim()); !a.is_empty() && a.eq_ignore_ascii_case(b) }
 
 impl State {
     pub fn new(dir: Option<PathBuf>, list: List) -> State {
-        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, edge: None, gone: None, rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
+        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, edge: None, gone: None, digs: digs::Digs::default(), rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
     }
 
     pub fn scope(&self) -> Option<Scope> {
@@ -442,7 +446,7 @@ impl State {
         let w = self.list.find_mut(id).ok_or("no such place")?;
         if !sys.is_empty() { w.system = sys; w.addr = addr; }
         // (another body: a shape drawn on the old one is no shape here. The same body: it stays where it was driven)
-        if !w.body.trim().is_empty() && !same(&w.body, &body) { w.x.shape = None; w.x.forget_body(); }
+        if !w.body.trim().is_empty() && !same(&w.body, &body) { w.x.shape = None; w.x.spots = None; w.x.forget_body(); }
         w.body = body;
         w.lat = Some(pos.0);
         w.lon = Some(pos.1);
@@ -493,7 +497,7 @@ impl State {
         let body = self.list.find(id).ok_or("no such place")?.body.clone();
         let size = self.list.find(id).and_then(|w| w.x.body_r_m).or_else(|| self.size_of(&body));
         let s = shape::Shape::closed(shape::By::Clicked, pts, size)?;
-        if let Some(w) = self.list.find_mut(id) { w.x.shape = Some(s); if let Some(r) = size { w.x.know(r); } }
+        if let Some(w) = self.list.find_mut(id) { w.x.shape = Some(s); w.x.spots = None; if let Some(r) = size { w.x.know(r); } }
         self.changed();
         Ok(())
     }
@@ -531,6 +535,7 @@ impl State {
         let was = w.x.clone();
         w.x.know(radius);
         w.x.shape = Some(s);
+        w.x.spots = None; // (worked out for the old line)
         // (the line's file goes only when the shape is safely in the list's: until then it is the only copy)
         if !self.changed() {
             if let Some(w) = self.list.find_mut(id) { w.x = was; }
@@ -625,6 +630,7 @@ pub fn feed(v: &Value, flags: u64, fresh: bool) -> bool {
     if !armed() { return false; }
     with(|s| {
         let changed = s.feed_at(v, flags, Instant::now(), fresh);
+        s.digs_status(v);
         TRACK.store(s.fix.pos.is_some(), Ordering::Relaxed);
         FED_AT.store(now_secs(), Ordering::Relaxed);
         changed
@@ -651,6 +657,9 @@ pub fn journal(v: &Value) {
     with(|s| { s.system = name.to_string(); s.system_addr = addr; });
 }
 
+/// A Journal line written just now: what is being mined (digs.rs). Only while Waypoints is on.
+pub fn mined(v: &Value) { if armed() { with(|s| s.digs_line(v)); } }
+
 pub fn view_all() -> Value {
     with(|s| json!({"items": s.list.items.iter().map(Wp::to_json).collect::<Vec<_>>(), "rev": s.rev})).unwrap_or_else(|| json!({"items": [], "rev": 0}))
 }
@@ -676,6 +685,26 @@ pub fn set_field(id: u64, field: &str, value: &str) -> Result<Value, String> {
 }
 /// A place with everything it holds (State::add_place has the names of the fields). The Mining page and the map's Add use this.
 pub fn add_place(v: &Value) -> Result<Value, String> { with(|s| s.add_place(v).map(|w| w.to_json())).unwrap_or_else(|| Err("not ready".into())) }
+/// This many of the newest screenshots are looked at for the pink line.
+const PICTURES: usize = 4;
+/// The edge of a place's area corrected by the newest screenshot from above (pink.rs): {ok, pts, common, name, taken} or {ok: false, why: "shape" (no area is
+/// drawn), "size" (the body's size is not known), "folder", "none" (no screenshot), "line" (no closed pink line), "fit" (not this area)}. Nothing is saved here. Slow.
+pub fn picture(id: u64) -> Value {
+    use crate::bgs::{decode, settings, shots};
+    let no = |w: &str| json!({"ok": false, "why": w});
+    let Some((pts, r)) = with(|s| { let w = s.list.find(id)?; let p = w.x.shape.as_ref()?.pts.clone(); Some((p, w.x.body_r_m.or_else(|| s.size_of(&w.body)))) }).flatten() else { return no("shape") };
+    let Some(r) = r else { return no("size") };
+    let Some(dir) = shots::pictures_dir(&settings::get().shots_dir) else { return no("folder") };
+    let mut why = "none";
+    for s in shots::newest(&dir, crate::journal::saved_games().as_deref(), PICTURES) {
+        let Ok(p) = decode::decode_file(&s.path) else { continue };
+        match pink::correct(&p, &pts, r) {
+            Ok((q, m)) => return json!({"ok": true, "pts": shape::pts_json(&q), "common": (m * 100.0).round(), "name": s.name, "taken": s.taken}),
+            Err(e) => if why != "fit" { why = e; },
+        }
+    }
+    no(why)
+}
 /// The shape of a place from points clicked on the page's map ([[latitude, longitude] ...]).
 pub fn set_shape(id: u64, pts: &Value) -> Result<Value, String> {
     let p = shape::pts_of(pts);

@@ -692,6 +692,7 @@ fn run() {
             }
             for (v, _) in &live {
                 crate::waypoints::journal(v);
+                crate::waypoints::mined(v);
                 rec.journal(v, now);
                 h.handle(v, now);
                 if v.get("event").and_then(Value::as_str) == Some("Loadout") {

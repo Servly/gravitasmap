@@ -129,6 +129,24 @@ pub fn layer(s: &State, here: &[(&super::list::Wp, Option<super::geo::Aim>)], fr
     ([("rg", rg), ("sh", sh), ("eg", eg)].into_iter().filter(|x| !x.1.is_empty()).map(|(k, v)| (k, Value::Array(v))).collect(), away)
 }
 
+/// Where the rigs go: [[x, y, number, 1 = the nearest one] ...] in the card's units, those that are in the picture, and the nearest one (its index, how many
+/// there are, metres to it, metres from it to the next one). Of one place only: the guided one, else the one with the nearest rig.
+pub fn rigs(s: &State, here: &[(&super::list::Wp, Option<super::geo::Aim>)], from: (f64, f64), rot: f64, range: f64) -> Option<(Value, usize, usize, f64, Option<f64>)> {
+    let r = super::place::body_radius(s.fix.radius)?;
+    let far = |p: &(f64, f64)| super::geo::distance(r, from.0, from.1, p.0, p.1);
+    let all = || here.iter().filter_map(|(w, _)| w.x.spots.as_ref().map(|x| (w.id, x)));
+    let near = |x: &super::place::Spots| x.pts.iter().map(far).fold(f64::INFINITY, f64::min);
+    let (_, x) = all().find(|(id, _)| Some(*id) == s.guide).or_else(|| all().min_by(|a, b| near(a.1).total_cmp(&near(b.1))))?;
+    let (i, d) = x.pts.iter().map(far).enumerate().min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let view = View::new(from, r, rot, range);
+    let pts: Vec<Value> = x.pts.iter().enumerate().filter_map(|(k, p)| {
+        let q = view.at(unit(p.0, p.1));
+        (far(p) <= range).then(|| json!([q.0.round() as i64, q.1.round() as i64, k + 1, (k == i) as i64]))
+    }).collect();
+    let next = x.pts.get(i + 1).map(|p| super::geo::distance(r, x.pts[i].0, x.pts[i].1, p.0, p.1));
+    (d <= range * 20.0).then(|| (Value::Array(pts), i, x.pts.len(), d, next))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::list::{List, Wp};
@@ -182,6 +200,21 @@ mod tests {
         assert!(seen > 10_000, "{seen}");
     }
 
+    #[test]
+    fn the_rigs_stand_where_they_go_and_the_next_one_is_named() {
+        let big = 1_200_000.0;
+        let m = |x: f64, y: f64| (4.7 + (y / big).to_degrees(), 23.8 + (x / big).to_degrees() / 4.7f64.to_radians().cos());
+        let mut w = place(m(0.0, 0.0), None);
+        w.x.spots = Some(super::super::place::Spots { d: 80.0, pts: vec![m(0.0, 0.0), m(80.0, 0.0), m(80.0, 80.0)] });
+        let s = at(vec![w], big, m(78.0, 0.0), 0.0);
+        let (v, i, n, d, next) = rigs(&s, &s.here_list(), m(78.0, 0.0), 0.0, 100.0).unwrap();
+        assert!(i == 1 && n == 3 && (d - 2.0).abs() < 0.1 && (next.unwrap() - 80.0).abs() < 0.1, "{i} {d} {next:?}");
+        let u = super::super::map::UNITS;
+        let p: Vec<(f64, f64, i64, i64)> = v.as_array().unwrap().iter().map(|r| (r[0].as_f64().unwrap() / u * 100.0, r[1].as_f64().unwrap() / u * 100.0, r[2].as_i64().unwrap(), r[3].as_i64().unwrap())).collect();
+        assert!(p.len() == 3 && p[0].2 == 1 && (p[0].0 + 78.0).abs() < 0.3 && p[1].3 == 1 && (p[2].1 - 80.0).abs() < 0.3, "{p:?}");
+        // a long way off nothing is said
+        assert!(rigs(&s, &s.here_list(), m(50_000.0, 0.0), 0.0, 100.0).is_none());
+    }
     #[test]
     fn the_ring_is_whole_when_it_fits_and_cut_when_it_does_not() {
         let mid = (4.7, 23.8);

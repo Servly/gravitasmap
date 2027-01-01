@@ -49,6 +49,22 @@ fn story() -> Vec<String> {
     v
 }
 
+/// Two rounds of four rigs, ten minutes apart, then a place with one: counted, and the good place comes first though it is older.
+#[test]
+fn rigs_are_counted_from_the_loads() {
+    let t = |s: u32, e: &str, mut v: Value| { v["event"] = json!(e); v["timestamp"] = json!(format!("2026-12-01T{:02}:{:02}:{:02}Z", 10 + s / 3600, s / 60 % 60, s % 60)); v.to_string() };
+    let land = |s: u32, b: &str, n: u32| t(s, "Touchdown", json!({"Body": b, "Latitude": 1.5, "Longitude": -2.5, "NearestDestination": format!("$SAA_Unknown_Signal:#type=$PlanetaryMiningLocation_Name;:#index={n};")}));
+    let mut v = vec![t(0, "Commander", json!({"Name": "Tester"})), t(1, "FSDJump", json!({"StarSystem": "Alpha"})), t(2, "ApproachBody", json!({"Body": "Alpha 1"})), land(3, "Alpha 1", 7)];
+    for round in 0..2 { for rig in 0..4 { for n in 0..11 { v.push(t(60 + round * 600 + rig * 45 + n, "MiningRefined", json!({"Type": "$iridium_name;"}))); } } }
+    v.extend([t(2_000, "ApproachBody", json!({"Body": "Alpha 2"})), land(2_001, "Alpha 2", 1)]);
+    for n in 0..11 { v.push(t(2_060 + n, "MiningRefined", json!({"Type": "$iridium_name;"}))); }
+    let f = Arc::new(Fake::default());
+    *lock(&f.files) = vec![("a".into(), v)];
+    let a = wait(&Past::new(f));
+    let r = a["v"]["rows"].as_array().unwrap();
+    assert_eq!(r.iter().map(|r| (r["at"].as_str().unwrap(), r["n"].as_u64().unwrap(), r["rigs"].as_u64().unwrap(), r["spots"][0][3].as_u64().unwrap())).collect::<Vec<_>>(), [("Alpha 1", 88, 4, 4), ("Alpha 2", 11, 1, 1)]);
+}
+
 #[test]
 fn mined_where_and_sold_where() {
     let f = Arc::new(Fake::default());
@@ -60,7 +76,7 @@ fn mined_where_and_sold_where() {
     let row = |at: &str, g: &str| v["rows"].as_array().unwrap().iter().find(|r| r["at"] == at && r["good"] == g).cloned().unwrap();
     let r = row("Alpha 1", "iridium");
     assert_eq!((r["n"].as_u64(), r["left"].as_u64(), r["sys"].as_str(), r["outings"].as_u64(), r["ring"].as_bool()), (Some(250), Some(150), Some("Alpha"), Some(1), Some(false)));
-    assert_eq!(r["spots"], json!([[7, 1.5, -2.5]]));
+    assert_eq!(r["spots"], json!([[7, 1.5, -2.5, 0]]));
     assert_eq!((r["sold"][0]["n"].as_u64(), r["sold"][0]["cr"].as_u64(), r["sold"][0]["st"].as_str()), (Some(100), Some(1000), Some("Beta Port")));
     let r = row("Beta 2 A Ring", "iridium");
     assert_eq!((r["left"].as_u64(), r["core"].as_bool()), (Some(0), Some(true)), "what was mined last is sold first");

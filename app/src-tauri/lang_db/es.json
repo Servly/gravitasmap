@@ -119,6 +119,8 @@
   "wp.site.near": "MÁS CERCANO: {t} {d}",
   "wp.site.far": "RUINA GUARDIAN {n} {d}",
   "wp.site.ship": "NAVE {d}",
+  "wp.rig": "PERFORADORA {n}: {d}",
+  "wp.rig.here": "ESTÁS EN LA PERFORADORA {n}",
   "wp.edge": "CONTORNO {d}",
   "wp.edge.wait": "CONTORNO EN PAUSA",
   "wp.ring.edge": "BORDE DEL CÍRCULO {d}",

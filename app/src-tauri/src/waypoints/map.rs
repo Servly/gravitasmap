@@ -239,6 +239,12 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
     let (lines, ring_off) = super::lines::layer(s, &here, from, rot, range);
     for (k, l) in lines { m[k] = l; }
     let mut info: Vec<Value> = Vec::new();
+    // where the rigs go (feedback 22): numbered, and the way to the nearest one, or from the one you stand at to the next
+    if let Some((pts, i, n, d, next)) = super::lines::rigs(s, &here, from, rot, range) {
+        m["rigs"] = pts;
+        let at = |k: usize, d: f64| json!(tx(tr, "wp.rig", &[("n", format!("{}/{n}", k + 1)), ("d", super::card::dist_text(d))]));
+        if d > RIG_HERE { info.push(at(i, d)); } else { info.push(json!(tx(tr, "wp.rig.here", &[("n", format!("{}/{n}", i + 1))]))); if let Some(x) = next { info.push(at(i + 1, x)); } }
+    }
     if let Some(e) = &s.edge { info.push(json!(if e.paused.is_some() { tx(tr, "wp.edge.wait", &[]) } else { tx(tr, "wp.edge", &[("d", super::card::dist_text(e.len))]) })); }
     // (inside a big ring, its edge farther than the map reaches: the way to it in a number, the map does not zoom out for it)
     if let Some(d) = ring_off { info.push(json!(tx(tr, "wp.ring.edge", &[("d", super::card::dist_text(d))]))); }
@@ -272,6 +278,9 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
     }
     Some(m)
 }
+
+/// This near to a rig's place you stand at it, metres (the game writes the position in steps of about a metre or two).
+const RIG_HERE: f64 = 6.0;
 
 /// Made-up data for the window while it is placed or previewed.
 pub fn sample(tr: &I18n) -> Value {

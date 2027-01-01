@@ -216,6 +216,32 @@ fn turned_round_it_works_too_and_can_be_turned_later() {
     assert_eq!(screen.saved.lock().unwrap()["turned"], false);
 }
 
+/// Feedback 16: nobody types an address and nobody thinks about who waits. It does not matter who presses first.
+#[test]
+fn two_presses_and_they_find_each_other() {
+    for game_first in [true, false] {
+        let port = free_port();
+        let (mut game, mut screen) = (dev("game", port, true), dev("screen", port, false));
+        write(&game.games, J1, &start_lines());
+        if game_first { game.c.pair("game", true, "", ""); }
+        screen.c.pair("screen", true, "", "");
+        std::thread::sleep(Duration::from_millis(1200));
+        screen.c.tick();
+        if !game_first { assert_eq!(screen.phase(), "calling", "it goes on looking"); game.c.pair("game", true, "", ""); }
+        let mut d = String::new();
+        until("the digits", || { d = screen.c.json(true)["digits"].as_str().unwrap().into(); !d.is_empty() && game.c.json(true)["digits"] == d.as_str() });
+        game.c.press(&d, true);
+        screen.c.press(&d, true);
+        until("connected", || { let (a, b) = (game.phase(), screen.phase()); a == "connected" && b == "connected" });
+        let s = screen.saved.lock().unwrap().clone();
+        assert!(s["turned"] == true && s["at"] == "127.0.0.1" && game.saved.lock().unwrap()["own"] == "", "{s}");
+        // both are started again: they find each other without a press
+        game.again(port);
+        screen.again(port);
+        until("connected again", || { let (a, b) = (game.phase(), screen.phase()); a == "connected" && b == "connected" });
+    }
+}
+
 fn all_of(d: &PathBuf) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)> {
     let mut v: Vec<_> = fs::read_dir(d).unwrap().flatten().map(|e| (e.path(), fs::read(e.path()).unwrap(), e.metadata().unwrap().modified().unwrap())).collect();
     v.sort();

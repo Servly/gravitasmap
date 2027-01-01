@@ -102,6 +102,7 @@
           shapes++; g.beginPath(); var whole = tr.poly(w.shape.pts, true);
           if (whole) { g.fillStyle = col; g.globalAlpha = .07; g.fill(); }
           g.strokeStyle = col; g.globalAlpha = a; g.lineWidth = x[0] ? 1.8 : 1.4; g.stroke();
+          if (w.spots && w.spots.pts) rigs(g, o, w.spots, !!x[0]);
         }
       }
       if (w.ring_m > 0 && o.known && w.ring_m < Math.PI * o.R && (x[0] || rings < MOST_RINGS)) {
@@ -123,6 +124,18 @@
       dots(g, o, o.points, "#ffffff", 3.5);
     }
     g.restore();
+  }
+  // where the rigs go (rigfit.js): the way from one to the next, a numbered circle each. Too small to read: dots
+  function rigs(g, o, s, big) {
+    var q = s.pts.map(function (p) { return o.scr(p[0], p[1]); }), px = s.d / o.mpx, r = Math.min(13, px * .3);
+    if (px < 6) return;
+    g.strokeStyle = "#7dff9a"; g.globalAlpha = big ? .55 : .3; g.lineWidth = 1.2; g.setLineDash([5, 5]); g.beginPath(); var pen = false; q.forEach(function (p) { if (!p) { pen = false; return; } if (pen) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); pen = true; }); g.stroke(); g.setLineDash([]);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 12px system-ui,sans-serif";
+    q.forEach(function (p, i) {
+      if (!p || p[0] < -20 || p[0] > o.W + 20 || p[1] < -20 || p[1] > o.H + 20) return;
+      g.globalAlpha = big ? 1 : .7; g.beginPath(); g.arc(p[0], p[1], Math.max(3, r), 0, PI2); g.fillStyle = r < 8 ? "#7dff9a" : "#10251a"; g.fill(); g.strokeStyle = "#7dff9a"; g.lineWidth = 1.8; g.stroke();
+      if (r >= 8) { g.fillStyle = "#eafff0"; g.fillText(String(i + 1), p[0], p[1] + .5); }
+    });
   }
   function dots(g, o, pts, col, r) {
     g.globalAlpha = 1; g.fillStyle = col;

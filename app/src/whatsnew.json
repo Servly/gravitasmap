@@ -1,5 +1,50 @@
 {
   "versions": [
+    {
+      "v": "0.9.90",
+      "en": [
+        "BGS Watch: one press reads the pages and saves them by itself. It no longer asks again and again whether two names look alike.",
+        "Mining: while you mine on a surface with Waypoints on, GRAVITAS saves the place by itself: the material, the tonnes, the rigs and the location's number. From Your Journals also says how many rigs you had together, and saves every place it knows with one press.",
+        "Mining: see how many rigs fit in the area you drew, in up to five ways, with the distance you choose. The places stand on the page map and, numbered, on the in-game map. A screenshot from straight above can correct the edge you drove.",
+        "Mining: the usual price stands beside the answer, a price that is far too high to last gets a warning, and the next best buyers are listed.",
+        "Second Screen: the two computers find each other. Choose which one is which, compare the number, done. A guide with pictures shows each step."
+      ],
+      "de": [
+        "BGS Watch: Ein Druck liest die Seiten und speichert sie von selbst. Die Frage, ob zwei Namen sich ähneln, kommt nicht mehr immer wieder.",
+        "Bergbau: Während du mit eingeschalteten Waypoints auf einer Oberfläche abbaust, speichert GRAVITAS den Ort von selbst: Material, Tonnen, Bohranlagen und die Nummer des Ortes. „Aus deinen Journalen“ sagt auch, wie viele Bohranlagen zusammen standen, und speichert alle bekannten Orte mit einem Druck.",
+        "Bergbau: Sieh, wie viele Bohranlagen in die gezeichnete Fläche passen, auf bis zu fünf Arten, mit dem Abstand deiner Wahl. Die Plätze stehen auf der Karte der Seite und nummeriert auf der Karte im Spiel. Ein Screenshot von genau oben kann den gefahrenen Rand korrigieren.",
+        "Bergbau: Der übliche Preis steht neben der Antwort, vor einem viel zu hohen Preis wird gewarnt, und die nächstbesten Käufer werden genannt.",
+        "Zweiter Bildschirm: Die beiden Computer finden einander. Wähle, welcher welcher ist, vergleiche die Zahl, fertig. Eine Anleitung mit Bildern zeigt jeden Schritt."
+      ],
+      "es": [
+        "BGS Watch: una pulsación lee las páginas y las guarda sola. Ya no pregunta una y otra vez si dos nombres se parecen.",
+        "Minería: mientras extraes en una superficie con Waypoints activado, GRAVITAS guarda el lugar solo: el material, las toneladas, las perforadoras y el número del lugar. En tus diarios también dice cuántas perforadoras tenías juntas y guarda todos los lugares conocidos con una pulsación.",
+        "Minería: mira cuántas perforadoras caben en el área que dibujaste, de hasta cinco maneras, con la distancia que elijas. Los sitios están en el mapa de la página y, numerados, en el mapa del juego. Una captura desde justo arriba puede corregir el borde que recorriste.",
+        "Minería: el precio habitual aparece junto a la respuesta, un precio demasiado alto lleva un aviso y se listan los siguientes compradores.",
+        "Segunda pantalla: los dos equipos se encuentran solos. Elige cuál es cuál, compara el número y listo. Una guía con imágenes muestra cada paso."
+      ],
+      "fr": [
+        "BGS Watch : un appui lit les pages et les enregistre tout seul. Il ne demande plus sans cesse si deux noms se ressemblent.",
+        "Minage : pendant que vous extrayez en surface avec Waypoints activé, GRAVITAS enregistre le lieu tout seul : la matière, les tonnes, les foreuses et le numéro du lieu. Vos journaux disent aussi combien de foreuses étaient ensemble, et tous les lieux connus s'enregistrent en un appui.",
+        "Minage : voyez combien de foreuses tiennent dans la zone dessinée, de cinq façons au plus, avec la distance de votre choix. Les emplacements sont sur la carte de la page et, numérotés, sur la carte en jeu. Une capture prise juste au-dessus peut corriger le bord parcouru.",
+        "Minage : le prix habituel figure à côté de la réponse, un prix bien trop élevé est signalé, et les acheteurs suivants sont indiqués.",
+        "Second écran : les deux ordinateurs se trouvent tout seuls. Choisissez lequel est lequel, comparez le nombre, c'est fait. Un guide en images montre chaque étape."
+      ],
+      "pt-br": [
+        "BGS Watch: um toque lê as páginas e salva sozinho. Ele não pergunta mais, toda hora, se dois nomes são parecidos.",
+        "Mineração: enquanto você minera numa superfície com Waypoints ligado, o GRAVITAS salva o local sozinho: o material, as toneladas, as perfuratrizes e o número do local. Os seus diários também dizem quantas perfuratrizes estavam juntas, e todos os locais conhecidos são salvos com um toque.",
+        "Mineração: veja quantas perfuratrizes cabem na área desenhada, de até cinco jeitos, com a distância que você escolher. Os pontos ficam no mapa da página e, numerados, no mapa do jogo. Uma captura bem de cima pode corrigir a borda percorrida.",
+        "Mineração: o preço usual aparece ao lado da resposta, um preço alto demais ganha um aviso, e os próximos compradores são listados.",
+        "Segunda tela: os dois computadores se encontram sozinhos. Escolha qual é qual, compare o número e pronto. Um guia com imagens mostra cada passo."
+      ],
+      "ru": [
+        "BGS Watch: одно нажатие читает страницы и само сохраняет их. Вопрос о похожих названиях больше не повторяется снова и снова.",
+        "Добыча: пока вы добываете на поверхности с включёнными Waypoints, GRAVITAS сам сохраняет место: материал, тонны, число буровых и номер места. По журналам видно, сколько буровых стояло рядом, а все известные места сохраняются одним нажатием.",
+        "Добыча: смотрите, сколько буровых поместится в нарисованной области, до пяти вариантов, с вашим расстоянием. Места видны на карте страницы и, с номерами, на карте в игре. Снимок строго сверху может уточнить объеханный край.",
+        "Добыча: рядом с ответом стоит обычная цена, о слишком высокой цене есть предупреждение, и названы следующие покупатели.",
+        "Второй экран: два компьютера находят друг друга сами. Выберите, кто есть кто, сравните число, готово. Инструкция с картинками показывает каждый шаг."
+      ]
+    },
 {
       "v": "0.9.89",
       "en": [

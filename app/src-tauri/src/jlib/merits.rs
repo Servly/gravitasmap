@@ -349,7 +349,7 @@ impl Merits {
         let Some(f) = lib.files.last() else { return true };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         if now - f.t1 < 600 { return false; }
-        if self.game.is_none_or(|g| g.0.elapsed().as_secs() >= 10) { self.game = Some((std::time::Instant::now(), crate::gameproc::running())); }
+        if self.game.is_none_or(|g| g.0.elapsed().as_secs() >= 10) { self.game = Some((std::time::Instant::now(), !cfg!(test) && crate::gameproc::running())); } // (a test must not depend on the real game being open)
         !self.game.is_some_and(|g| g.1)
     }
 

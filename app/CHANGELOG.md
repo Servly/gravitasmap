@@ -2,6 +2,13 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.90
+- BGS Watch: one press reads the pages and saves them by itself. It no longer asks again and again whether two names look alike.
+- Mining: while you mine on a surface with Waypoints on, GRAVITAS saves the place by itself: the material, the tonnes, the rigs and the location's number. From Your Journals also says how many rigs you had together, and saves every place it knows with one press.
+- Mining: see how many rigs fit in the area you drew, in up to five ways, with the distance you choose. The places stand on the page map and, numbered, on the in-game map. A screenshot from straight above can correct the edge you drove.
+- Mining: the usual price stands beside the answer, a price that is far too high to last gets a warning, and the next best buyers are listed.
+- Second Screen: the two computers find each other. Choose which one is which, compare the number, done. A guide with pictures shows each step.
+
 ## 0.9.89
 - New: Mining, a page of its own for surface, laser and core mining. Give a system and it says in one sentence what to mine, where to sell it and for how much, with the systems around on a map, for credits or for your Powerplay power. The GRAVITAS Map shows what the bodies and rings of a system may hold.
 - New: Second Screen. A second Windows computer or tablet with GRAVITAS shows the pages of your gaming PC over your home network: Logbook, Visits, Claims, Mining and the rest, and on its Live page the in-game panels. You can also change things from there, or switch that off. It is off until you pair the two on its page.

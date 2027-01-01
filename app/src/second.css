@@ -1,6 +1,6 @@
 /* SECOND SCREEN: its page, its card on the home screen and on the Sync page, and the line on top of the pages of a second screen (second-ui.js).
    Every control of the page is at least 44 px high: it is used on a tablet with a finger. */
-#second-main{display:grid;gap:12px;max-width:720px}
+#second-main{display:grid;gap:12px;max-width:900px}
 #second-main .btn{min-height:44px;white-space:normal;text-align:center}
 #second-main .btn:disabled{opacity:.45;cursor:default}
 #second-main .btn.warn{border-color:var(--warn);color:var(--warn)}
@@ -36,3 +36,18 @@
 .ss-old .view:not(#v-second):not(#v-prefs):not(#v-about)>:not(.ss-bar){filter:grayscale(.6) opacity(.5)}
 @media (max-width:620px){.ss-roles{grid-template-columns:minmax(0,1fr)}.ss-card{flex-wrap:wrap}.ss-card .btn{max-width:100%}}
 .ss-warn+.ss-p,.ss-line+.ss-p{margin-top:14px}
+/* the picture guide (feedback 16): four pictures without words, the one whose turn it is stands out */
+.ss-guide{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ss-guide li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-content:start;align-items:start;padding:12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03);font-size:13px;line-height:1.45}
+.ss-guide li b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.1);font-size:13px}
+.ss-guide li.now{border-color:var(--cyan);background:rgba(110,231,255,.07)}.ss-guide li.now b{background:var(--cyan);color:#0b0a14}
+.ss-guide .ss-pic{grid-column:1/-1}
+.ss-pic svg{display:block;width:100%;max-height:92px;fill:none;stroke:var(--dim);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ss-pic .a{stroke:var(--cyan)}.ss-pic .f{fill:var(--cyan);stroke:none}.ss-pic .h{fill:var(--text);stroke:#0b0a14;stroke-width:1}.ss-pic .g{stroke:#7dff9a;stroke-width:2.6}
+.ss-pic .t{fill:var(--cyan);stroke:none;font:700 8.5px Consolas,monospace;text-anchor:middle}
+.ss-role .ss-pic svg{height:64px;width:auto;stroke:var(--cyan)}
+.ss-win{margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--cyan);font-size:14px;line-height:1.5}
+.ss-help{margin:14px 0 0;font-size:13.5px;line-height:1.5}.ss-help ul{margin:6px 0 0;padding-left:20px}.ss-help li{margin:4px 0}
+.ss-hand{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.ss-more{margin:4px 0 0;font:600 15px Consolas,monospace;white-space:pre-wrap;user-select:text}
+@media (max-width:900px){.ss-guide{grid-template-columns:repeat(2,minmax(0,1fr))}}

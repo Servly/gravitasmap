@@ -26,6 +26,8 @@ pub mod snapstore;
 pub mod timeutil;
 pub mod tpl;
 pub mod twins;
+pub mod autosave;
+pub mod softcmp;
 pub mod twinfix;
 #[cfg(test)]
 mod train;
@@ -51,6 +53,8 @@ mod tests9;
 mod tests10;
 #[cfg(test)]
 mod tests12;
+#[cfg(test)]
+mod tests13;
 
 use model::{Proposal, Skipped, Snapshot};
 use serde_json::{json, Value};
@@ -246,7 +250,9 @@ pub fn scan(handoff: bool) -> Value {
         let mut known: Vec<String> = nf.names.clone();
         if let Some(pv) = prev.as_ref() {
             let have: std::collections::HashSet<String> = known.iter().cloned().collect();
-            for r in &pv.rows { if !have.contains(&r.system) { known.push(r.system.clone()); } }
+            // (a name that nobody looked at counts only when two snapshots in a row have it: one bad reading is not a system)
+            let older = if pv.rows.iter().any(|r| r.accepted_unchecked) { timeutil::parse_iso(&pv.taken_utc).and_then(|t| st.as_ref()?.previous(t)) } else { None };
+            for r in &pv.rows { if !have.contains(&r.system) && (!r.accepted_unchecked || older.as_ref().is_some_and(|o| o.rows.iter().any(|x| x.system == r.system))) { known.push(r.system.clone()); } }
         }
         let ctx = gates::Ctx { known: &known, prev: prev.as_ref(), jump_x10: (s.jump * 10.0).round() as i32 };
         let mut p = gates::build(g, &ctx);
@@ -270,12 +276,14 @@ pub fn scan(handoff: bool) -> Value {
         }
         props_put(&p.id, p.rows.clone());
     }
+    // the newest list is saved at once (feedback 21: one press and the data is there, nobody checks row by row)
+    let saved = match (&st, proposals.first()) { (Some(x), Some(p)) => autosave::save(x, p, &names_dir()), _ => Value::Null };
     drop(imgs);
     let ms = t0.elapsed().as_millis() as u64;
     let summary = json!({"ms": ms, "files": found.len(), "skipped": skipped.len(), "proposals": proposals.len(), "at": timeutil::fmt_iso(timeutil::now())});
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(summary);
     let out = json!({"ok": true, "ms": ms, "files": found.iter().map(|f| json!({"name": f.name, "taken_utc": timeutil::fmt_iso(f.taken), "from_journal": f.from_journal})).collect::<Vec<_>>(),
-           "skipped": skipped, "proposals": proposals, "pictures_dir": pics.to_string_lossy(), "snapshot_window_min": s.window_min, "learned_shapes": learned_n});
+           "skipped": skipped, "proposals": proposals, "pictures_dir": pics.to_string_lossy(), "snapshot_window_min": s.window_min, "learned_shapes": learned_n, "saved": saved});
     if handoff && !proposals.is_empty() { *HANDOFF.lock().unwrap_or_else(|e| e.into_inner()) = Some(out.clone()); }
     out
 }
@@ -300,6 +308,8 @@ pub fn commit(v: &Value, accept_flagged: bool) -> Value {
 
 pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path::PathBuf>, accept_flagged: bool) -> Value {
     let mut v = v.clone();
+    // saved by itself: what GRAVITAS read and nobody looked at teaches the reader nothing
+    let by_itself = v["by_itself"] == json!(true);
     if !v.is_object() { return err("not a snapshot"); }
     v["id"] = json!("x");
     let mut s: Snapshot = match serde_json::from_value(v) { Ok(s) => s, Err(e) => return err(format!("the snapshot is not valid: {e}")) };
@@ -329,7 +339,7 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
     s.resolution = s.resolution.chars().filter(|c| c.is_ascii_digit() || *c == 'x').take(12).collect();
     // learn from the corrections (only rows the player confirmed)
     let mut learned_add = 0;
-    let mut learned_t = names_dir.as_ref().map(|d| learn::load(d));
+    let mut learned_t = names_dir.as_ref().filter(|_| !by_itself).map(|d| learn::load(d));
     let list = learn::plain_names(names_dir.as_ref().map(|d| names::load(d).names).unwrap_or_default().iter().chain(s.rows.iter().map(|r| &r.system)));
     for r in s.rows.iter_mut() {
         r.system = r.system.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -352,7 +362,7 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
     }
     let n = s.rows.len();
     let accepted = s.rows.iter().filter(|r| r.accepted_unchecked).count();
-    let names_now: Vec<String> = s.rows.iter().map(|r| r.system.clone()).collect();
+    let names_now: Vec<(String, bool)> = s.rows.iter().map(|r| (r.system.clone(), !r.accepted_unchecked)).collect();
     match st.save(s) {
         Err(e) => err(e),
         Ok(id) => {
@@ -362,7 +372,9 @@ pub fn commit_to(st: &snapstore::Store, v: &Value, names_dir: &Option<std::path:
                 let mut nf = names::load(d);
                 if nf.names.is_empty() || nf.source == "snapshot" {
                     let mut all = nf.names.clone();
-                    all.extend(names_now);
+                    // (the very first list takes every name, later a name nobody looked at stays out)
+                    let first = all.is_empty();
+                    all.extend(names_now.into_iter().filter(|(_, sure)| first || *sure).map(|(n, _)| n));
                     if let Ok((list, _)) = names::clean(&all) {
                         nf.names = list;
                         nf.source = "snapshot".into();

@@ -162,3 +162,28 @@ fn how_long_between_two_signs() {
     for b in busy { let _ = b.join(); }
     println!("longest silence heard by the screen {:?}, by the game {:?}, connections {} {}", worst[0], worst[1], hs.status().times, hg.status().times);
 }
+
+#[test]
+fn the_screen_finds_the_game_by_itself_and_again_when_it_moved() {
+    let port = free();
+    let door = at(&format!("127.0.0.1:{port}"));
+    let pc = devices(true);
+    // the address of the last time is somebody else's now: it is asked for and found
+    let old = at(&format!("127.0.0.1:{}", free()));
+    for last in [None, Some(old)] {
+        let hs = start(cfg(&pc.screen, Role::Screen, Side::Find(last, port), Mode::Run)).unwrap();
+        std::thread::sleep(ms(300));
+        assert_eq!(hs.status().phase, Phase::Calling);
+        let _hg = start(cfg(&pc.game, Role::Game, Side::Listen(door), Mode::Run)).unwrap();
+        let s = until_st(&hs, "found", |s| s.phase == Phase::Connected);
+        assert_eq!(s.met, Some(door));
+    }
+    // a gaming PC that is paired with somebody else does not answer
+    let other = devices(true);
+    let _hg = start(cfg(&other.game, Role::Game, Side::Listen(door), Mode::Run)).unwrap();
+    let hs = start(cfg(&pc.screen, Role::Screen, Side::Find(None, port), Mode::Run)).unwrap();
+    std::thread::sleep(ms(1500));
+    let s = hs.status();
+    assert!(s.met.is_none() && s.times == 0 && s.phase == Phase::Calling, "{s:?}");
+}
+fn free() -> u16 { TcpListener::bind(HERE).unwrap().local_addr().unwrap().port() }

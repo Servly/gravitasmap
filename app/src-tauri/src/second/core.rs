@@ -1,7 +1,8 @@
 //! Second Screen: starts, watches and stops the connection (g2g/engine.rs). No static in here and no thread of its own: `tick` is called twice a second.
 //!
 //! One saved line of settings: { on, role "game" or "screen", turned, at, own }. It is written when a pairing is done, never before.
-//! `turned` = "Turn Round": normally the second screen waits (listens) and the gaming PC calls it. Turned round it is the other way.
+//! `turned`: the gaming PC waits (listens, at all its home addresses) and the second screen finds and calls it. That is how every new pairing is made (feedback 16).
+//! Not turned is the older way, and the way out for a gaming PC that may not listen: the second screen waits at one address, the gaming PC calls it.
 use crate::g2g::addr::{self, Rules};
 use crate::g2g::engine::{self, Config, Handle, Mode, Phase, Side, Times};
 use crate::g2g::ask::{Asker, News, Question};
@@ -90,13 +91,15 @@ pub struct Core {
     no: No,
     seen: i64,
     looked: Instant,
+    /// all the addresses it waits at
+    doors: Vec<SocketAddr>,
     list: Option<(Instant, Vec<SocketAddr>)>,
 }
 
 impl Core {
     pub fn new(p: Places, saved: &Value) -> Core {
         let set = Set::of(saved);
-        let mut c = Core { p, set, paired: false, known: false, asked: None, ended: None, run: None, why: None, no: "", seen: 0, looked: Instant::now(), list: None };
+        let mut c = Core { p, set, paired: false, known: false, asked: None, ended: None, run: None, why: None, no: "", seen: 0, looked: Instant::now(), doors: vec![], list: None };
         if c.set.on {
             c.look_paired();
             if c.paired {
@@ -142,7 +145,17 @@ impl Core {
         v
     }
 
-    fn side(&mut self, s: &Set) -> Result<Side, No> {
+    fn side(&mut self, s: &Set, mode: Mode) -> Result<Side, No> {
+        self.doors.clear();
+        if s.screen && s.turned {
+            // (pairing with a typed address: this one and no other, so a wrong one is told at once)
+            let a = addr::typed(&s.at, self.p.port);
+            if s.at.is_empty() || mode == Mode::Run { return if self.own().is_empty() { Err("net") } else { Ok(Side::Find(a.filter(|a| self.p.rules.ok(a)), self.p.port)) }; }
+        }
+        if s.turned && !s.screen {
+            self.doors = self.own();
+            return self.doors.first().map(|a| Side::Listen(*a)).ok_or("net");
+        }
         if !s.listens() {
             // (a wrong address is refused by the engine with its own reason)
             return Ok(Side::Call(addr::typed(&s.at, self.p.port).unwrap_or(SocketAddr::from(([0, 0, 0, 0], 0)))));
@@ -152,7 +165,7 @@ impl Core {
         v.iter().find(|a| s.own.is_empty() || shown(a) == s.own).map(|a| Side::Listen(*a)).ok_or(if v.is_empty() { "net" } else { "gone" })
     }
     /// The address the page shows is the one that is meant: from then on it is his choice, not whatever comes first another day.
-    fn settle(&mut self, s: &mut Set) { if s.listens() && s.own.is_empty() { s.own = self.own().first().map(shown).unwrap_or_default(); } }
+    fn settle(&mut self, s: &mut Set) { if s.listens() && !s.turned && s.own.is_empty() { s.own = self.own().first().map(shown).unwrap_or_default(); } }
 
     fn begin(&mut self, s: &Set, mode: Mode) {
         self.stop();
@@ -162,12 +175,12 @@ impl Core {
         // (nobody comes any more: the page says so until the player removes the device here too)
         if s.gone && mode == Mode::Run { self.why = Some(Why::Removed); return; }
         if !s.screen && mode == Mode::Pair && (self.p.real)().is_none() { self.no = "none"; return; }
-        let side = match self.side(s) { Ok(x) => x, Err(n) => { self.no = n; return; } };
+        let side = match self.side(s, mode) { Ok(x) => x, Err(n) => { self.no = n; return; } };
         let place = (self.p.place)();
         let folder = if s.screen { self.dir() } else { match &place { Some(d) => d.clone(), None => { self.no = "none"; return; } } };
         let (running, log) = (self.p.running.clone(), self.p.log.clone());
         match engine::start(Config {
-            role: s.role(), side, mode, keys: self.key_file(), folder, game_folders: place.into_iter().collect(), running: Box::new(move || running()),
+            role: s.role(), side, mode, more: self.doors.iter().skip(1).copied().collect(), keys: self.key_file(), folder, game_folders: place.into_iter().collect(), running: Box::new(move || running()),
             asker: self.p.asker.clone(), heard: { let f = self.p.heard.clone(); Box::new(move |k, b| f(k, b)) }, news: self.p.news.clone(), answer: { let f = self.p.answer.clone(); Box::new(move |q| f(q)) },
             version: self.p.version.to_string(), rules: self.p.rules, times: self.p.times, fresh: self.p.fresh.clone(), log: Box::new(move |s| log(s)),
         }) {
@@ -181,11 +194,13 @@ impl Core {
     /// Twice a second: a finished pairing goes on as a connection, a changed address is noticed, a start that failed is tried again.
     pub fn tick(&mut self) {
         let st = self.run.as_ref().map(|h| h.status());
+        let met = st.as_ref().and_then(|s| s.met);
         if let Some(a) = self.asked.clone() {
             match st.map(|s| s.phase) {
                 Some(Phase::Paired) => {
                     self.asked = None;
                     self.set = Set { on: true, only_look: self.set.only_look, ..a };
+                    if let Some(m) = met { self.set.at = shown(&m); }
                     self.stop();
                     self.look_paired();
                     (self.p.save)(self.set.json());
@@ -208,16 +223,22 @@ impl Core {
             self.begin(&s, Mode::Run);
             return;
         }
+        // (the router gave the gaming PC another address and it was found there: it is looked for there first the next time)
+        if let Some(m) = met.filter(|_| self.set.screen && self.set.turned && st.as_ref().is_some_and(|s| s.phase == Phase::Connected)).map(|m| shown(&m)) {
+            if m != self.set.at { self.set.at = m; (self.p.save)(self.set.json()); }
+        }
         let due = self.looked.elapsed();
         let again = match st.map(|s| s.phase) {
             None | Some(Phase::Off) | Some(Phase::Ended(_)) => due >= RETRY,
-            Some(_) => {
+            Some(p) => {
                 if due < LOOK { return; }
                 self.looked = Instant::now();
                 let s = self.set.clone();
                 self.list = None;
+                // (waiting at all its addresses: a new one counts, but never while the second screen is connected)
+                if s.turned { if s.listens() && p != Phase::Connected && self.own() != self.doors { self.begin(&s, Mode::Run); } return; }
                 let at = self.run.as_ref().and_then(|h| h.at);
-                s.listens() && match (self.side(&s), at) { (Ok(Side::Listen(a)), Some(b)) => a.ip() != b.ip(), _ => true }
+                s.listens() && match (self.side(&s, Mode::Run), at) { (Ok(Side::Listen(a)), Some(b)) => a.ip() != b.ip(), _ => true }
             }
         };
         if again { let s = self.set.clone(); self.begin(&s, Mode::Run); }

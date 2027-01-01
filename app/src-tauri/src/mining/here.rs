@@ -13,7 +13,8 @@ const RINGS: usize = 400;
 const EVENTS: [&str; 12] = ["Commander", "Powerplay", "PowerplayJoin", "PowerplayDefect", "PowerplayLeave", "Location", "FSDJump", "CarrierJump", "Scan", "SAASignalsFound", "FSSBodySignals", "ApproachBody"];
 
 #[derive(Default)]
-pub struct Here { path: Option<PathBuf>, at: u64, who: String, power: String, sys: Value, body: String, bodies: Map<String, Value>, rings: Map<String, Value>, rev: u64 }
+pub struct Here { path: Option<PathBuf>, at: u64, who: String, power: String, sys: Value, body: String, bodies: Map<String, Value>, rings: Map<String, Value>, /// the galactic averages of the game's Market.json {code: credits}, and when that file was written
+    means: Map<String, Value>, market: Option<std::time::SystemTime>, rev: u64 }
 
 fn s(v: &Value, k: &str) -> String { v.get(k).and_then(Value::as_str).unwrap_or("").to_string() }
 /// "eRingClass_MetalRich", "eRingClass_Metalic" (the game's spelling) as Spansh writes them
@@ -34,7 +35,7 @@ impl Here {
     pub fn take(&mut self, v: &Value) {
         let (e, t) = (s(v, "event"), s(v, "timestamp"));
         match e.as_str() {
-            "Commander" => { let n = s(v, "Name"); if n != self.who { let (p, a) = (self.path.take(), self.at); *self = Here { path: p, at: a, who: n, rev: self.rev, ..Here::default() }; } }
+            "Commander" => { let n = s(v, "Name"); if n != self.who { let (p, a) = (self.path.take(), self.at); *self = Here { path: p, at: a, who: n, rev: self.rev, means: std::mem::take(&mut self.means), market: self.market, ..Here::default() }; } }
             "Powerplay" | "PowerplayJoin" => self.power = s(v, "Power"),
             "PowerplayDefect" => self.power = s(v, "ToPower"),
             "PowerplayLeave" => self.power.clear(),
@@ -98,8 +99,23 @@ impl Here {
         }
     }
 
+    /// The prices of the market the player opened last (the game writes them for itself): only the galactic averages are taken. Read only.
+    fn prices(&mut self, folder: &Path) {
+        let p = folder.join("Market.json");
+        let Ok(m) = std::fs::metadata(&p) else { return };
+        let t = m.modified().ok();
+        if t == self.market || m.len() > 4 << 20 { return; }
+        let Some(v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return }; // (half written: the next look has it)
+        self.market = t;
+        for i in v["Items"].as_array().into_iter().flatten() {
+            if let (Some(n), Some(c)) = (i["Name"].as_str(), i["MeanPrice"].as_u64().filter(|c| *c > 0)) { self.means.insert(code(n).to_lowercase(), json!(c)); }
+        }
+        self.rev += 1;
+    }
+
     /// A look at the folder: the newest Journals at first, then only what was added.
     pub fn look(&mut self, folder: &Path) {
+        self.prices(folder);
         let all = crate::journal::journal_files(folder);
         let from = match &self.path { Some(p) => all.iter().position(|x| x == p), None => None }.unwrap_or(all.len().saturating_sub(FILES));
         for p in &all[from..] { if self.path.as_ref() != Some(p) { self.path = Some(p.clone()); self.at = 0; } self.read(p); }
@@ -108,6 +124,6 @@ impl Here {
     /// `rev`: the answer the page has. Nothing new: only that is said.
     pub fn json(&self, rev: u64) -> Value {
         if rev == self.rev && rev > 0 { return json!({"rev": rev, "same": true}); }
-        json!({"rev": self.rev, "cmdr": !self.who.is_empty(), "power": self.power, "sys": self.sys, "body": self.body, "bodies": self.bodies.values().collect::<Vec<_>>(), "rings": self.rings.values().collect::<Vec<_>>()})
+        json!({"rev": self.rev, "means": self.means, "cmdr": !self.who.is_empty(), "power": self.power, "sys": self.sys, "body": self.body, "bodies": self.bodies.values().collect::<Vec<_>>(), "rings": self.rings.values().collect::<Vec<_>>()})
     }
 }

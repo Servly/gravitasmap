@@ -1,7 +1,7 @@
 "use strict";
 /* BGS Watch, Setup tab (part 7b): "Check the screenshots and read the values" and the CONFIRM TABLE.
    bgs_scan reads the newest F10 screenshots (only on this click). Every row is shown, unsure cells are amber with the other readings as one-click chips,
-   a click on a cell types a fix. Nothing is saved until "Save this snapshot" (bgs_commit). All names and values are shown as text, never as HTML. */
+   a click on a cell types a fix. The newest list is saved by the scan itself. What it did not save (a page is missing) waits for "Save Snapshot" (bgs_commit). All names and values are shown as text, never as HTML. */
 (function () {
   var T = window.__TAURI__ || {}, invoke = T.core && T.core.invoke, BG = window.BG = window.BG || {};
   // a key that is held down does not press a button again and again: one press, one answer
@@ -28,9 +28,19 @@
     function state() { return g && g.settings && g.settings.on; }
     go.onclick = function () {
       if (sc.busy) return; sc.busy = true; sc.err = ""; sc.res = null; sc.rows = null; draw();
-      invoke("bgs_scan").then(function (r) { sc.busy = false; if (!r || !r.ok) { sc.err = BG.errText(r && r.error) || tr("bgs.scan.fail"); } else { sc.res = r; sc.sel = 0; setRows(); } draw(); })
+      invoke("bgs_scan").then(function (r) { sc.busy = false; if (!r || !r.ok) { sc.err = BG.errText(r && r.error) || tr("bgs.scan.fail"); } else got(r); draw(); })
         .catch(function (e) { sc.busy = false; sc.err = String(e || tr("bgs.scan.fail")); draw(); });
     };
+    // the newest list is saved by the scan itself (bgs/autosave.rs). Only what was not saved stays on the page
+    function got(r) {
+      var s = r.saved || {}; sc.res = r; sc.sel = 0; sc.saved = ""; sc.marked = 0; sc.same = s.why === "same"; sc.open = false;
+      if (s.done) {
+        sc.saved = tr("bgs.cf.saved", { id: s.id, n: s.rows }); sc.marked = s.marked || 0; BG.dirty = true; h.toast(sc.saved);
+        sc.res = null; sc.rows = null; sc.tw = [];
+        if (BG.afterScan) BG.afterScan();
+      } else { if (s.why === "error") sc.err = BG.errText(s.error) || tr("bgs.scan.fail"); setRows(); }
+      BG.afterScan = null;
+    }
     function prop() { return sc.res && sc.res.proposals ? sc.res.proposals[sc.sel] : null; }
     function setRows() { var p = prop(); sc.rows = p ? rowsOf(p) : null; sc.tw = sc.rows && BG.twins ? BG.twins.pairs(sc.rows) : []; sc.note = ""; }
     // the row belongs to a question about two look-alike names that is not answered yet: it is settled there, for both rows at once
@@ -93,7 +103,7 @@
       function told() { draw(); var a = document.activeElement; if (had && (!a || a === document.body)) focusOn(body.querySelector(".bg-msg.err") || body.querySelector(".bg-msg"), true); }
       invoke("bgs_commit", { snapshot: snap, accept_flagged: keepOpen === true }).then(function (r) {
         sc.busy = false;
-        if (r && r.ok) { sc.res = null; sc.rows = null; sc.saved = tr("bgs.cf.saved", { id: r.id, n: r.rows }); BG.dirty = true; h.toast(sc.saved); }
+        if (r && r.ok) { sc.res = null; sc.rows = null; sc.marked = r.accepted_unchecked || 0; sc.saved = tr("bgs.cf.saved", { id: r.id, n: r.rows }); BG.dirty = true; h.toast(sc.saved); }
         else sc.err = BG.errText(r && r.error) || tr("bgs.scan.fail");
         told();
       }).catch(function (e) { sc.busy = false; sc.err = String(e); told(); });
@@ -127,7 +137,13 @@
       if (!state()) body.appendChild(mk("p", "bg-msg", tr("bgs.scan.off")));
       if (sc.busy) { var pg = mk("div", "bg-prog"); pg.appendChild(mk("i")); body.appendChild(pg); body.appendChild(mk("p", "bg-msg", sc.rows ? tr("bgs.cf.saving") : tr("bgs.scan.run", { n: g && g.settings ? g.settings.n : 8 }))); }
       if (sc.err) body.appendChild(mk("p", "bg-msg err", sc.err));
-      if (sc.saved && !sc.res) body.appendChild(mk("p", "bg-msg ok", sc.saved));
+      if (sc.saved && !sc.res) {
+        body.appendChild(mk("p", "bg-msg ok", sc.saved));
+        if (sc.marked) {
+          body.appendChild(mk("p", "note", tr("bgs.cf.marked", { n: sc.marked })));
+          var ed = h.tip(mk("button", "btn sm", tr("bgs.cf.toedit")), "tip.bgs.cf.toedit"); ed.type = "button"; ed.onclick = function () { var b = document.querySelector('.tabs[data-scope="bgs"] .tab[data-tab="edit"]'); if (b) b.click(); }; body.appendChild(ed);
+        }
+      }
       if (g && !g.snapshots.length && !sc.res && state()) body.appendChild(mk("p", "note", tr("bgs.scan.first")));
       if (g && !(g.names && g.names.count) && state()) body.appendChild(mk("p", "note", tr("bgs.scan.nonames")));
       var r = sc.res; if (!r) return;
@@ -150,11 +166,23 @@
       body.appendChild(sm);
       if (p.issues && p.issues.length) { var il = mk("ul", "bg-issues"); p.issues.forEach(function (i) { il.appendChild(mk("li", i.blocking ? "blk" : "", issueText(tr, i))); }); body.appendChild(il); }
       if (p.already_saved) body.appendChild(mk("p", "bg-msg err", tr("bgs.cf.already")));
-      var acc = h.tip(mk("button", "btn", tr("bgs.cf.acc", { n: rows.filter(function (x) { return !x.unc && !x.ok; }).length })), "tip.bgs.cf.acc"); acc.type = "button";
-      acc.onclick = function () { rows.forEach(function (x) { if (!x.unc) x.ok = true; }); draw(); };
-      var bar = mk("div", "bg-btns"); bar.style.margin = "8px 0"; bar.appendChild(acc); body.appendChild(bar);
+      // One press: Save stands right here and never waits. The sure rows count as they were read, a row nobody looked at is kept as read and stays marked in the Edit table.
+      var can = p.can_save && !p.already_saved && !sc.busy;
+      var sv = h.tip(mk("button", "btn go bg-save", tr("bgs.cf.save")), "tip.bgs.cf.save"); sv.type = "button"; sv.disabled = !can;
+      sv.onclick = function () { rows.forEach(function (x) { if (!x.unc) x.ok = true; }); save(false, pending() > 0); };
+      if (!can) { if (!sc.busy && !p.can_save) body.appendChild(mk("p", "bg-msg bg-state", tr("bgs.cf.blocked"))); }
+      else if (pend) body.appendChild(mk("p", "bg-msg bg-state", tr("bgs.cf.pend", { n: pend })));
+      else if (unsure) body.appendChild(mk("p", "bg-msg ok bg-ready", tr("bgs.cf.ready")));
+      var bar = mk("div", "bg-btns"); bar.style.margin = "8px 0"; bar.appendChild(sv); body.appendChild(bar);
+      if (sc.same && can) {
+        body.appendChild(mk("p", "bg-msg", tr("bgs.cf.same")));
+        var sg = h.tip(mk("button", "btn", tr("bgs.cf.same_go")), "tip.bgs.cf.same_go"); sg.type = "button"; sg.onclick = function () { save(true, pending() > 0); }; body.appendChild(sg);
+      }
       if (sc.note) body.appendChild(mk("p", "bg-msg err", sc.note));
-      var ask = BG.twins && BG.twins.ask(h, rows, sc.tw, jump(), goOn); if (ask) body.appendChild(ask);
+      // the rows are there for who wants them, closed: nobody has to look at them to save
+      var more = mk("details", "bg-more"), sm2 = h.tip(mk("summary", null, tr("bgs.cf.rows", { n: rows.length })), "tip.bgs.cf.rows"); more.open = !!sc.open; more.appendChild(sm2);
+      more.ontoggle = function () { sc.open = more.open; }; body.appendChild(more);
+      var ask = BG.twins && BG.twins.ask(h, rows, sc.tw, jump(), goOn); if (ask) more.appendChild(ask);
       var sc2 = mk("div", "bg-confscroll"), tb = mk("table", "bg-conf"), th = mk("thead"), tr0 = mk("tr");
       ["#", tr("bgs.c.system"), tr("bgs.cf.inf"), tr("bgs.c.before"), "", tr("bgs.cf.status")].forEach(function (x) { tr0.appendChild(mk("th", null, x)); });
       th.appendChild(tr0); tb.appendChild(th);
@@ -172,25 +200,11 @@
         if (rw.unc && !two) { var ok = mk("button", "bg-ok" + (rw.ok ? " done" : ""), rw.ok ? tr("bgs.cf.done") : tr("bgs.cf.ok")); ok.type = "button"; h.tip(ok, "tip.bgs.cf.ok"); ok.style.marginLeft = "8px"; ok.onclick = function (e) { rw.ok = !rw.ok; if (rw.nbad) rw.nameOk = rw.ok; goOn(e.detail === 0, true); }; td.appendChild(ok); }
         t.appendChild(td); tbd.appendChild(t);
       });
-      tb.appendChild(tbd); sc2.appendChild(tb); body.appendChild(sc2);
-      var can = p.can_save && !p.already_saved && !pend && !sc.busy;
-      if (can && unsure) body.appendChild(mk("p", "bg-msg ok bg-ready", tr("bgs.cf.ready")));
-      var sv = h.tip(mk("button", "btn go bg-save", tr("bgs.cf.save")), "tip.bgs.cf.save"); sv.type = "button"; sv.disabled = !can; sv.onclick = function () { save(); }; sv.style.marginTop = "10px";
-      body.appendChild(sv);
-      // 0.9.66: a big squadron cannot look at every unsure row: save them as read, marked as not looked at (they show as unsure in the Edit table and can be corrected there)
-      if (pend > 0 && p.can_save && !p.already_saved && !sc.busy) {
-        var ko = h.tip(mk("button", "btn", tr("bgs.cf.keep", { n: pend })), "tip.bgs.cf.keep"); ko.type = "button"; ko.style.margin = "10px 0 0 10px";
-        ko.onclick = function () { save(false, true); }; body.appendChild(ko);
-      }
-      if (sc.same && can) {
-        var sm = mk("p", "bg-msg", tr("bgs.cf.same")); sm.style.marginTop = "8px"; body.appendChild(sm);
-        var sg = h.tip(mk("button", "btn", tr("bgs.cf.same_go")), "tip.bgs.cf.same_go"); sg.type = "button"; sg.onclick = function () { save(true); }; body.appendChild(sg);
-      }
-      if (!can) body.appendChild(mk("p", "bg-msg bg-state", !p.can_save ? tr("bgs.cf.blocked") : pend ? tr("bgs.cf.pend", { n: pend }) : ""));
-      else body.appendChild(mk("p", "note", tr("bgs.cf.note")));
+      tb.appendChild(tbd); sc2.appendChild(tb); more.appendChild(sc2);
+      more.appendChild(mk("p", "note", tr("bgs.cf.note")));
     }
     function takeHandoff() {
-      invoke("bgs_handoff_take").then(function (r) { if (r && r.ok && r.proposals && r.proposals.length) { sc.res = r; sc.sel = 0; sc.err = ""; setRows(); draw(); } }).catch(function () {});
+      invoke("bgs_handoff_take").then(function (r) { if (r && r.ok && r.proposals && r.proposals.length) { sc.err = ""; got(r); draw(); } }).catch(function () {});
     }
     function refresh() { BG.get().then(function (r) { var was = state(); g = r; BG.g = r; if (r && r.handoff && !sc.busy) takeHandoff(); if (was !== state()) draw(); }).catch(function () {}); }
     refresh(); draw(); BG.poll(parent, refresh, 3000);
