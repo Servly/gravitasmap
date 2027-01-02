@@ -50,6 +50,8 @@ fn wp_dev_server() {
             "wp_set_guide" => set_guide(u("id")).map(|_| Value::Null),
             "wp_trail" => Ok(trail_json(u("since").unwrap_or(0), u("epoch").unwrap_or(0))),
             "wp_trail_clear" => { trail_clear(); Ok(Value::Null) }
+            "wp_scan" => scan_job(id, &s("job")),
+            "wp_scan_view" => Ok(scan_view(id)),
             "wp_site" => Ok(site_for(&s("body"))),
             "wp_next" => { next(); Ok(Value::Null) }
             "wp_clear" => { clear(); Ok(Value::Null) }

@@ -63,6 +63,8 @@ pub struct Extra {
     pub shape: Option<Shape>,
     /// "spots": where the rigs go (not in a CSV file: it belongs to the exact line of the shape, which a CSV rounds)
     pub spots: Option<Spots>,
+    /// "scans": where the Rhino scanned for a survey (scan.rs; not in a CSV file)
+    pub scans: Option<super::scan::Scans>,
     /// "mined_t", "mined_at": the tonnes mined here and the time of the last one (digs.rs counts them; not in a CSV file)
     pub mined_t: Option<u32>,
     pub mined_at: Option<i64>,
@@ -81,7 +83,7 @@ impl Extra {
     /// Something the player gave (the body's size alone is nothing to show).
     pub fn any(&self) -> bool { Extra { body_r_m: None, ..self.clone() } != Extra::default() }
     /// It has something that is drawn to scale.
-    pub fn drawn(&self) -> bool { self.ring_m.is_some() || self.shape.is_some() }
+    pub fn drawn(&self) -> bool { self.ring_m.is_some() || self.shape.is_some() || self.scans.is_some() }
 
     /// Out of a file: a value that is missing, damaged or impossible is left out, the rest is kept.
     pub fn read(v: &Value) -> Extra {
@@ -97,6 +99,7 @@ impl Extra {
             location_no: f("location_no").and_then(|x| count(x, NO_MAX)),
             shape: v.get("shape").and_then(|x| Shape::from_json(x, body_r_m)),
             spots: v.get("spots").and_then(Spots::read),
+            scans: v.get("scans").and_then(super::scan::Scans::read),
             mined_t: f("mined_t").and_then(|x| count(x, 100_000_000)),
             mined_at: v.get("mined_at").and_then(Value::as_i64).filter(|t| *t > 0),
             body_r_m,
@@ -114,6 +117,7 @@ impl Extra {
         if let Some(x) = self.mined_t { v["mined_t"] = json!(x); }
         if let Some(x) = self.mined_at { v["mined_at"] = json!(x); }
         if let Some(x) = &self.spots { v["spots"] = x.write(); }
+        if let Some(x) = &self.scans { v["scans"] = x.write(); }
         if let Some(x) = self.body_r_m { v["body_r_m"] = json!(x); }
     }
 
@@ -143,7 +147,7 @@ impl Extra {
             "spots" => serde_json::from_str::<Value>(t).ok().and_then(|v| Spots::read(&v)).ok_or_else(|| "no such places".to_string()).map(|x| self.spots = Some(x)),
             "shape" => Err("a shape is set by its points".into()),
             "body_r_m" => num().and_then(|x| body_radius(x).ok_or_else(|| "no such body".to_string())).map(|x| { self.know(x); }),
-            _ => return None,
+            _ => return super::scan::Scans::set(&mut self.scans, field, t),
         };
         Some(r)
     }
@@ -198,6 +202,7 @@ impl Extra {
         if self.mined_t.is_none() { (self.mined_t, self.mined_at) = (o.mined_t, o.mined_at); }
         self.location_no = self.location_no.or(o.location_no);
         if self.shape.is_none() { self.shape = o.shape.clone(); self.spots = o.spots.clone(); }
+        if self.scans.is_none() { self.scans = o.scans.clone().map(|s| super::scan::Scans { on: false, ..s }); }
         // (a shape without its area is measured at once when the body's size is known, here or there)
         if let Some(r) = self.body_r_m.or(o.body_r_m) { self.know(r); }
         *self != was
@@ -221,7 +226,7 @@ impl Extra {
             density: Density::of(&g(4)),
             location_no: n(5).and_then(|x| count(x, NO_MAX)),
             shape: Shape::from_cell(&g(7), body_r_m),
-            spots: None,
+            spots: None, scans: None,
             mined_t: None,
             mined_at: None,
             body_r_m,
@@ -246,7 +251,7 @@ mod tests {
     pub fn full() -> Extra {
         Extra {
             ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::Medium), location_no: Some(17),
-            shape: Shape::make(By::Driven, &[(4.74, 23.82), (4.75, 23.82), (4.75, 23.84), (4.742, 23.845)], Some(1_036_862.4375)), spots: None, mined_t: None, mined_at: None, body_r_m: Some(1_036_862.4375),
+            shape: Shape::make(By::Driven, &[(4.74, 23.82), (4.75, 23.82), (4.75, 23.84), (4.742, 23.845)], Some(1_036_862.4375)), spots: None, scans: None, mined_t: None, mined_at: None, body_r_m: Some(1_036_862.4375),
         }
     }
 

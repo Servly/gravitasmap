@@ -13,7 +13,7 @@
     lab.appendChild(mk("span", null, tr("wr.d"))); lab.appendChild(d); lab.appendChild(mk("em", null, "m"));
     var go = mk("button", "btn sm go map", tr("wr.go")); go.type = "button"; h.tip(go, "tip.wr.go"); go.onclick = find;
     top.appendChild(go); top.appendChild(lab); root.appendChild(top);
-    var say = mk("div", "wr-say"), ways = mk("div", "wr-ways"); say.setAttribute("role", "status"); ways.setAttribute("role", "radiogroup"); ways.setAttribute("aria-label", tr("wr.ways")); root.appendChild(say); root.appendChild(ways);
+    var say = mk("div", "wr-say"), ways = mk("div", "wr-ways"); var more = mk("div", "wr-more"); say.setAttribute("role", "status"); ways.setAttribute("role", "radiogroup"); ways.setAttribute("aria-label", tr("wr.ways")); root.appendChild(say); root.appendChild(more); root.appendChild(ways);
     // the newest screenshot from above corrects the line (waypoints/pink.rs), then the rigs are counted again. The line of before is one press away
     var pic = mk("div", "wr-pic"), ph = mk("span", null, tr("wr.pic.how")), pb = mk("button", "btn sm", tr("wr.pic")), pu = mk("button", "btn sm", tr("wr.pic.undo")), old = null, busy = false; pb.type = pu.type = "button"; h.tip(pb, "tip.wr.pic"); h.tip(pu, "tip.wr.pic.undo");
     pic.appendChild(ph); pic.appendChild(pb); pic.appendChild(pu); root.appendChild(pic);
@@ -41,14 +41,22 @@
         var r = GVRigFit.onBody(w.shape.pts, R, { d: v, want: 5, from: k.from(w) });
         res = { id: w.id, shape: w.shape, d: v, n: r.n, most: r.most, sets: r.sets }; at = 0;
         if (!r.n) { draw(); return; }
-        take(0);
+        take(0); if (r.n > 1 && r.n <= 20) room(w, R, me, r.sets[0].gap);
       }, 30);
+    }
+    /** the room that is left: a little at a time after the answer stands, never while another search runs */
+    function room(w, R, me, g) {
+      var s = GVRigFit.sheet(w.shape.pts[0], R), next = GVRigFit.room(w.shape.pts.map(s.to), res.n, g), mine = res;
+      (function step() { setTimeout(function () {
+        if (me !== run || res !== mine || !cur || cur.id !== w.id) return; if (!h.onScreen || GVC.onScreen(root)) { var r = next(); if (r) { mine.room = r; draw(); return; } } step(); }, 40); })();
     }
     function take(i) { var s = res.sets[i]; at = i; draw(); return k.save(JSON.stringify({ d: res.d, pts: s.at.map(function (p) { return [+p[0].toFixed(6), +p[1].toFixed(6)]; }) })); }
     function draw() {
       var w = cur; root.hidden = !w || !w.shape; if (root.hidden) return;
       var mine = res && res.id === w.id && JSON.stringify(res.shape.pts) === JSON.stringify(w.shape.pts) ? res : null, n = mine ? mine.n : w.spots ? w.spots.pts.length : 0;
       say.textContent = mine && !n ? tr("wr.big") : !n ? tr("wr.ask") : tr(mine ? (n >= mine.most ? "wr.most" : "wr.found") : "wr.kept", { n: n, d: mine ? mine.d : w.spots.d });
+      var rm = mine && mine.room, m1 = function (x) { return x.toLocaleString(h.lang(), { maximumFractionDigits: 1 }); }; more.hidden = !rm;
+      more.textContent = rm ? tr("wr.room", { n: n, d: m1(Math.floor(rm.gap * 10) / 10) }) + (rm.then.n < n && rm.then.n > 0 ? " " + tr("wr.room.then", { n: rm.then.n, d: rm.then.d }) : "") : "";
       say.classList.toggle("on", n > 0); pu.hidden = !(old && old.id === w.id);
       var foc = ways.contains(document.activeElement); ways.textContent = "";
       if (mine && mine.sets.length > 1) {

@@ -25,7 +25,8 @@
   BG.loadEn = function () { if (en || BG._en) return; BG._en = 1; fetch("lang/en.json").then(function (r) { return r.json(); }).then(function (d) { en = d; if (BG.render) BG.render(); }).catch(function () {}); };
   BG.get = function () { return invoke ? invoke("bgs_get") : Promise.reject(); };
   BG.openUrl = function (u) { var o = T.opener && T.opener.openUrl; if (o) o(u); else window.open(u, "_blank"); };
-  BG.errText = function (e) { var s = String(e || ""); return /BGS Watch is off/i.test(s) ? BG.tr("bgs.err.off") : s; };
+  // (an answer with a code that has its own words says them in the player's language)
+  BG.errText = function (e, code) { var s = String(e || ""), k = "bgs.err." + code, w = code ? BG.tr(k) : k; if (w !== k) return w; return /BGS Watch is off/i.test(s) ? BG.tr("bgs.err.off") : s; };
 
   function section(parent, h) {
     var mk = h.mk, tr = h.tr, g = null, msgs = {};

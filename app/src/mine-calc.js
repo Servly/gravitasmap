@@ -74,20 +74,29 @@
     m.forEach(function (v, k) { var f = v.filter(function (b) { return b.demand >= least; }); if (f.length) m.set(k, f); else m.delete(k); });
     return m;
   }
-  // a long way from the star: a sale for at most a tenth less at less than NEAR_LS goes before one farther out. From FAR_LS on the page warns.
-  var NEAR_LS = 5000, FAR_LS = 10000;
+  // a long way from the star: a sale for at most a tenth less at less than NEAR_LS goes before one farther out. From FAR_LS on the page warns (feedback 23: 10,000 is near).
+  var NEAR_LS = 5000, FAR_LS = 50000;
   function sooner(a, b) { return a.ls != null && a.ls < NEAR_LS && !(b.ls != null && b.ls < NEAR_LS) && a.old <= b.old && a.price >= b.price * 0.9 && a.worth >= b.worth * 0.9; }
   /** l: the best first. The first one near its star that is nearly as good comes to the front, the dearest is then the second */
+  /** What a tonne brings with `t` tonnes on board: the game pays less for a load that is large against the demand (four stations, 1 Jan 2027, notes/mining.md). null: more than they want, not known */
+  function real(s, t) { return t > 0 && s.demand > 0 && t <= s.demand ? s.price * (1 - 0.36 * t / s.demand) : null; }
+  /** A number that is only known roughly: three figures of it */
+  function about(n) { if (!(n > 0)) return 0; var p = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 2)); return Math.round(n / p) * p; }
+  /** what the whole load brings at one buyer (more than it wants: only what it wants, at the lowest price known) */
+  function takes(b, t) { var r = real(b, t); return r ? r * t : b.price * 0.64 * b.demand; }
+  /** nearly the same money: the report that is a day or more newer goes first */
+  function freshFirst(l) { for (var i = 1; i < l.length && i < 4; i++) if (l[i].old === l[0].old && l[i].worth >= l[0].worth * 0.98 && l[i].price >= l[0].price * 0.98 && (l[i].time || 0) - (l[0].time || 0) > FRESH && !sooner(l[0], l[i])) { l.unshift(l.splice(i, 1)[0]); break; } return l; }
   function nearFirst(l) { for (var i = 1; i < l.length; i++) if (sooner(l[i], l[0])) { l.unshift(l.splice(i, 1)[0]); break; } return l; }
   function sale(b, from) { return b && { sys: b.st.sys, st: b.st, price: b.price, demand: b.demand, time: b.time, old: b.old, pad: b.pad, worth: b.worth, ls: b.st.distanceToArrival, ly: dist(from, b.st.sys) }; }
-  /** The best sale of each system, the best first */
-  function sales(T, map, good, from) {
+  /** The best sale of each system, the best first. t: the tonnes on board (then the order is by what they really bring there) */
+  function sales(T, map, good, from, t) {
     var l = map.get(T.codeOf(good).toLowerCase()) || [], by = {}, out = [];
+    if (t > 0) l = l.map(function (b) { var o = {}; Object.keys(b).forEach(function (k) { o[k] = b[k]; }); o.worth = takes(b, t); return o; }).sort(function (a, b) { return b.worth - a.worth || b.price - a.price; });
     l.forEach(function (b) { var k = b.st.sys.name; if (!by[k]) { by[k] = []; out.push(k); } by[k].push(b); });
-    return nearFirst(out.map(function (k) {
+    return nearFirst(freshFirst(out.map(function (k) {
       var b = T.bestBuyer(new Map([["x", by[k]]]), "x"); if (!b) return null;
       return nearFirst([sale(b.best, from)].concat(by[k].filter(function (x) { return x !== b.best; }).map(function (x) { return sale(x, from); })))[0];
-    }).filter(Boolean).sort(function (a, b) { return a.old - b.old || trust(T, good, b, Date.now()) - trust(T, good, a, Date.now()) || (a.ly || 0) - (b.ly || 0); }));
+    }).filter(Boolean).sort(function (a, b) { return a.old - b.old || trust(T, good, b, Date.now()) - trust(T, good, a, Date.now()) || (a.ly || 0) - (b.ly || 0); })));
   }
 
   /** Where a good may be mined in one system (good "": everything of this kind). A ring nobody probed is a place only for goods that have no hotspots. */
@@ -216,5 +225,8 @@
   /** A system Spansh does not know, from the Journal alone */
   function fromHere(here) { var s = here.sys; return { name: s.name, id: s.id, x: s.x, y: s.y, z: s.z, state: s.state, power: s.power, bodies: [], stations: [], here: true }; }
 
-  root.GVMineCalc = { REACH: REACH, RESERVES: RESERVES, RANK: RANK, NO_SPOTS: NO_SPOTS, goods: goods, ringTypes: ringTypes, bodyAsks: bodyAsks, ringAsks: ringAsks, fitsRow: fitsRow, FAR_LS: FAR_LS, sysOf: sysOf, station: station, buyers: buyers, sales: sales, placesIn: placesIn, better: better, pick: pick, next: next, choose: choose, tries: tries, rule: rule, reaches: reaches, join: join, means: means, usual: usual, high: high, merits: merits, live: live, fromHere: fromHere, dist: dist, ms: ms };
+  /** the page's name of a code of the Journal ("" when it is no mined good) */
+  function nameOf(T, code) { var l = ["surface", "laser", "core"], i, g; for (i = 0; i < 3; i++) { g = goods(T, l[i]).filter(function (x) { return T.codeOf(x).toLowerCase() === code; })[0]; if (g) return g; } return ""; }
+
+  root.GVMineCalc = { real: real, about: about, nameOf: nameOf, REACH: REACH, RESERVES: RESERVES, RANK: RANK, NO_SPOTS: NO_SPOTS, goods: goods, ringTypes: ringTypes, bodyAsks: bodyAsks, ringAsks: ringAsks, fitsRow: fitsRow, FAR_LS: FAR_LS, sysOf: sysOf, station: station, buyers: buyers, sales: sales, placesIn: placesIn, better: better, pick: pick, next: next, choose: choose, tries: tries, rule: rule, reaches: reaches, join: join, means: means, usual: usual, high: high, merits: merits, live: live, fromHere: fromHere, dist: dist, ms: ms };
 })(typeof window !== "undefined" ? window : globalThis);

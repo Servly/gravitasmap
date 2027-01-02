@@ -92,19 +92,20 @@
     }
     // every value equals the same system's value in the last saved snapshot (and no system is new)
     function unchanged() { return !!sc.rows && sc.rows.length > 0 && sc.rows.every(function (r) { return r.prev != null && r.x10 != null && r.prev === r.x10; }); }
-    function save(force, keepOpen) {
+    // Save never waits: a row that is still in doubt (the app may count one more than the page) is kept as read and stays marked
+    function save(force) {
       var p = prop(); if (!p || !sc.rows) return;
       if (force !== true && unchanged()) { sc.same = true; draw(); return; }
-      sc.same = false;
+      sc.same = false; sc.err = "";   // (what an earlier save said is over: feedback 29)
       var snap = { taken_utc: p.taken_utc, data_utc: p.data_utc, resolution: p.resolution, sources: (p.files || []).map(function (f) { return typeof f === "string" ? f : f.name; }),
         pages: (p.pages_found || []).length, complete: !!p.complete, rows: sc.rows.map(function (r) { return { system: r.name, inf_x10: r.x10, star: !!r.star, conf: r.conf, confirmed: !!r.ok, name_ok: !!(r.nameOk || r.nfix), pos: r.pos, flagged: !!r.unc }; }), proposal_id: p.id };
       var had = body.contains(document.activeElement); sc.busy = true; draw();
       // (the button is gone: the keyboard goes to what was said)
       function told() { draw(); var a = document.activeElement; if (had && (!a || a === document.body)) focusOn(body.querySelector(".bg-msg.err") || body.querySelector(".bg-msg"), true); }
-      invoke("bgs_commit", { snapshot: snap, accept_flagged: keepOpen === true }).then(function (r) {
+      invoke("bgs_commit", { snapshot: snap, accept_flagged: true }).then(function (r) {
         sc.busy = false;
         if (r && r.ok) { sc.res = null; sc.rows = null; sc.marked = r.accepted_unchecked || 0; sc.saved = tr("bgs.cf.saved", { id: r.id, n: r.rows }); BG.dirty = true; h.toast(sc.saved); }
-        else sc.err = BG.errText(r && r.error) || tr("bgs.scan.fail");
+        else sc.err = BG.errText(r && r.error, r && r.code) || tr("bgs.scan.fail");
         told();
       }).catch(function (e) { sc.busy = false; sc.err = String(e); told(); });
     }
@@ -169,14 +170,14 @@
       // One press: Save stands right here and never waits. The sure rows count as they were read, a row nobody looked at is kept as read and stays marked in the Edit table.
       var can = p.can_save && !p.already_saved && !sc.busy;
       var sv = h.tip(mk("button", "btn go bg-save", tr("bgs.cf.save")), "tip.bgs.cf.save"); sv.type = "button"; sv.disabled = !can;
-      sv.onclick = function () { rows.forEach(function (x) { if (!x.unc) x.ok = true; }); save(false, pending() > 0); };
+      sv.onclick = function () { rows.forEach(function (x) { if (!x.unc) x.ok = true; }); save(false); };
       if (!can) { if (!sc.busy && !p.can_save) body.appendChild(mk("p", "bg-msg bg-state", tr("bgs.cf.blocked"))); }
       else if (pend) body.appendChild(mk("p", "bg-msg bg-state", tr("bgs.cf.pend", { n: pend })));
       else if (unsure) body.appendChild(mk("p", "bg-msg ok bg-ready", tr("bgs.cf.ready")));
       var bar = mk("div", "bg-btns"); bar.style.margin = "8px 0"; bar.appendChild(sv); body.appendChild(bar);
       if (sc.same && can) {
         body.appendChild(mk("p", "bg-msg", tr("bgs.cf.same")));
-        var sg = h.tip(mk("button", "btn", tr("bgs.cf.same_go")), "tip.bgs.cf.same_go"); sg.type = "button"; sg.onclick = function () { save(true, pending() > 0); }; body.appendChild(sg);
+        var sg = h.tip(mk("button", "btn", tr("bgs.cf.same_go")), "tip.bgs.cf.same_go"); sg.type = "button"; sg.onclick = function () { save(true); }; body.appendChild(sg);
       }
       if (sc.note) body.appendChild(mk("p", "bg-msg err", sc.note));
       // the rows are there for who wants them, closed: nobody has to look at them to save

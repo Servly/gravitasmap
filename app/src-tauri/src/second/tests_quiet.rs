@@ -43,6 +43,7 @@ fn values(name: &str, journal: &str) -> Value {
         "jlib_hist_look" => json!({ "a": { "q": q } }),
         "jlib_hist_files" | "jlib_merits_look" | "jlib_stats_look" | "jlib_money_look" | "jlib_money_rows" => json!({ "a": { "stamp": 0, "tz": [[0, 0]] } }),
         "wp_trail" => json!({ "since": 0, "epoch": 0 }),
+        "wp_scan_view" => json!({ "id": 1 }),
         "wp_site" => json!({ "body": "Sol 1" }),
         "wp_export" => json!({ "kind": "json" }),
         "wp_suggest" => json!({ "kind": "system", "text": "Sol", "system": "", "online": false }),

@@ -6,8 +6,8 @@
 (function () {
   if (!window.GVC) return;
   var h = GVC.h, mk = h.mk, tr = function (k, v) { return h.tr(k, v); }, call = function (n, a) { return h.invoke(n, a); };
-  var EXTRA = ["ring_m", "area_km2", "rigs", "mined", "density", "location_no", "shape", "spots", "mined_t", "mined_at", "body_r_m"], OLD = ["system", "body", "note", "lat", "lon", "on"];
-  var RINGS = [1000, 5000];
+  var EXTRA = ["ring_m", "area_km2", "rigs", "mined", "density", "location_no", "shape", "spots", "scans", "mined_t", "mined_at", "body_r_m"], OLD = ["system", "body", "note", "lat", "lon", "on"];
+  var RINGS = [2000, 5000, 7000];   // (an older place with another size keeps it: it shows as Custom)
 
   function loc() { var l = String(h.lang() || "en"); return l === "pt-br" ? "pt-BR" : l; }
   function num(x, d) { try { return x.toLocaleString(loc(), { maximumFractionDigits: d }); } catch (e) { return String(x); } }
@@ -46,6 +46,14 @@
     var ring = mk("select", "sel"); option(ring, "", tr("wq.off")); RINGS.forEach(function (r) { option(ring, String(r), dist(r)); }); option(ring, "own", tr("wq.own"));
     var own = text("ring_m", "ownkm", "decimal"); own.placeholder = "km"; own.setAttribute("aria-label", tr("wq.ownkm")); h.tip(own, "tip.wq.ownkm");
     var rr = field("ring", ring, "wide"), ownw = mk("span", "wq-own"); ownw.appendChild(own); ownw.appendChild(mk("em", null, "km")); root.appendChild(rr); root.appendChild(ownw);
+    // the circle as big as the way from its middle to where the player is now (feedback 31)
+    var bSize = btn("tohere", "", function () { var w = cur, m = w && away(w, [w.lat, w.lon]); if (!m) return; var r = Math.round(m[0]); if (r < 10) { k.toast(tr("wq.t.ring")); return; } other = false; save("ring_m", r, null).then(function (ok) { if (ok) k.toast(tr("wq.ring") + " " + dist(r)); }); }); bSize.classList.add("wq-size"); root.appendChild(bSize);
+    /** from the player to a point on the place's body: [metres, degrees], null when the player is not there */
+    function away(w, p) {
+      var L = k.live() || {}; if (typeof L.lat !== "number" || typeof L.lon !== "number" || !(L.radius > 0) || String(L.body || "").trim().toLowerCase() !== String(w.body || "").trim().toLowerCase()) return null;
+      var q = L.raw && typeof L.raw[0] === "number" ? L.raw : [L.lat, L.lon], r = Math.PI / 180, a = q[0] * r, b = p[0] * r, o = (p[1] - q[1]) * r, s = Math.sin((b - a) / 2), t = Math.sin(o / 2);
+      return [2 * L.radius * Math.asin(Math.min(1, Math.sqrt(s * s + Math.cos(a) * Math.cos(b) * t * t))), (Math.atan2(Math.sin(o) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(o)) / r + 360) % 360];
+    }
     var warn = mk("div", "wq-warn"); root.appendChild(warn);
     var more = mk("button", "btn sm wq-more", ""); more.type = "button"; h.tip(more, "tip.wq.more"); if (!k.open) root.appendChild(more);
     var box = mk("div", "wq-box"); root.appendChild(box);
@@ -71,6 +79,11 @@
     // where the rigs go in it (wprigs.js, feedback 22)
     var rig = window.GVWpRigs ? window.GVWpRigs({ shape: function (w, pts) { return call("wp_shape", { id: w.id, pts: pts }).then(function (r) { take(w, r); if (cur && cur.id === w.id) { cur = w; fill(); } k.saved(w, "shape"); }); }, save: function (v) { return save("spots", v, null); }, toast: k.toast, radius: function (w) { var L = k.live() || {}; return w.body_r_m || (String(L.body || "").toLowerCase() === String(w.body || "").trim().toLowerCase() ? L.radius : 0) || 0; }, from: function (w) { var L = k.live() || {}; return typeof L.lat === "number" && typeof L.lon === "number" && String(L.body || "").toLowerCase() === String(w.body || "").trim().toLowerCase() ? [L.lat, L.lon] : null; } }) : null;
     if (rig) root.insertBefore(rig.root, more.parentNode === root ? more : box);
+    // the survey of the location (wpscan.js, feedback 31)
+    var scan = window.GVWpScan ? window.GVWpScan.panel({ save: function (f, v) { return save(f, v, null); }, km: dist, toast: k.toast, here: function (w) { return !!away(w, [w.lat, w.lon]); },
+      from: function (p) { var m = cur && away(cur, p); return m ? tr("wm.dist.line", { d: dist(m[0]), b: Math.round(m[1]) }) : ""; },
+      job: function (j) { var w = cur; return call("wp_scan", { id: w.id, job: j }).then(function (r) { k.saved(w, "scans"); return r; }); } }) : null;
+    if (scan) root.insertBefore(scan.root, more.parentNode === root ? more : box);
     shB.appendChild(bDrive); shB.appendChild(bPts); shB.appendChild(bDel);
 
     function save(f, v, el) {
@@ -117,6 +130,8 @@
       var e = L.edge, mine = !!(e && e.id === w.id);
       shT.textContent = mine ? tr("wq.driving") : w.shape ? tr(w.shape.by === "driven" ? "wq.by.driven" : "wq.by.clicked") + ", " + shapeText(w) : tr("wq.noshape");
       bDrive.disabled = !!e; bPts.disabled = mine || !at || !named; bDel.hidden = !w.shape || mine;
+      bSize.disabled = !at || !away(w, [w.lat, w.lon]);
+      if (scan) scan.show(w);
       if (rig) rig.show(mine ? null : w);
     }
     return {

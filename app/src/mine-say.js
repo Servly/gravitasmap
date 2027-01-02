@@ -29,28 +29,15 @@
   function state(s) { return s ? tr("mine.st." + s) : tr("mine.st.no"); }
   function whose(sys) { return state(sys.state) + (sys.power ? ", " + sys.power : ""); }
 
-  /** The answer: one sentence. */
+  /** No place and no buyer: one sentence (what is known stands in lines, mine-answer.js) */
   function sentence(A) {
-    var q = A.q, b = A.best || {}, p = b.place, s = b.sale;
-    var v = { good: A.good, place: p && p.key, psys: p && p.sys.name, station: s && s.st.name, system: s && s.sys.name, price: s && num(s.price), demand: s && num(s.demand), seen: s && day(s.time), from: A.sys && A.sys.name };
-    var kind = p ? (p.kind === "ring" ? "ring" : "body") : "";
-    var P = window.GVMineAsk, un;
-    if (p && s) {
-      var d = C.dist(p.sys, s.sys); v.ly = ly(d);
-      return where(rich("mine.say." + kind + (p.sys.name === s.sys.name ? ".same" : ".sell"), v), s);
-    }
-    if (A.busy) return p ? rich("mine.say." + kind + ".wait", v) : s ? where(rich("mine.say.sell.wait", v), s) : mk("p", "mn-say", tr("mine.busy"));
-    if (A.err === "down" && (p || s) && !(q.dir === "sell" && !s)) return p ? rich("mine.say." + kind + ".down", v) : where(rich("mine.say.sell.down", v), s);
-    if (A.err === "newsys" && p) return rich("mine.say." + kind + ".new", v);
+    var q = A.q, v = { good: A.good, from: A.sys && A.sys.name }, un;
+    if (A.busy) return mk("p", "mn-say", tr("mine.busy"));
     // ("not known within this distance" only when Spansh had no more than what was looked at)
-    un = P.part(A, p ? "sell" : "mine"); if (un) { v.n = num(un.n); v.of = num(un.of); if (un.skip && un.n >= un.of) un = null, v.skip = 1; }
-    if (q.dir === "sell" && !s) return rich("mine.say.nobuy", v);        // (only this system was asked about: nothing is said of others)
-    if (p) return rich("mine.say." + kind + (un ? ".part" : ".only"), v);
-    if (s) return where(rich(un ? "mine.say.sell.part" : v.skip ? "mine.say.sell.skip" : "mine.say.sell.only", v), s);
+    un = window.GVMineAsk.part(A, "mine"); if (un) { v.n = num(un.n); v.of = num(un.of); if (un.skip && un.n >= un.of) un = null, v.skip = 1; }
+    if (q.dir === "sell") return rich("mine.say.nobuy", v);        // (only this system was asked about: nothing is said of others)
     return rich(un ? "mine.say.none.part" : v.skip ? "mine.say.none.skip" : "mine.say.none", v);
   }
-  /** ... and how far the station is from its star, on the ground or not, its largest pad */
-  function where(el, s) { el.appendChild(document.createTextNode(" " + tr(s.st.surface ? "mine.at.surface" : "mine.at", { ls: ls(s.ls), pad: s.pad ? tr("mine.pad." + s.pad) : tr("mine.pad.no") }))); return el; }
   /** How much of what there is was looked at, for the head of a list. "" when it was all */
   function seen(A, side) { var l = window.GVMineAsk.part(A, side); return !l ? "" : (l.of > l.n ? tr("mine.seen", { n: num(l.n), of: num(l.of) }) + " " : "") + (l.skip ? tr("mine.seen.skip") : ""); }
   /** What is not sure about a place, in one line. */
@@ -81,11 +68,14 @@
     if (!own) b.appendChild(cell("mn-d", ly(C.dist(from, p.sys)), "tip.mine.ly")); b.appendChild(cell("mn-d", ls(p.ls), "tip.mine.ls"));
     return b;
   }
-  function saleRow(s, from, acquire, on) {
+  function saleRow(s, from, acquire, on, t) {
+    var real = t ? C.real(s, t) : null;
     var b = mk("button", "mn-row" + (on ? " on" : "") + (s.old ? " old" : "")); b.type = "button"; h.tip(b, "tip.mine.row"); b.setAttribute("aria-pressed", on ? "true" : "false");
-    var t = mk("span", "mn-nm"); t.appendChild(mk("b", null, s.st.name));
+    var load = t ? (real ? tr("mine.r.load", { t: num(t), n: num(C.about(real)) }) : tr("mine.r.small", { t: num(t) })) : "";
+    var n = mk("span", "mn-nm"); n.appendChild(mk("b", null, s.st.name));
     var sub = [s.sys.name, s.pad ? tr("mine.pad." + s.pad) : tr("mine.pad.no"), (s.old ? tr("mine.oldrep") + " " : "") + day(s.time)]; if (s.st.fc) sub.splice(1, 0, tr("mine.fc")); if (acquire) sub.push(tr("mine.merits", { n: num(C.merits(s.price)) }));
-    t.appendChild(mk("small", null, sub.join(" · "))); b.appendChild(t);
+    if (load) sub.push(load);
+    n.appendChild(mk("small", null, sub.join(" · "))); b.appendChild(n);
     b.appendChild(cell("mn-v", tr("mine.cr", { n: num(s.price) }), "tip.mine.price")); b.appendChild(cell("mn-d", tr("mine.t", { n: num(s.demand) }), "tip.mine.demand"));
     b.appendChild(cell("mn-d", ly(C.dist(from, s.sys)), "tip.mine.ly")); b.appendChild(cell("mn-d mn-ls", ls(s.ls), "tip.mine.ls"));
     return b;

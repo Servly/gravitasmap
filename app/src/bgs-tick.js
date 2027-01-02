@@ -89,10 +89,9 @@
       if (!TT.length) L.push("TICK (est.): every system ticks at its own time, more snapshots needed");
       else { TT.sort(function (a, b) { return ordR(a.mid) - ordR(b.mid); }); L.push("TICK RANGES (est., UTC, each system has its own)"); TT.slice(0, 10).forEach(function (x) { L.push("  " + C.hhmm(x.win[0]) + "-" + C.hhmm(x.win[1]) + "  " + x.n); }); }
     }
-    var fw = M.sys.filter(function (s) { return s.f[K]; }).length;
-    L.push(""); L.push("Own readings in 0.1 steps" + (sn.complete ? "" : ". INCOMPLETE: " + sn.missing + " rows missing") + (fw ? ". " + fw + " cells accepted after a warning" : "") + ".");
-    var txt = L.join("\n");
-    while (txt.length > 1900 && L.length > 8) { L.splice(L.length - 3, 1); txt = L.join("\n"); }
+    // (only a list with rows missing says so, a whole one says nothing: feedback 28. This line stays when a long report is shortened)
+    var end = sn.complete ? "" : "\n\nINCOMPLETE: " + (sn.missing ? sn.missing + " rows missing" : "a page is missing") + ".", txt = L.join("\n") + end;
+    while (txt.length > 1900 && L.length > 6) { L.pop(); txt = L.join("\n").trimEnd() + end; }
     return "```\n" + txt + "\n```";
   };
   V.report = function (M, ui) {

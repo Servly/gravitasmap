@@ -15,20 +15,20 @@ const SHAPES: usize = 12;
 /// Lines end at this part of the map's half width (just inside its frame).
 const REACH: f64 = 0.985;
 /// How far a ring's straight pieces may be from the true ring, as a part of the range (a sixth of a pixel at the window's normal size).
-const FINE: f64 = 1.0 / 800.0;
+pub(super) const FINE: f64 = 1.0 / 800.0;
 /// Two points nearer than this (units) are one.
 const NEAR: f64 = 6.0;
 
-struct View { me: V3, f: Frame, big: f64, sin: f64, cos: f64, k: f64, reach: f64, range: f64 }
+pub(super) struct View { pub(super) me: V3, f: Frame, pub(super) big: f64, sin: f64, cos: f64, k: f64, pub(super) reach: f64, pub(super) range: f64 }
 
 impl View {
-    fn new(from: (f64, f64), radius: f64, rot: f64, range: f64) -> View {
+    pub(super) fn new(from: (f64, f64), radius: f64, rot: f64, range: f64) -> View {
         let f = Frame::at(from.0, from.1);
         let (sin, cos) = rot.to_radians().sin_cos();
         View { me: f.u, f, big: sane(radius), sin, cos, k: UNITS / range, reach: range * REACH, range }
     }
     /// Units right and up on the picture (turned by `rot`, like map.rs's `units`).
-    fn at(&self, v: V3) -> (f64, f64) {
+    pub(super) fn at(&self, v: V3) -> (f64, f64) {
         let (x, y) = self.f.flat(self.big, v);
         ((x * self.cos - y * self.sin) * self.k, (x * self.sin + y * self.cos) * self.k)
     }
@@ -68,7 +68,7 @@ fn cut(q: &[(f64, f64)], closed: bool) -> (Vec<Vec<(f64, f64)>>, bool) {
 }
 
 /// A line as the card has it: [flags, x, y, x, y ...] in whole units (flags: 1 = closed, 2 = the guided place's), points too close to tell apart left out.
-fn row(p: &[(f64, f64)], closed: bool, guided: bool) -> Option<Value> {
+pub(super) fn row(p: &[(f64, f64)], closed: bool, guided: bool) -> Option<Value> {
     let mut v: Vec<i64> = vec![closed as i64 + 2 * guided as i64];
     let mut last: Option<(f64, f64)> = None;
     for (i, q) in p.iter().enumerate() {

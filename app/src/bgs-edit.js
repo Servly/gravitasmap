@@ -46,7 +46,7 @@
         st.sig = sig; st.force = false;
         st.cols = list.map(function (s) { return { id: s.id, t: s.data_utc, k: s.taken_utc, imported: !!s.imported, complete: !!s.complete }; });
         st.cell = {}; st.flags = {}; var names = {};
-        list.forEach(function (s, ci) { s.rows.forEach(function (x) { names[x.system] = 1; st.cell[key(ci, x.system)] = x.inf_x10; st.flags[key(ci, x.system)] = x.edited ? "c" : (x.accepted_unchecked || (x.conf != null && x.conf < 0.6 && !x.confirmed)) ? "w" : ""; }); });
+        list.forEach(function (s, ci) { s.rows.forEach(function (x) { names[x.system] = 1; st.cell[key(ci, x.system)] = x.inf_x10; st.flags[key(ci, x.system)] = x.edited ? "c" : x.accepted_unchecked ? "w" : ""; }); });
         st.rows = Object.keys(names).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
         st.pend = {}; st.pendT = {}; draw(); updBtns(); if (tw) tw.load();
       }).catch(function () { say(tr("bgs.ed.fail"), "err"); });

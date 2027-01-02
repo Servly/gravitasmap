@@ -88,6 +88,7 @@ acts! { a:
     wp_add Light => room(|| out(&crate::wp_add()));
     wp_add_place Light => { let p = a.value("place")?; room(|| told(crate::wp_add_place(p))) };
     wp_shape Light => told(crate::wp_shape(a.number("id")?, a.value("pts")?));
+    wp_scan Light => told(crate::wp_scan(a.number("id")?, one_of(a.text("job", 10)?, &["here", "back"])?));
     wp_picture Slow => out(&crate::waypoints::picture(a.number("id")?));
     wp_edge Light => told(crate::wp_edge(a.text("step", 20)?, a.may_number("id")?));
     wp_save_here Light => room(|| told(crate::wp_save_here()));
@@ -99,7 +100,7 @@ acts! { a:
     wp_next Light => out(&crate::wp_next());
     wp_clear Light => out(&crate::wp_clear());
     wp_trail_clear Light => out(&crate::wp_trail_clear());
-    wp_setting Light => out(&crate::wp_setting(one_of(a.text("key", 10)?, &["auto", "rows", "orient", "trail", "smooth", "online"])?, a.number("value")?));
+    wp_setting Light => out(&crate::wp_setting(one_of(a.text("key", 10)?, &["auto", "rows", "orient", "trail", "smooth", "online", "zoom"])?, a.number("value")?));
     // BGS (`handoff` is the way from the menu over the game to this PC's window: never from here)
     bgs_scan Slow => out(&crate::bgs_scan(None));
     bgs_commit Slow => out(&crate::bgs_commit(a.value("snapshot")?, a.may_flag("accept_flagged")?));

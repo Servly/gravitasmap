@@ -134,6 +134,12 @@ impl Wp {
                 if field == "lat" { w.lat = v } else { w.lon = v }
                 // (one without the other is no place: the pair is kept as typed so a half-filled row is not lost, pos() says no)
             }
+            // both at once: a circle that was moved on the map (never half of it)
+            "pos" => {
+                let (la, lo) = value.split_once(',').and_then(|(a, b)| Some((geo::num(a)?, geo::num(b)?))).ok_or("not a position")?;
+                if !geo::valid(la, lo) { return Err("beyond the map".into()); }
+                (w.lat, w.lon) = (Some(la), Some(lo));
+            }
             _ => return w.x.set(field, value).unwrap_or_else(|| Err("no such field".into())),
         }
         Ok(())
@@ -481,7 +487,7 @@ mod tests {
         use super::super::{place::Density, shape::{By, Shape}};
         let mut l = sample();
         let r = 1_036_862.4375;
-        l.items[0].x = Extra { ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::High), location_no: Some(17), shape: Shape::make(By::Driven, &[(4.79, 23.92), (4.8, 23.92), (4.8, 23.93), (4.79, 23.935)], Some(r)), spots: None, mined_t: None, mined_at: None, body_r_m: Some(r) };
+        l.items[0].x = Extra { ring_m: Some(5_000.0), area_km2: Some(3.5), rigs: Some(4), mined: "Iridium, Osmium".into(), density: Some(Density::High), location_no: Some(17), shape: Shape::make(By::Driven, &[(4.79, 23.92), (4.8, 23.92), (4.8, 23.93), (4.79, 23.935)], Some(r)), spots: None, scans: None, mined_t: None, mined_at: None, body_r_m: Some(r) };
         l.items[1].x = Extra { ring_m: Some(1_000.0), ..Extra::default() };
         l.items[3].x = Extra { mined: "=1+1, \"x\"; y".into(), shape: Shape::make(By::Clicked, &[(-0.1, -0.5), (-0.1, -0.4), (0.0, -0.4)], None), ..Extra::default() };
         l

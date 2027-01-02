@@ -13,7 +13,7 @@ const VK_RWIN: u32 = 0x5C;
 /// The jobs, in the plugin's order. Only the menu has a key to begin with (Ctrl+Shift+K: the game uses no K, and G, the first default, got in the way of
 /// the game's own G binds): the others are in the menu as buttons, and a key for any of them can be set under Key Bindings (and taken away again). The plugin's own
 /// keys were Ctrl+Shift+F7 to F12 (offered there as each job's default choice).
-pub const JOBS: [&str; 23] = ["flip", "report", "reset", "clear", "hide", "claims", "report_clear", "claims_restore", "claims_show", "menu", "app", "map_up", "map_left", "map_down", "map_right", "map_zin", "map_zout", "map_fit", "map_show", "map_site", "wp_save", "wp_next", "wp_clear"];
+pub const JOBS: [&str; 28] = ["flip", "report", "reset", "clear", "hide", "claims", "report_clear", "claims_restore", "claims_show", "menu", "app", "map_up", "map_left", "map_down", "map_right", "map_zin", "map_zout", "map_fit", "map_show", "map_site", "wp_save", "wp_next", "wp_clear", "wp_zin", "wp_zout", "wp_zauto", "wp_scan", "wp_scanback"];
 
 /// The jobs the windows' footers and the Keys card talk about (the key a footer shows is always the one set for its job).
 pub const HINT_JOBS: [&str; 7] = ["flip", "report", "reset", "clear", "hide", "claims", "report_clear"];
@@ -33,6 +33,7 @@ fn pad_twin(vk: u32) -> Option<u32> {
         0x67 => 0x24, // Num7 / Home
         0x68 => 0x26, // Num8 / Up
         0x69 => 0x21, // Num9 / Page Up
+        0x6E => 0x2E, // NumDec / Delete
         _ => return None,
     })
 }
@@ -67,6 +68,13 @@ pub fn default_text(job: &str) -> &'static str {
         "wp_save" => "Ctrl+Shift+Num1",
         "wp_next" => "Ctrl+Shift+Num2",
         "wp_clear" => "Ctrl+Shift+Num3",
+        // the in-game Waypoint Map: nearer, farther, and GRAVITAS chooses again
+        "wp_zin" => "Ctrl+Shift+Num9",
+        "wp_zout" => "Ctrl+Shift+Num7",
+        "wp_zauto" => "Ctrl+Shift+NumMul",
+        // a survey: Scanned Here, and the last one taken back
+        "wp_scan" => "Ctrl+Shift+NumDiv",
+        "wp_scanback" => "Ctrl+Shift+NumDec",
         _ => "",
     }
 }
@@ -165,7 +173,7 @@ impl Keys {
             if *s { t += "Shift+"; }
             if *a { t += "Alt+"; }
             let key = (0u32..=255).find(|k| *k == *vk).map(|k| {
-                if (0x60..=0x69).contains(&k) { format!("Num{}", k - 0x60) } else if k == 0x6B { "NumAdd".to_string() } else if k == 0x6D { "NumSub".to_string() } else if (0x70..=0x7B).contains(&k) { format!("F{}", k - 0x6F) } else if k >= 0x20 && k < 0x7F { (k as u8 as char).to_string() } else { format!("0x{k:02X}") }
+                if (0x60..=0x69).contains(&k) { format!("Num{}", k - 0x60) } else if k == 0x6B { "NumAdd".to_string() } else if k == 0x6D { "NumSub".to_string() } else if k == 0x6A { "NumMul".to_string() } else if k == 0x6F { "NumDiv".to_string() } else if k == 0x6E { "NumDec".to_string() } else if (0x70..=0x7B).contains(&k) { format!("F{}", k - 0x6F) } else if k >= 0x20 && k < 0x7F { (k as u8 as char).to_string() } else { format!("0x{k:02X}") }
             }).unwrap_or_default();
             t + &key
         }).unwrap_or_default()
@@ -191,6 +199,13 @@ mod tests {
         assert!(k.held_now(&down(&[VK_CTRL, VK_SHIFT])).is_empty());
         assert_eq!(k.held_now(&down(&[VK_CTRL, VK_SHIFT, 0x26])), vec!["map_up"], "Num Lock on: Shift makes Num8 an Up key");
         assert_eq!(k.text_of("map_zout"), "Ctrl+Shift+NumSub");
+        assert_eq!((k.text_of("wp_zauto").as_str(), parse("Ctrl+Shift+NumMul")), ("Ctrl+Shift+NumMul", Some((true, true, false, false, 0x6A))));
+        // (the Waypoint Map's zoom: one press is one step. Num Lock on, Shift makes Num9 a Page Up key)
+        let mut z = Keys::new(&[]);
+        assert_eq!(z.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x21])), vec!["wp_zin"]); assert!(z.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x21])).is_empty(), "held: no second step");
+        assert_eq!(z.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x67])), vec!["wp_zout"]); assert_eq!(z.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x6A])), vec!["wp_zauto"]);
+        assert_eq!((k.text_of("wp_scan").as_str(), k.text_of("wp_scanback").as_str()), ("Ctrl+Shift+NumDiv", "Ctrl+Shift+NumDec"));
+        assert_eq!(z.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x6F])), vec!["wp_scan"]); assert_eq!(z.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x2E])), vec!["wp_scanback"]);
         // held keys are not "pressed once" jobs
         let mut k = Keys::new(&[]);
         assert!(k.pressed(&down(&[VK_CTRL, VK_SHIFT, 0x68])).is_empty());

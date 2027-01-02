@@ -233,6 +233,7 @@ fn run() {
     let mut slots: HashMap<String, Slot> = HashMap::new();
     let mut columns: (String, place_slots::Slots) = (String::new(), Default::default()); // (each window's start on its plane, and what it was taken with)
     let mut last_draw = Instant::now() - DRAW_EVERY;
+    let mut fire: Option<(Instant, Vec<u32>)> = None; // the game's fire button, only while a survey runs
     let mut wp_tick = Instant::now(); // WAYPOINTS Smooth Motion: when the estimate was last moved on
     let mut wp_cost = Duration::from_millis(5); // what the last drawing pass took (the pace of the estimate follows it)
     let mut save_at: Option<Instant> = None; // (a settings save waiting for the changes to stop)
@@ -571,7 +572,7 @@ fn run() {
             // WAYPOINTS: Save Here, Next and Clear Target (while its mode is on); GRAVITAS only keeps its own list, nothing is sent to the game
             if crate::waypoints::armed() && pressed.iter().any(|k| k.starts_with("wp_")) {
                 for k in pressed.iter() {
-                    match k.as_str() { "wp_save" => { let _ = crate::waypoints::save_here(); } "wp_next" => crate::waypoints::next(), "wp_clear" => crate::waypoints::clear(), _ => {} }
+                    match k.as_str() { "wp_save" => { let _ = crate::waypoints::save_here(); } "wp_next" => crate::waypoints::next(), "wp_clear" => crate::waypoints::clear(), "wp_zin" => crate::waypoints::zoom_key(-1), "wp_zout" => crate::waypoints::zoom_key(1), "wp_zauto" => crate::waypoints::zoom_key(0), "wp_scan" => crate::waypoints::scan_key(false), "wp_scanback" => crate::waypoints::scan_key(true), _ => {} }
                 }
                 last_draw = Instant::now() - DRAW_EVERY;
             }
@@ -661,6 +662,13 @@ fn run() {
             };
             carry_out(&acts, &mut last_draw, &mut settle_at);
         }
+        // WAYPOINTS: a survey runs and we sit in the Rhino: one press of the game's own fire button in analysis mode is a scan (waypoints/scan.rs decides).
+        // At any other time the button is not looked at, and the Bindings are read again every 5 s only then
+        if crate::waypoints::scan_watched() {
+            if fire.as_ref().map_or(true, |(t, _)| t.elapsed() >= Duration::from_secs(5)) { fire = Some((Instant::now(), crate::panelkeys::fire_keys_now())); }
+            let down = fire.as_ref().is_some_and(|(_, k)| k.iter().any(|v| crate::panelkeys::key_down(*v)));
+            if crate::waypoints::scan_button(down, was_front && focus.gui == 0 && !was_menu) { last_draw = Instant::now() - DRAW_EVERY; }
+        } else if fire.is_some() { fire = None; crate::waypoints::scan_button(false, false); }
         // WAYPOINTS: between two readings of the game the picture moves on by the estimate (Smooth Motion), only while a position is being written and
         // only when the estimate really moved (a ship standing still, or the game closed, costs nothing). The pace is three drawings' time, 25 a second
         // at most and 10 at least: a drawing that takes long (big windows, bent) is not asked for again before the loop has had two thirds of the time

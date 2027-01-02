@@ -30,6 +30,33 @@ fn the_galactic_averages_come_from_the_market_opened_last() {
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
+fn a_sale_and_its_merits_and_the_hold() {
+    let d = std::env::temp_dir().join(format!("gv-sale-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let mut h = super::here::Here::default();
+    let sell = |t: &str, n: u64| serde_json::json!({"timestamp": t, "event": "MarketSell", "MarketID": 7, "Type": "alexandrite", "Count": n, "SellPrice": 268141, "TotalSale": 268141 * n});
+    let gain = |t: &str, n: u64| serde_json::json!({"timestamp": t, "event": "PowerplayMerits", "MeritsGained": n, "TotalMerits": 1});
+    h.take(&serde_json::json!({"timestamp": "2027-01-01T17:40:00Z", "event": "Docked", "MarketID": 7, "StationName": "Demo Port"}));
+    h.take(&sell("2027-01-01T17:49:56Z", 1));
+    assert!(h.json(0)["sale"]["merits"].is_null());
+    h.take(&gain("2027-01-01T17:49:57Z", 201));
+    let v = h.json(0);
+    assert_eq!((&v["sale"]["merits"], &v["sale"]["code"], &v["sale"]["ms"], &v["dock"]["name"]), (&json!(201), &json!("alexandrite"), &json!(1798825796000u64), &json!("Demo Port")));
+    h.take(&gain("2027-01-01T17:49:58Z", 180)); assert_eq!(h.json(0)["sale"]["merits"], 201, "the first line counts");
+    // merits of something else: far too many for one tonne, or much later
+    h.take(&sell("2027-01-01T18:00:00Z", 1)); h.take(&gain("2027-01-01T18:00:02Z", 9000)); assert!(h.json(0)["sale"]["merits"].is_null());
+    h.take(&gain("2027-01-01T18:00:30Z", 201)); assert!(h.json(0)["sale"]["merits"].is_null());
+    h.take(&serde_json::json!({"timestamp": "2027-01-01T18:01:00Z", "event": "Undocked"})); assert!(h.json(0)["dock"].is_null());
+    // the hold: limpets are no cargo, the Rhino's own hold does not take its place, a half written file is left for the next look
+    let put = |t: &str| std::fs::write(d.join("Cargo.json"), t).unwrap();
+    put(r#"{"Vessel":"Ship","Inventory":[{"Name":"drones","Count":16},{"Name":"alexandrite","Count":521},{"Name":"alexandrite","Count":2,"Stolen":1}]}"#);
+    h.look(&d); assert_eq!(h.json(0)["hold"], json!({"alexandrite": 523}));
+    std::thread::sleep(std::time::Duration::from_millis(30)); put(r#"{"Vessel":"SRV","Inventory":[{"Name":"alexandrite","Count":3}]}"#); h.look(&d); assert_eq!(h.json(0)["hold"], json!({"alexandrite": 523}));
+    std::thread::sleep(std::time::Duration::from_millis(30)); put(r#"{"Vessel":"Ship","Inven"#); h.look(&d); assert_eq!(h.json(0)["hold"], json!({"alexandrite": 523}));
+    std::thread::sleep(std::time::Duration::from_millis(30)); put(r#"{"Vessel":"Ship","Inventory":[]}"#); h.look(&d); assert_eq!(h.json(0)["hold"], json!({}));
+    let _ = std::fs::remove_dir_all(&d);
+}
+#[test]
 fn buyers_question() {
     let r = ask::request(&json!({"kind": "buyers", "from": " Test  One ", "good": "Void Opals", "max": 20, "states": ["Unoccupied"], "power": "Li Yong-Rui"}), NOW).unwrap();
     assert_eq!(r.url, "https://spansh.co.uk/api/stations/search");

@@ -96,6 +96,12 @@
 .wq-warn{color:#ffbe5a;font-size:12.5px}.wq-sh{color:var(--text);font-size:12.5px;margin-bottom:8px}.wq-f .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
 .wq-card{width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--win1)}
 .wq-card h2{margin:0 0 2px}.wq-sub{margin:0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}.wq-end{display:flex;justify-content:flex-end;margin-top:16px}
+.wq-size{grid-column:1/-1;justify-self:start}
+/* a location scanned in order (wpscan.js), a circle that is moved (wpdrag.js) */
+.ws{grid-column:1/-1;display:grid;gap:8px;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(61,220,132,.05)}.ws[hidden],.ws [hidden]{display:none}
+.ws-h{font-size:12px;color:var(--dim)}.ws-row{display:flex;flex-wrap:wrap;gap:8px}.ws-say{font-size:13px;line-height:1.45;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}.ws-say.on{color:#3ddc84}.ws-how{font-size:12.5px;line-height:1.4;color:var(--dim)}
+.wm-stage canvas.carry,.wm-stage canvas.hit.carry{cursor:grab}.wm-stage canvas.grab,.wm-stage canvas.hit.grab{cursor:grabbing}
+.wm-dragtip{position:absolute;z-index:3;padding:4px 10px;border-radius:9px;font:600 12.5px var(--font-ui);color:var(--text);background:rgba(7,10,20,.9);border:1px solid rgba(var(--cy-rgb),.5);pointer-events:none;white-space:nowrap;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis}.wm-dragtip[hidden],.wm-moved[hidden]{display:none}
 .wp-ib.has{color:var(--cyan)}
 .wm-side .card{margin-bottom:14px}.wm-side .card:last-child{margin-bottom:0}
 .wm-l{font:600 11px var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:8px}
@@ -116,6 +122,7 @@
 .wr-top,.wr-ways{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.wr-ways:empty{display:none}.wr-ways .btn.on{border-color:#7dff9a;color:#7dff9a}
 .wr-d{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}.wr-d span{white-space:nowrap}.wq .wr .wr-d input.txt{width:64px;min-width:0;flex:none}.wr-d em{font-style:normal}
 .wr-say{font-size:13px;line-height:1.4;color:var(--dim)}.wr-say.on{color:#7dff9a;font-weight:600}.wr-ways span{font-size:12px;color:var(--dim)}
+.wr-more{font-size:12.5px;line-height:1.4;color:var(--dim)}.wr-more[hidden]{display:none}
 .wr-pic{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px;font-size:12px;line-height:1.4;color:var(--dim)}.wr-pic span{flex:1 1 100%}
 /* what GRAVITAS filled in while mining */
 .wq-auto{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wq-got{grid-column:1/-1;font-size:13px;line-height:1.4;color:var(--dim)}.wq-got.on{color:#7dff9a;font-weight:600}.wq-auto .wide{grid-column:1/-1}.wq-den{display:flex;flex-wrap:wrap;gap:8px}.wq-den .btn.on{border-color:#7dff9a;color:#7dff9a}

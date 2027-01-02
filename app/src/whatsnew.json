@@ -1,6 +1,57 @@
 {
   "versions": [
     {
+      "v": "0.9.91",
+      "en": [
+        "Waypoints: scan a mining location in order. Start in the middle with the Rhino: every scan puts a green circle on the map by itself, the route shows where to scan next, and you read how much is done. It stays saved, so you can go on tomorrow. On the page map and on the in-game map.",
+        "Waypoints: hold the right mouse button on a circle to move it, with Undo. The circle sizes are now 2, 5, 7 km and Custom, and Set the Circle to Here makes it as big as the way to its middle.",
+        "In-game Waypoint Map: zoom in and out with two keys, and a third one gives the zoom back to GRAVITAS. Auto Zoom has a switch on the Waypoints page.",
+        "Mining: the answer stands in short lines with a Copy button at every name. Compare the goods with one press, type your tonnes and see what the load brings. After a sale it says what one tonne gave, in credits and merits.",
+        "Mining: for your rigs it says up to which distance this many still fit, and the map writes the metres between them.",
+        "BGS Watch: fewer warnings, a shorter report, and no red line stays after the day is saved."
+      ],
+      "de": [
+        "Waypoints: Scanne einen Abbauort der Reihe nach. Beginne mit dem Rhino in der Mitte: Jeder Scan setzt von selbst einen grünen Kreis auf die Karte, die Route zeigt, wo als Nächstes zu scannen ist, und du liest, wie viel geschafft ist. Alles bleibt gespeichert, du kannst morgen weitermachen. Auf der Karte der Seite und auf der Karte im Spiel.",
+        "Waypoints: Halte die rechte Maustaste auf einem Kreis, um ihn zu verschieben, mit Rückgängig. Die Kreisgrößen sind jetzt 2, 5, 7 km und Eigene, und Kreis bis Hierher macht ihn so groß wie der Weg zu seiner Mitte.",
+        "Wegpunktkarte im Spiel: Vergrößern und verkleinern mit zwei Tasten, eine dritte gibt den Zoom an GRAVITAS zurück. Der automatische Zoom hat einen Schalter auf der Waypoints-Seite.",
+        "Bergbau: Die Antwort steht in kurzen Zeilen, mit einem Kopieren-Knopf an jedem Namen. Vergleiche die Waren mit einem Druck, gib deine Tonnen ein und sieh, was die Ladung bringt. Nach einem Verkauf steht da, was eine Tonne gebracht hat, in Credits und Verdiensten.",
+        "Bergbau: Bei deinen Bohranlagen steht, bis zu welchem Abstand so viele noch passen, und die Karte schreibt die Meter dazwischen.",
+        "BGS Watch: weniger Warnungen, ein kürzerer Bericht, und nach dem Speichern des Tages bleibt keine rote Zeile."
+      ],
+      "es": [
+        "Waypoints: escanea un lugar de minería en orden. Empieza en el centro con el Rhino: cada escaneo pone solo un círculo verde en el mapa, la ruta muestra dónde escanear después y lees cuánto llevas. Todo queda guardado, puedes seguir mañana. En el mapa de la página y en el mapa del juego.",
+        "Waypoints: mantén el botón derecho sobre un círculo para moverlo, con Deshacer. Los tamaños son ahora 2, 5, 7 km y Personalizado, y Círculo hasta Aquí lo hace tan grande como la distancia a su centro.",
+        "Mapa de puntos en el juego: acerca y aleja con dos teclas, y una tercera devuelve el zoom a GRAVITAS. El zoom automático tiene un interruptor en la página Waypoints.",
+        "Minería: la respuesta va en líneas cortas, con un botón Copiar en cada nombre. Compara los materiales con una pulsación, escribe tus toneladas y mira cuánto da la carga. Tras una venta dice cuánto dio una tonelada, en créditos y méritos.",
+        "Minería: para tus perforadoras dice hasta qué distancia caben tantas, y el mapa escribe los metros entre ellas.",
+        "BGS Watch: menos avisos, un informe más corto, y no queda ninguna línea roja tras guardar el día."
+      ],
+      "fr": [
+        "Waypoints : scannez un lieu de minage dans l'ordre. Commencez au centre avec le Rhino : chaque scan pose tout seul un cercle vert sur la carte, l'itinéraire montre où scanner ensuite, et vous lisez ce qui est fait. Tout reste enregistré, vous pouvez continuer demain. Sur la carte de la page et sur la carte en jeu.",
+        "Waypoints : maintenez le bouton droit sur un cercle pour le déplacer, avec Annuler. Les tailles sont maintenant 2, 5, 7 km et Personnalisé, et Cercle jusqu'ici lui donne la taille du chemin jusqu'à son centre.",
+        "Carte des repères en jeu : zoom avant et arrière avec deux touches, une troisième rend le zoom à GRAVITAS. Le zoom automatique a un interrupteur sur la page Waypoints.",
+        "Minage : la réponse tient en lignes courtes, avec un bouton Copier à chaque nom. Comparez les matériaux d'un appui, tapez vos tonnes et voyez ce que rapporte le chargement. Après une vente, elle dit ce qu'une tonne a donné, en crédits et en mérites.",
+        "Minage : pour vos foreuses, elle dit jusqu'à quelle distance autant tiennent encore, et la carte écrit les mètres entre elles.",
+        "BGS Watch : moins d'avertissements, un rapport plus court, et plus de ligne rouge après l'enregistrement du jour."
+      ],
+      "pt-br": [
+        "Waypoints: varra um local de mineração em ordem. Comece no meio com o Rhino: cada varredura põe sozinha um círculo verde no mapa, a rota mostra onde varrer em seguida e você lê quanto já foi feito. Tudo fica salvo, dá para continuar amanhã. No mapa da página e no mapa do jogo.",
+        "Waypoints: segure o botão direito sobre um círculo para movê-lo, com Desfazer. Os tamanhos agora são 2, 5, 7 km e Personalizado, e Círculo até Aqui o deixa do tamanho do caminho até o centro.",
+        "Mapa de pontos no jogo: aproxime e afaste com duas teclas, e uma terceira devolve o zoom ao GRAVITAS. O zoom automático tem uma chave na página Waypoints.",
+        "Mineração: a resposta vem em linhas curtas, com um botão Copiar em cada nome. Compare os materiais com um toque, digite suas toneladas e veja quanto a carga rende. Depois de uma venda ela diz quanto rendeu uma tonelada, em créditos e méritos.",
+        "Mineração: para suas perfuratrizes ela diz até que distância tantas ainda cabem, e o mapa escreve os metros entre elas.",
+        "BGS Watch: menos avisos, um relatório mais curto, e nenhuma linha vermelha fica depois de salvar o dia."
+      ],
+      "ru": [
+        "Waypoints: сканируйте место добычи по порядку. Начните с Rhino в середине: каждый скан сам ставит зелёный круг на карту, маршрут показывает, где сканировать дальше, и видно, сколько сделано. Всё сохраняется, продолжить можно завтра. На карте страницы и на карте в игре.",
+        "Waypoints: удерживайте правую кнопку мыши на круге, чтобы передвинуть его, есть отмена. Размеры кругов теперь 2, 5, 7 км и Свой, а Круг до этого места делает его таким большим, как путь до его середины.",
+        "Карта точек в игре: приближение и отдаление двумя клавишами, третья возвращает масштаб GRAVITAS. У автомасштаба есть переключатель на странице Waypoints.",
+        "Добыча: ответ стоит короткими строками, с кнопкой копирования у каждого названия. Сравните материалы одним нажатием, введите свои тонны и увидите, сколько даст груз. После продажи видно, сколько дала одна тонна, в кредитах и заслугах.",
+        "Добыча: для установок сказано, до какого расстояния их столько ещё помещается, а карта пишет метры между ними.",
+        "BGS Watch: меньше предупреждений, короче отчёт, и после сохранения дня не остаётся красной строки."
+      ]
+    },
+    {
       "v": "0.9.90",
       "en": [
         "BGS Watch: one press reads the pages and saves them by itself. It no longer asks again and again whether two names look alike.",
@@ -45,7 +96,7 @@
         "Второй экран: два компьютера находят друг друга сами. Выберите, кто есть кто, сравните число, готово. Инструкция с картинками показывает каждый шаг."
       ]
     },
-{
+    {
       "v": "0.9.89",
       "en": [
         "New: Mining, a page of its own for surface, laser and core mining. Give a system and it says in one sentence what to mine, where to sell it and for how much, with the systems around on a map, for credits or for your Powerplay power. The GRAVITAS Map shows what the bodies and rings of a system may hold.",
@@ -114,7 +165,7 @@
         "После запуска GRAVITAS делает гораздо меньше работы, особенно если у вас Journal за много лет."
       ]
     },
-{
+    {
       "v": "0.9.88",
       "en": [
         "New: Live in the Detailed Logbook. Switch Live on in the reading room and it follows the newest Journal while the game writes it, with the newest line on top, and moves on to the next Journal when the game starts one. The same Live button is in the library bar: a search then covers the newest Journal up to the last second, and the counts follow it within a second.",
@@ -147,7 +198,7 @@
         "Waypoints: плавное движение лучше успевает при торможении, а щелчок по пустому месту карты на странице больше не добавляет место."
       ]
     },
-{
+    {
       "v": "0.9.86",
       "en": [
         "New: Local Instance warning sound. When a commander comes into your empty instance, a deep cinematic sound plays with “You are not alone”, also while the game is behind another window. On the Local Instance page you can pick one of ten sounds, set the volume from 0 to 100, test it or switch it off.",
@@ -243,7 +294,7 @@
         "Local Instance: когда несколько человек заходят в один момент, имена теперь выдаются в порядке прихода (чаще всего верно, но два имени могут поменяться), а в Редакторе HUD есть «Всегда показывать» для окна Local Instance."
       ]
     },
-{
+    {
       "v": "0.9.84",
       "en": [
         "Edit HUD has a new look: a drawer on the GRAVITAS menu with a tab for each group of windows (Combat, Thargoid, PVP / Debrief, Instance, Slingshot / Map, Side Panels). Choose a window by its name tag on the screen or in the list, switch it on or off, move it, and set its size, opacity, dark background and perspective. Show With and the time a short-lived window stays are there too and match the GRAVITAS menu.",
@@ -294,7 +345,7 @@
         "В меню GRAVITAS есть вкладки Instance и Slingshot, Бой в четырёх частях и более короткие строки с переключателем и кнопкой Настройки, и оно никогда не больше окна игры."
       ]
     },
-{
+    {
       "v": "0.9.83",
       "en": [
         "New: Slingshot, under Map. It plans neutron highway routes on your own PC, follows your jumps and keeps the next stop on your clipboard, so you just paste it into the galaxy map. It never presses a key in the game. A card over the game shows the next stop, the stars on the way where you can fuel up, a low fuel warning and how fast you are flying (light years and jumps an hour), and your route is drawn over the galaxy on the GRAVITAS MAP. It needs the list of neutron stars once (about 190 MB, from Spansh, thanks to Gareth Harper). The route is live: after every arrival it is looked at again with your fuel, jumps grow longer as the tank empties, and before you run dry a fuel star goes into the route. Names are offered as you type the destination.",

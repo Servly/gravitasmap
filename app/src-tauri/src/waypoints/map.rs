@@ -49,6 +49,11 @@ pub static HEADING_UP: AtomicBool = AtomicBool::new(true);
 /// The Trail switch (the setting `waypoints_trail`, on the page's map): off, the window draws no trail either. The positions are still kept (memory only).
 pub static TRAIL_ON: AtomicBool = AtomicBool::new(true);
 
+/// Auto Zoom (the setting `waypoints_zoom_auto`): off, the range is the one the player chose with the zoom keys.
+pub static ZOOM_AUTO: AtomicBool = AtomicBool::new(true);
+/// The zoom keys stop here (metres). A range that is larger already, chosen by Auto Zoom for a far place, stays until it is made smaller.
+const HAND_MAX_M: f64 = 500_000.0;
+
 /// The positions the game wrote on one body, newest last.
 #[derive(Default)]
 pub struct Trail {
@@ -132,6 +137,16 @@ impl Trail {
         self.zoom_x.get() != self.zoom_aim.get() || self.zoom_v.get() != 0.0 || waiting
     }
 
+    /// A zoom key: the next step out or in, from the range the map is going to.
+    pub fn zoom_hand(&self, out: bool) {
+        let cur = if self.zoom.get() > 0.0 { self.zoom.get() } else { 200.0 };
+        let n = nice(cur);
+        let r = if out { if n >= HAND_MAX_M { cur } else { nice(n * 1.01) } } else { below(n) };
+        self.zoom.set(r); self.zoom_want.set(None);
+    }
+    /// Auto Zoom is on again: it goes to its own range at once (the glide is shown_range's), without the wait of a change.
+    pub fn zoom_free(&self) { self.zoom.set(0.0); self.zoom_want.set(None); }
+
     /// The range for a need: the smallest of 1, 2, 5 x 10^n metres that holds it. `fit` is what the place must have to be on the map at all
     /// (zooming out for it is at once), `need` is `fit` or more (the arrival circle must not fill the map). Every other change waits until it has
     /// been wanted for ZOOM_HOLD_S without a break, and then goes to what is wanted at that moment. Zooming in waits until the need is less than
@@ -152,6 +167,13 @@ impl Trail {
     }
 }
 
+/// The step under a step of 1, 2, 5 x 10^n (the smallest one stays).
+fn below(n: f64) -> f64 {
+    let e = 10f64.powf((n * 1.000_001).log10().floor());
+    let m = n / e;
+    nice(if m > 4.0 { 2.0 * e } else if m > 1.5 { e } else { 0.5 * e })
+}
+
 /// The smallest of 1, 2, 5 x 10^n that is at least `x` (and at least the smallest range).
 pub fn nice(x: f64) -> f64 {
     let x = x.max(MIN_RANGE_M);
@@ -164,7 +186,7 @@ pub fn nice(x: f64) -> f64 {
 fn tenth(x: f64) -> f64 { (x * 10.0).round() / 10.0 }
 
 /// A point of the picture held inside the ring (units right and up).
-fn held(u: (i64, i64)) -> (i64, i64) {
+pub(super) fn held(u: (i64, i64)) -> (i64, i64) {
     let (x, y) = (u.0 as f64, u.1 as f64);
     let d = x.hypot(y);
     if d <= UNITS * EDGE { return u; }
@@ -201,11 +223,15 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
     let ga = guided.and_then(|g| s.aim_of(g));
     // what the map has to hold: the guided place (with some room), else the nearest one, and never so small that the arrival circle fills it
     let near = ga.map(|a| a.dist).or_else(|| places.first().map(|p| p.1.dist)).unwrap_or(100.0);
+    // (a survey with a route: the next place to scan has to be seen too)
+    let near = super::scan::next_dist(s, from).map_or(near, |d| d.max(near));
     // at a Guardian site (3 km round its middle) the map follows the nearest THING of the site when it is nearer than the guided place: it zooms in as
     // you come up to the things, so you see where you are among them, and the guided place and the ship wait at the ring (Burak, 19 Dec)
     let site_here = site::for_body(&sc.body).map(|t| (t, t.en(from.0, from.1))).filter(|(t, e)| t.near(e.0, e.1));
     let thing = site_here.as_ref().and_then(|(t, e)| t.nearest(e.0, e.1)).map(|(_, d)| d).filter(|d| ga.map_or(true, |a| *d < a.dist));
     let target = match thing {
+        // (by hand: the range stays what the player made it, whatever is near or far. What does not fit waits at the ring)
+        _ if !s.zoom_auto && s.trail.zoom.get() > 0.0 => s.trail.zoom.get(),
         Some(d) => s.trail.range_for_hold(0.0, d * 1.6, now, SITE_ZOOM_IN_S, SITE_ZOOM_OUT_S, SITE_ZOOM_IN_RATIO),
         None => s.trail.range_for(near * 1.15, (near * 1.15).max(arrive * 4.0), now),
     };
@@ -233,7 +259,7 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
         "kind": "wpmap", "title": tx(tr, "wp.map", &[]), "range": range, "north": tenth(-rot), "you": tenth(heading - rot), "un": UNITS,
         "pl": pl, "tr": trail,
         // (the words say the range the map is going to, a round number, not the one it has on the way)
-        "labels": [tx(tr, if up { "wp.map.head" } else { "wp.map.north" }, &[]), tx(tr, "wp.map.range", &[("d", super::card::dist_text(target))])],
+        "labels": [tx(tr, if up { "wp.map.head" } else { "wp.map.north" }, &[]), tx(tr, "wp.map.range", &[("d", super::card::dist_text(target))]) + &if s.zoom_auto { String::new() } else { format!(" · {}", tx(tr, "wp.map.hand", &[])) }],
     });
     // the rings and shapes of the places and the edge being driven (lines.rs): the range is not theirs, they are drawn as far as the map reaches
     let (lines, ring_off) = super::lines::layer(s, &here, from, rot, range);
@@ -244,6 +270,11 @@ fn model_at(tr: &I18n, s: &State, up: bool, show_trail: bool, now: Instant) -> O
         m["rigs"] = pts;
         let at = |k: usize, d: f64| json!(tx(tr, "wp.rig", &[("n", format!("{}/{n}", k + 1)), ("d", super::card::dist_text(d))]));
         if d > RIG_HERE { info.push(at(i, d)); } else { info.push(json!(tx(tr, "wp.rig.here", &[("n", format!("{}/{n}", i + 1))]))); if let Some(x) = next { info.push(at(i + 1, x)); } }
+    }
+    // a survey of the location (scan.rs): scanned, still to do, the next one and its way
+    if let Some((rows, words)) = super::scan::layer(s, tr, from, rot, range, now) {
+        for (k, l) in rows { m[k] = l; }
+        info.extend(words.into_iter().map(Value::String));
     }
     if let Some(e) = &s.edge { info.push(json!(if e.paused.is_some() { tx(tr, "wp.edge.wait", &[]) } else { tx(tr, "wp.edge", &[("d", super::card::dist_text(e.len))]) })); }
     // (inside a big ring, its edge farther than the map reaches: the way to it in a number, the map does not zoom out for it)
@@ -331,6 +362,56 @@ mod tests {
         assert!(t.epoch > e, "another body: the pages start over");
         t.follow("B", None);
         assert!(t.pts.is_empty(), "no position: nothing is kept");
+    }
+
+    /// Feedback 30: the zoom by hand. Steps of 1, 2, 5, its two ends, nothing of Auto Zoom while it is off, and the way back.
+    #[test]
+    fn the_zoom_by_hand() {
+        let t = Trail::default();
+        let mut seen = Vec::new();
+        t.zoom.set(200.0);
+        for _ in 0..6 { t.zoom_hand(false); seen.push(t.zoom.get()); }
+        assert_eq!(seen, [100.0, 50.0, 50.0, 50.0, 50.0, 50.0]);
+        let mut up = Vec::new();
+        for _ in 0..14 { t.zoom_hand(true); up.push(t.zoom.get()); }
+        assert_eq!(&up[..5], [100.0, 200.0, 500.0, 1000.0, 2000.0]); assert_eq!(up[13], HAND_MAX_M);
+        t.zoom.set(2_000_000.0); t.zoom_hand(true); assert_eq!(t.zoom.get(), 2_000_000.0); t.zoom_hand(false); assert_eq!(t.zoom.get(), 1_000_000.0);
+        // the map: a guided place 80 m away, later 3 km away
+        let mut s = state(&[(dlat(80.0), 0.0, "near"), (dlat(3000.0), 0.0, "far")]);
+        s.smooth = false; s.zoom_auto = true;
+        let t0 = Instant::now(); let at = |x: f64| t0 + std::time::Duration::from_secs_f64(x);
+        s.feed_at(&st(0.0, 0.0, 0.0), HAS_LAT_LONG, t0, true);
+        let ids: Vec<u64> = s.list.items.iter().map(|w| w.id).collect();
+        s.guide = Some(ids[0]);
+        let m = model_at(&tr(), &s, true, false, at(0.0)).unwrap(); assert_eq!(m["range"], 100.0); assert!(!m["labels"][1].as_str().unwrap().contains("MANUAL"));
+        s.trail.zoom_hand(true); s.zoom_auto = false;
+        model_at(&tr(), &s, true, false, at(0.1)).unwrap();
+        let m = model_at(&tr(), &s, true, false, at(6.0)).unwrap();
+        assert_eq!((m["range"].as_f64(), m["labels"][1].as_str()), (Some(200.0), Some("RANGE 200 m · MANUAL")), "one step out, and it says so");
+        assert!(m.get("gedge").is_none());
+        s.guide = Some(ids[1]);
+        for k in 0..40 { model_at(&tr(), &s, true, false, at(7.0 + k as f64 * 0.25)).unwrap(); }
+        let m = model_at(&tr(), &s, true, false, at(20.0)).unwrap();
+        assert_eq!((m["range"].as_f64(), m["gedge"].as_bool()), (Some(200.0), Some(true)), "a far guided place waits at the ring, the map does not follow it");
+        assert_eq!(m["gd"][3], "3.00 km", "its real distance is said");
+        s.zoom_auto = true; s.trail.zoom_free();
+        model_at(&tr(), &s, true, false, at(21.0)).unwrap();
+        assert_eq!(model_at(&tr(), &s, true, false, at(28.0)).unwrap()["range"], 5000.0, "on again: its own range, no wait");
+        // by hand from the start, before any range was known: the first range is the one Auto Zoom would take, then it stays
+        let u = Trail::default(); assert_eq!(u.zoom.get(), 0.0);
+    }
+
+    /// The two words under the map never run into each other (the window is 300 wide, the letters 10.5), by hand and with the longest range.
+    #[test]
+    fn the_words_under_the_map_have_room() {
+        for code in ["en", "de", "fr", "es", "ru", "pt-br"] {
+            let t = I18n::new(code);
+            let r = format!("{} · {}", tx(&t, "wp.map.range", &[("d", "500 km".into())]), tx(&t, "wp.map.hand", &[]));
+            for k in ["wp.map.head", "wp.map.north"] {
+                let sum: f64 = [tx(&t, k, &[]), r.clone()].iter().map(|s| crate::hud::font::measure(s, 10.5, true, false)).sum();
+                assert!(sum < 292.0, "{code} {k}: {sum}");
+            }
+        }
     }
 
     #[test]

@@ -18,6 +18,8 @@ fn on_circle(cx: f64, cy: f64, r: f64, deg: f64) -> (f64, f64) { let a = deg.to_
 
 const ARROW: [(f64, f64); 7] = [(0.0, -80.0), (15.0, -47.0), (5.0, -52.0), (5.0, -27.0), (-5.0, -27.0), (-5.0, -52.0), (-15.0, -47.0)];
 const GREEN: &str = "#3ddc84";
+/// A place of a survey that is not scanned yet.
+const TODO_COL: &str = "#ff5d5d";
 const RED: &str = "#ff4d5e";
 const AMBER: &str = "#ffb000";
 
@@ -145,6 +147,10 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
     // the places' rings and shapes (waypoints/lines.rs): thin, under the N, a site, the trail, the places and YOU
     g_lines(cv, m.get("sh"), &c, (cx, cc), pr, k, (0.75, 1.3 * s));
     g_lines(cv, m.get("rg"), &c, (cx, cc), pr, k, (0.6, 1.2 * s));
+    // a survey (waypoints/scan.rs): still to do red, scanned green, the next one bright
+    g_lines_in(cv, m.get("sr"), (&c.faint, TODO_COL), (cx, cc), pr, k, (0.55, 1.0 * s));
+    g_lines_in(cv, m.get("sg"), (&c.faint, GREEN), (cx, cc), pr, k, (0.9, 1.6 * s));
+    g_lines_in(cv, m.get("sn"), (&c.faint, "#ffffff"), (cx, cc), pr, k, (1.0, 1.8 * s));
     // north
     let north = num_of(m, "north");
     let (n1, n2) = (on_circle(cx, cc, pr, north), on_circle(cx, cc, pr - 13.0 * s, north));
@@ -173,6 +179,14 @@ pub fn g_wpmap(cv: &mut Canvas, m: &Value, x: f64, y: f64, s: f64, col: &str) {
         let Some(p) = at(u) else { continue };
         if u.get(2).and_then(Value::as_i64) == Some(1) { guide = Some(p); continue; }
         cv.poly(turned(&DIA, 0.0, p.0, p.1, 0.85 * s), "", &c.dim, 1.2 * s, false);
+    }
+    // where to scan: a number each, the next one in a circle
+    for u in m.get("st").and_then(Value::as_array).into_iter().flatten() {
+        let Some(p) = at(u) else { continue };
+        let next = u.get(3).and_then(Value::as_i64) == Some(1);
+        let tone: &str = if next { "#ffffff" } else { TODO_COL };
+        if next { cv.poly(ring_at(p, 9.0 * s, 24), "", tone, 2.0 * s, false); }
+        if let Some(n) = u.get(2).and_then(Value::as_i64) { cv.g_text(p.0, p.1, &n.to_string(), 10.0 * s, tone, &c.glow, true, "center", 0.0, false); }
     }
     // where the rigs go: a numbered circle each, the nearest one bright (waypoints/lines.rs, `rigs`)
     for u in m.get("rigs").and_then(Value::as_array).into_iter().flatten() {
@@ -349,13 +363,15 @@ fn g_site(cv: &mut Canvas, site: &Value, c: &super::pieces::Colours, (cx, cc): (
 const MARK_COL: &str = "#4fd0e6";
 /// Lines of waypoints/lines.rs: [flags, x, y, x, y ...] each (1 = closed, 2 = the guided place's, a little brighter), cut at the map's edge again here so
 /// that the window can never grow for one. `ink`: how strong the colour is, and how wide the line.
-fn g_lines(cv: &mut Canvas, rows: Option<&Value>, c: &super::pieces::Colours, (cx, cc): (f64, f64), pr: f64, k: f64, ink: (f64, f64)) {
+fn g_lines(cv: &mut Canvas, rows: Option<&Value>, c: &super::pieces::Colours, at: (f64, f64), pr: f64, k: f64, ink: (f64, f64)) { g_lines_in(cv, rows, (&c.faint, MARK_COL), at, pr, k, ink) }
+/// ... in a colour of their own.
+fn g_lines_in(cv: &mut Canvas, rows: Option<&Value>, tone: (&str, &str), (cx, cc): (f64, f64), pr: f64, k: f64, ink: (f64, f64)) {
     let wide = round(ink.1).max(1) as f64; // (g_line's own rounding, so a whole ring and a cut one are equally thick)
     for row in rows.and_then(Value::as_array).into_iter().flatten() {
         let Some(a) = row.as_array() else { continue };
         let flags = a.first().and_then(Value::as_i64).unwrap_or(0);
         let p: Vec<(f64, f64)> = a.get(1..).unwrap_or(&[]).chunks_exact(2).filter_map(|q| Some((cx + q[0].as_f64()? * k, cc - q[1].as_f64()? * k))).filter(|q| q.0.is_finite() && q.1.is_finite()).collect();
-        let col = mix(&c.faint, MARK_COL, if flags & 2 != 0 { 1.0 } else { ink.0 });
+        let col = mix(tone.0, tone.1, if flags & 2 != 0 { 1.0 } else { ink.0 });
         if flags & 1 != 0 && p.len() >= 3 && p.iter().all(|q| (q.0 - cx).hypot(q.1 - cc) <= pr) {
             cv.poly(p.iter().flat_map(|q| [q.0, q.1]).collect(), "", &col, wide, false);
             continue;
@@ -636,6 +652,10 @@ mod tests {
         p.x.shape = Shape::make(By::Driven, &small, Some(R));
         p.x.spots = Some(crate::waypoints::place::Spots { d: 80.0, pts: (0..4).map(|i| off(mid, 20.0 + i as f64 * 90.0, 60.0)).collect() });
         scenes.push(("rigs", make(vec![p], off(off(mid, 110.0, 60.0), 200.0, 9.0), 25.0, true)));
+        // a survey: the middle and two more scanned, the route shown, YOU at the last one
+        let mut p = place(mid, "Location 4", Some(5_000.0));
+        p.x.scans = Some(crate::waypoints::scan::Scans { on: true, route: true, pts: vec![mid, off(mid, 90.0, 3_600.0), off(mid, 130.0, 3_500.0)] });
+        scenes.push(("survey", make(vec![p], off(mid, 130.0, 3_500.0), 25.0, true)));
         for scale in [1.0, 1.5, 2.0] {
             let s = crate::hud::pieces::scale(h, scale);
             let mut canvas = tiny_skia::Pixmap::new((510.0 * scale) as u32 * scenes.len() as u32, (690.0 * scale) as u32).unwrap();

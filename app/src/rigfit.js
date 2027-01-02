@@ -40,10 +40,10 @@
     return { pts: best || [], len: isFinite(bl) ? bl : 0 };
   }
 
-  /** P: the area's corners in metres [[x, y] ...]. o: { d, want (answers, 5), ms (time it may take, 700), from: [x, y] or null }.
+  /** P: the area's corners in metres [[x, y] ...]. o: { d, want (answers, 5), ms (time it may take, 700), from: [x, y] or null, need: stop as soon as this many were found }.
    *  { n, most, sets: [{ pts: in driving order, gap: the smallest distance, len: the way }] } */
   function fit(P, o) {
-    var d = o.d, want = o.want || 5, t0 = Date.now(), ms = o.ms || 700, R = rnd(Math.round(area(P)) + P.length * 131), best = [], n = 0;
+    var d = o.d, want = o.want || 5, t0 = Date.now(), ms = o.ms || 700, R = rnd(Math.round(area(P)) + P.length * 131), best = [], n = 0, need = o.need || Infinity;
     if (P.length < 3 || !(d > 0)) return { n: 0, most: 0, sets: [] };
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
     var most = bound(P, d), full = area(P) / (d * d * .866) > MOST, late = function (f) { return Date.now() - t0 > ms * f; };
@@ -60,7 +60,7 @@
     // 1. an even pattern in every direction
     var step = full ? 15 : 5, parts = full ? 3 : 6, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, far = Math.hypot(x1 - x0, y1 - y0) / 2 + d, k = d * 1.0000001, rows = Math.ceil(far / (k * .8660254)), cols = Math.ceil(far / k) + 1;
     if (rows * cols > 40000) return { n: 0, most: most, sets: [], big: true };
-    for (var a = 0; a < 60 && !late(.35); a += step) for (var u = 0; u < parts; u++) for (var w = 0; w < parts; w++) {
+    for (var a = 0; a < 60 && n < need && !late(.35); a += step) for (var u = 0; u < parts; u++) for (var w = 0; w < parts; w++) {
       var c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180), v = [];
       for (var i = -rows; i <= rows; i++) for (var j = -cols; j <= cols; j++) { var X = (j + (i & 1) / 2 + u / parts) * k, Y = (i + w / parts) * k * .8660254, x = cx + X * c - Y * s, y = cy + X * s + Y * c; if (inside(P, x, y)) v.push([x, y]); }
       keep(v);
@@ -84,8 +84,8 @@
     if (!n) keep([spot()]);
     if (!full) {
       var fails = 0;
-      while (n < most && n < MOST && !late(.75) && fails < 400) { var r = push(n + 1, R() < .5 && best.length ? best[Math.floor(R() * best.length)] : null); if (r) { keep(r); fails = 0; } else fails++; }
-      for (i = 0; i < 300 && best.length < 24 && !late(1); i++) { r = push(n, null); if (r) keep(r); }
+      while (n < most && n < need && n < MOST && !late(.75) && fails < 400) { var r = push(n + 1, R() < .5 && best.length ? best[Math.floor(R() * best.length)] : null); if (r) { keep(r); fails = 0; } else fails++; }
+      for (i = 0; i < 300 && best.length < 24 && need === Infinity && !late(1); i++) { r = push(n, null); if (r) keep(r); }
     }
     var sets = best.map(function (v) { var t = tour(v, o.from || null); return { pts: t.pts, gap: v.length > 1 ? gap(v) : 0, len: t.len }; });
     // the shortest way first, then the ones that differ most from those already chosen
@@ -95,6 +95,16 @@
     return { n: n, most: most, sets: out };
   }
 
+  /** How far apart can `n` rigs stand in this area at the most? Found by trying, in small steps, so that a page stays awake: call next() until it answers { gap, then } (null: not yet).
+   *  gap: metres, the largest distance that was found (not a proof), then: { n, d } how many stand at the next whole metre. g0: a distance at which n of them stand already. */
+  function room(P, n, g0) {
+    var lo = g0, hi = g0 * 2.6, k = 0; while (hi > lo + 1 && bound(P, hi) < n) hi = Math.max(lo + 1, hi - g0 * .02);
+    return function () {
+      if (k++ > 13 || hi - lo < .15) { var d = Math.floor(lo + .1) + 1, r = fit(P, { d: d, want: 1, ms: 120 }); return { gap: lo, then: { n: Math.min(r.n, n), d: d } }; }
+      var m = (lo + hi) / 2, t = fit(P, { d: m, want: 1, ms: 120, need: n }); if (t.n >= n) lo = Math.max(m, t.sets.reduce(function (a, s) { return Math.max(a, s.gap); }, 0)); else hi = m; if (hi < lo) hi = lo; return null;
+    };
+  }
+
   /** the ground round `c` [lat, lon] as a flat sheet in metres (an area is at most a few kilometres), and back */
   function sheet(c, R) { var q = Math.PI / 180 * R, k = Math.cos(c[0] * Math.PI / 180) || 1e-9; return { to: function (p) { return [(((p[1] - c[1] + 540) % 360) - 180) * q * k, (p[0] - c[0]) * q]; }, back: function (p) { return [c[0] + p[1] / q, ((c[1] + p[0] / (q * k) + 540) % 360) - 180]; } }; }
   /** the same for an area on a body: pts [[lat, lon] ...], R metres. The sets hold `at`: [[lat, lon] ...] too */
@@ -102,6 +112,6 @@
     var s = sheet(pts[0], R), r = fit(pts.map(s.to), Object.assign({}, o, { from: o.from ? s.to(o.from) : null }));
     r.sets.forEach(function (x) { x.at = x.pts.map(s.back); }); return r;
   }
-  var api = { fit: fit, onBody: onBody, bound: bound, area: area, inside: inside, gap: gap, sheet: sheet };
+  var api = { fit: fit, room: room, onBody: onBody, bound: bound, area: area, inside: inside, gap: gap, sheet: sheet };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else window.GVRigFit = api;
 })();

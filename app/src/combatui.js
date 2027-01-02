@@ -563,6 +563,8 @@
       c.appendChild(row(tr("wp.orient"), dir, tr("wp.orient.d"), "tip.wp.orient"));
       // Smooth Motion: between the game's readings the compass and the map move on by an estimate (off: only what the game wrote)
       c.appendChild(row(tr("wp.smooth"), sw(function () { return info.waypoints_smooth !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "smooth", value: n ? 1 : 0 }); }), tr("wp.smooth.d"), "tip.wp.smooth"));
+      // Auto Zoom: the in-game map chooses how far it reaches (off: the player, with the zoom keys, which turn it off by themselves)
+      c.appendChild(row(tr("wp.zoom"), sw(function () { return info.waypoints_zoom_auto !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "zoom", value: n ? 1 : 0 }); }), tr("wp.zoom.d"), "tip.wp.zoom"));
       // Online Name Suggestions: the System and Body boxes of the page also ask gravitasmap.com (the typed letters, or the system name, nothing else)
       c.appendChild(row(tr("wp.online"), sw(function () { return info.waypoints_online !== false; }, function (n) { if (invoke) invoke("wp_setting", { key: "online", value: n ? 1 : 0 }); }), tr("wp.online.d"), "tip.wp.online"));
     },

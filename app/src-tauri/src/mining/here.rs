@@ -10,11 +10,19 @@ const FILES: usize = 3;
 /// A Journal bigger than this is read from here before its end.
 const MOST: u64 = 64 << 20;
 const RINGS: usize = 400;
-const EVENTS: [&str; 12] = ["Commander", "Powerplay", "PowerplayJoin", "PowerplayDefect", "PowerplayLeave", "Location", "FSDJump", "CarrierJump", "Scan", "SAASignalsFound", "FSSBodySignals", "ApproachBody"];
+const EVENTS: [&str; 16] = ["Docked", "Undocked", "MarketSell", "PowerplayMerits", "Commander", "Powerplay", "PowerplayJoin", "PowerplayDefect", "PowerplayLeave", "Location", "FSDJump", "CarrierJump", "Scan", "SAASignalsFound", "FSSBodySignals", "ApproachBody"];
 
 #[derive(Default)]
 pub struct Here { path: Option<PathBuf>, at: u64, who: String, power: String, sys: Value, body: String, bodies: Map<String, Value>, rings: Map<String, Value>, /// the galactic averages of the game's Market.json {code: credits}, and when that file was written
-    means: Map<String, Value>, market: Option<std::time::SystemTime>, rev: u64 }
+    means: Map<String, Value>, market: Option<std::time::SystemTime>,
+    /// the station the ship stands at {id, name}, the last sale {code, id, n, price, t, ms, merits} and the ship's hold {code: tonnes} of the game's Cargo.json
+    dock: Value, sale: Value, hold: Map<String, Value>, cargo: Option<std::time::SystemTime>, rev: u64 }
+
+/// The merits of a sale stand in the Journal 1 to 9 seconds after it. A later line belongs to something else.
+const MERITS_MS: i64 = 12_000;
+fn ms(t: &str) -> i64 { crate::bgs::timeutil::parse_iso(t).unwrap_or(0) * 1000 }
+/// Can a sale of this much money have given these merits? About one for 1,330 cr at the most known, with a wide margin: what is far off was for something else.
+fn of_sale(merits: f64, money: f64) -> bool { money > 0.0 && (0.00005..0.005).contains(&(merits / money)) }
 
 fn s(v: &Value, k: &str) -> String { v.get(k).and_then(Value::as_str).unwrap_or("").to_string() }
 /// "eRingClass_MetalRich", "eRingClass_Metalic" (the game's spelling) as Spansh writes them
@@ -35,16 +43,26 @@ impl Here {
     pub fn take(&mut self, v: &Value) {
         let (e, t) = (s(v, "event"), s(v, "timestamp"));
         match e.as_str() {
-            "Commander" => { let n = s(v, "Name"); if n != self.who { let (p, a) = (self.path.take(), self.at); *self = Here { path: p, at: a, who: n, rev: self.rev, means: std::mem::take(&mut self.means), market: self.market, ..Here::default() }; } }
+            "Commander" => { let n = s(v, "Name"); if n != self.who { let (p, a) = (self.path.take(), self.at); *self = Here { path: p, at: a, who: n, rev: self.rev, means: std::mem::take(&mut self.means), market: self.market, hold: std::mem::take(&mut self.hold), cargo: self.cargo, ..Here::default() }; } }
             "Powerplay" | "PowerplayJoin" => self.power = s(v, "Power"),
             "PowerplayDefect" => self.power = s(v, "ToPower"),
             "PowerplayLeave" => self.power.clear(),
             "Location" | "FSDJump" | "CarrierJump" => {
                 let id = v.get("SystemAddress").and_then(Value::as_u64).unwrap_or(0);
+                if e != "Location" || v["Docked"] != json!(true) { self.dock = Value::Null; } else { self.dock = json!({"id": v["MarketID"], "name": s(v, "StationName")}); }
                 if self.sys["id"] != json!(id) { self.bodies.clear(); self.body.clear(); }
                 let p = v.get("StarPos").and_then(Value::as_array).cloned().unwrap_or_default();
                 let at = |i: usize| p.get(i).cloned().unwrap_or(Value::Null);
                 self.sys = json!({"name": s(v, "StarSystem"), "id": id, "x": at(0), "y": at(1), "z": at(2), "t": t, "power": v.get("ControllingPower"), "state": v.get("PowerplayState"), "powers": v.get("Powers"), "population": v.get("Population")});
+            }
+            "Docked" => self.dock = json!({"id": v["MarketID"], "name": s(v, "StationName")}),
+            "Undocked" => self.dock = Value::Null,
+            "MarketSell" => self.sale = json!({"code": code(&s(v, "Type")).to_lowercase(), "id": v["MarketID"], "n": v["Count"], "price": v["SellPrice"], "ms": ms(&t), "merits": null}),
+            "PowerplayMerits" => {
+                let (n, p, at) = (self.sale["n"].as_f64().unwrap_or(0.0), self.sale["price"].as_f64().unwrap_or(0.0), self.sale["ms"].as_i64().unwrap_or(0));
+                let g = v["MeritsGained"].as_f64().unwrap_or(0.0);
+                if !self.sale["merits"].is_null() || !(0..=MERITS_MS).contains(&(ms(&t) - at)) || !of_sale(g, n * p) { return; }
+                self.sale["merits"] = v["MeritsGained"].clone();
             }
             "ApproachBody" => self.body = s(v, "Body"),
             "Scan" => {
@@ -113,9 +131,26 @@ impl Here {
         self.rev += 1;
     }
 
+    /// What the ship has on board, from the game's Cargo.json (written by the game at every change). The Rhino writes the same file for its own hold: that one is passed over. Read only.
+    fn cargo(&mut self, folder: &Path) {
+        let p = folder.join("Cargo.json");
+        let Ok(m) = std::fs::metadata(&p) else { return };
+        let t = m.modified().ok();
+        if t == self.cargo || m.len() > 1 << 20 { return; }
+        let Some(v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return }; // (half written: the next look has it)
+        self.cargo = t;
+        if v["Vessel"] != json!("Ship") { return; }
+        let mut h: Map<String, Value> = Map::new();
+        for i in v["Inventory"].as_array().into_iter().flatten() {
+            if let (Some(n), Some(c)) = (i["Name"].as_str(), i["Count"].as_u64()) { let k = code(n).to_lowercase(); if k != "drones" { let was = h.get(&k).and_then(Value::as_u64).unwrap_or(0); h.insert(k, json!(was + c)); } }
+        }
+        if h != self.hold { self.hold = h; self.rev += 1; }
+    }
+
     /// A look at the folder: the newest Journals at first, then only what was added.
     pub fn look(&mut self, folder: &Path) {
         self.prices(folder);
+        self.cargo(folder);
         let all = crate::journal::journal_files(folder);
         let from = match &self.path { Some(p) => all.iter().position(|x| x == p), None => None }.unwrap_or(all.len().saturating_sub(FILES));
         for p in &all[from..] { if self.path.as_ref() != Some(p) { self.path = Some(p.clone()); self.at = 0; } self.read(p); }
@@ -124,6 +159,6 @@ impl Here {
     /// `rev`: the answer the page has. Nothing new: only that is said.
     pub fn json(&self, rev: u64) -> Value {
         if rev == self.rev && rev > 0 { return json!({"rev": rev, "same": true}); }
-        json!({"rev": self.rev, "means": self.means, "cmdr": !self.who.is_empty(), "power": self.power, "sys": self.sys, "body": self.body, "bodies": self.bodies.values().collect::<Vec<_>>(), "rings": self.rings.values().collect::<Vec<_>>()})
+        json!({"rev": self.rev, "means": self.means, "cmdr": !self.who.is_empty(), "power": self.power, "sys": self.sys, "dock": self.dock, "sale": self.sale, "hold": self.hold, "body": self.body, "bodies": self.bodies.values().collect::<Vec<_>>(), "rings": self.rings.values().collect::<Vec<_>>()})
     }
 }

@@ -20,6 +20,7 @@ pub mod map;
 pub mod names;
 pub mod pink;
 pub mod place;
+pub mod scan;
 pub mod shape;
 pub mod site;
 pub mod trace;
@@ -117,6 +118,8 @@ pub struct State {
     /// the height the windows use, moved on between readings like the position (alt.rs)
     alt_est: alt::AltEst,
     pub smooth: bool,
+    /// Auto Zoom of the in-game map (map.rs ZOOM_AUTO)
+    pub zoom_auto: bool,
     pub system: String,
     pub system_addr: u64,
     pub guide: Option<u64>,
@@ -142,13 +145,15 @@ pub struct State {
     gone: Option<shape::Edge>,
     /// the tonnes that are being mined (digs.rs)
     digs: digs::Digs,
+    /// the survey of a mining location (scan.rs): its route of the last look, the last answer, the button
+    pub scan: scan::Live,
 }
 
 fn same(a: &str, b: &str) -> bool { let (a, b) = (a.trim(), b.trim()); !a.is_empty() && a.eq_ignore_ascii_case(b) }
 
 impl State {
     pub fn new(dir: Option<PathBuf>, list: List) -> State {
-        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, edge: None, gone: None, digs: digs::Digs::default(), rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
+        State { dir, list, fix: Fix::default(), raw: Fix::default(), est: est::Est::default(), alt_est: alt::AltEst::default(), smooth: SMOOTH_ON.load(Ordering::Relaxed), zoom_auto: map::ZOOM_AUTO.load(Ordering::Relaxed), system: String::new(), system_addr: 0, guide: None, cleared_for: None, last_scope: None, steps: VecDeque::new(), last_change: None, trail: map::Trail::default(), ship: None, edge: None, gone: None, digs: digs::Digs::default(), scan: scan::Live::default(), rev: 1, auto: AUTO_ON.load(Ordering::Relaxed), rows: 5 }
     }
 
     pub fn scope(&self) -> Option<Scope> {
@@ -575,7 +580,7 @@ impl State {
             "body": f.body, "lat": f.pos.map(|p| p.0), "lon": f.pos.map(|p| p.1), "heading": f.heading, "alt": f.alt, "fly": self.flying(), "radius": f.radius,
             "here": sc.as_ref().is_some_and(|s| s.here), "scope": sc.as_ref().map(|s| s.body.clone()), "guide": self.guide, "step": self.step_m(),
             "orient": if map::HEADING_UP.load(Ordering::Relaxed) { "heading" } else { "north" }, "trail_on": map::TRAIL_ON.load(Ordering::Relaxed), "trail": [self.trail.epoch, self.trail.seq],
-            "smooth": self.smooth, "age": self.reading_age(Instant::now()), "raw": self.raw.pos.map(|p| json!([p.0, p.1, self.raw.heading])),
+            "zoom_auto": self.zoom_auto, "smooth": self.smooth, "age": self.reading_age(Instant::now()), "raw": self.raw.pos.map(|p| json!([p.0, p.1, self.raw.heading])),
             // the parked ship (memory only, never written): latitude, longitude, where its nose points (null: not known) and the body it stands on
             "edge": self.edge.as_ref().map(shape::Edge::to_json),
             "ship": self.ship.as_ref().map(|sh| json!([sh.pos.0, sh.pos.1, sh.heading, sh.body])),
@@ -620,6 +625,15 @@ pub fn set_trail(on: bool) { map::TRAIL_ON.store(on, Ordering::Relaxed); bump();
 pub fn set_online(on: bool) { names::ONLINE_ON.store(on, Ordering::Relaxed); }
 /// Smooth Motion (the setting `waypoints_smooth`).
 pub fn set_smooth(on: bool) { SMOOTH_ON.store(on, Ordering::Relaxed); with(|s| s.set_smooth(on)); }
+/// Auto Zoom of the in-game map: GRAVITAS chooses how far it reaches (true), or the player with the zoom keys.
+pub fn set_zoom_auto(on: bool) { map::ZOOM_AUTO.store(on, Ordering::Relaxed); with(|s| { if s.zoom_auto != on { s.zoom_auto = on; if on { s.trail.zoom_free(); } } bump(); }); }
+/// ... and kept in the settings (the switch on the page, and the keys).
+pub fn save_zoom_auto(on: bool) { set_zoom_auto(on); crate::store::set(&[("waypoints_zoom_auto", json!(on))]); }
+/// A zoom key: -1 one step nearer, 1 one step farther, 0 Auto Zoom on or off. Only while the map has a place to show.
+pub fn zoom_key(dir: i8) {
+    let Some(was) = with(|s| { let a = s.zoom_auto; if s.fix.pos.is_none() { return None; } if dir != 0 { s.trail.zoom_hand(dir > 0); } Some(a) }).flatten() else { return };
+    if dir == 0 { save_zoom_auto(!was); } else if was { save_zoom_auto(false); } else { bump(); }
+}
 pub fn set_auto(on: bool) { AUTO_ON.store(on, Ordering::Relaxed); with(|s| { s.auto = on; bump(); }); }
 /// The map turns with the nose (true) or keeps north up (false).
 pub fn set_orient(heading_up: bool) { map::HEADING_UP.store(heading_up, Ordering::Relaxed); bump(); }
@@ -677,12 +691,30 @@ pub fn use_here(id: u64) -> Result<Value, String> { with(|s| s.use_here(id).map(
 pub fn set_field(id: u64, field: &str, value: &str) -> Result<Value, String> {
     with(|s| {
         s.list.set_field(id, field, value)?;
+        if field == "scan_on" && s.list.find(id).is_some_and(|w| w.x.scans.as_ref().is_some_and(|x| x.on)) { s.scan_only(id); }
         s.size_for(id);
         s.changed();
         s.follow_scope();
         Ok(s.list.find(id).map(Wp::to_json).unwrap_or(Value::Null))
     }).unwrap_or_else(|| Err("not ready".into()))
 }
+/// A survey (scan.rs), from the page: "here" (Scanned Here), "back" (Take Back Last Scan). Answers what came of it: "added", "again", "outside", "back", "nothing".
+pub fn scan_job(id: u64, job: &str) -> Result<Value, String> {
+    with(|s| {
+        let r = match job { "here" => s.scan_here(Some(id), Instant::now())?, "back" => s.scan_back(Some(id), Instant::now()), _ => return Err("no such step".to_string()) };
+        Ok(json!(match r { scan::Said::Added(_) => "added", scan::Said::Again => "again", scan::Said::Outside => "outside", scan::Said::Back(_) => "back", scan::Said::Nothing => "nothing" }))
+    }).unwrap_or_else(|| Err("not ready".into()))
+}
+/// What the page draws of a survey: how much is scanned, where next, how far the scanner sees and how big a route may be.
+pub fn scan_view(id: u64) -> Value {
+    with(|s| { let w = s.list.find(id)?; w.x.scans.as_ref()?; let p = s.scan_plan(w); Some(json!({"id": id, "pct": p.pct, "next": shape::pts_json(&p.next), "r": scan::SCAN_M, "most": scan::ROUTE_M})) }).flatten().unwrap_or(Value::Null)
+}
+/// The two keys: a scan right here, and the last one taken back.
+pub fn scan_key(back: bool) { with(|s| { if back { s.scan_back(None, Instant::now()); } else { let _ = s.scan_here(None, Instant::now()); } bump(); }); }
+/// Is the fire button to be looked at now (live.rs)?
+pub fn scan_watched() -> bool { tracking() && with(|s| s.scan_watched()).unwrap_or(false) }
+/// The fire button, as it is now. True: a scan was added.
+pub fn scan_button(down: bool, ready: bool) -> bool { with(|s| s.scan_button(down, ready, Instant::now())).unwrap_or(false) }
 /// A place with everything it holds (State::add_place has the names of the fields). The Mining page and the map's Add use this.
 pub fn add_place(v: &Value) -> Result<Value, String> { with(|s| s.add_place(v).map(|w| w.to_json())).unwrap_or_else(|| Err("not ready".into())) }
 /// This many of the newest screenshots are looked at for the pink line.

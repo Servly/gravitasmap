@@ -11,6 +11,9 @@
     if ((m = /^Numpad(\d)$/.exec(c))) return "Num" + m[1];
     if (c === "NumpadAdd") return "NumAdd";
     if (c === "NumpadSubtract") return "NumSub";
+    if (c === "NumpadMultiply") return "NumMul";
+    if (c === "NumpadDivide") return "NumDiv";
+    if (c === "NumpadDecimal") return "NumDec";
     if ((m = /^Key([A-Z])$/.exec(c))) return m[1];
     if ((m = /^Digit(\d)$/.exec(c))) return m[1];
     return "";

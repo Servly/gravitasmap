@@ -1,5 +1,5 @@
 "use strict";
-// THE MINING PAGE (0.9.89): Surface, Laser and Core Mining. One press of a button asks (mine-ask.js), the answer is one sentence, the sphere and two short lists (mine-say.js,
+// THE MINING PAGE (0.9.89): Surface, Laser and Core Mining. One press of a button asks (mine-ask.js), the answer stands in lines (mine-answer.js), the sphere and two short lists (mine-say.js,
 // mine-sphere.js). Opening the page asks Spansh nothing. While it shows, the newest Journal is looked at every 3 seconds (mine_here): where you are, your power, a ring you
 // probed just now. When the page is left nothing runs.
 (function () {
@@ -7,7 +7,7 @@
   var C = window.GVMineCalc, S = window.GVMineSay, h = GVC.h, mk = h.mk, T = null, el = null, here = null, hereRev = 0, polling = 0, tick = 0;
   var POWERS = ["A. Lavigny-Duval", "Aisling Duval", "Archon Delaine", "Denton Patreus", "Edmund Mahon", "Felicia Winters", "Jerome Archer", "Li Yong-Rui", "Nakato Kaine", "Pranav Antal", "Yuri Grom", "Zemina Torval"];
   var KINDS = ["surface", "laser", "core"], REASONS = ["credits", "acquire", "reinforce", "undermine"], RANGES = [15, 30, 60, 100];
-  var F = { kind: "surface", reason: "credits", power: "", range: 30, least: 500, large: false, carriers: false, more: false };   // what the player chose last (kept)
+  var F = { kind: "surface", reason: "credits", power: "", range: 30, least: 500, large: false, carriers: false, more: false, tons: 0 };   // what the player chose last (kept)
   var form = { system: "", id: 0, typed: false, good: { surface: "", laser: "", core: "" } }, ans = {}, sel = {}, around = {}, sort = "best";
   try { var kept = JSON.parse(localStorage.getItem("gv_mine") || "{}"); Object.keys(F).forEach(function (k) { if (typeof kept[k] === typeof F[k]) F[k] = kept[k]; }); if (KINDS.indexOf(F.kind) < 0) F.kind = "surface"; if (REASONS.indexOf(F.reason) < 0) F.reason = "credits"; if (RANGES.indexOf(F.range) < 0) F.range = 30; } catch (e) { }
   function keep() { try { localStorage.setItem("gv_mine", JSON.stringify(F)); } catch (e) { } }
@@ -54,6 +54,9 @@
       var l = mk("div", "mn-f mn-swf"); l.appendChild(mk("small", null, tr(o[1]))); l.appendChild(b); el.opts.appendChild(l);
     });
 
+    // the tonnes on board: the game's own file says them, a number typed here goes before it
+    var to = mk("input", "txt"); to.type = "text"; to.inputMode = "numeric"; to.autocomplete = "off"; to.maxLength = 5; to.value = F.tons ? String(F.tons) : ""; to.placeholder = tr("mine.f.tons.auto"); to.setAttribute("aria-label", tr("mine.f.tons")); to.oninput = function () { F.tons = Math.min(99999, parseInt(to.value.replace(/\D/g, ""), 10) || 0); keep(); again(); }; el.opts.appendChild(field("tons", to));
+    el.sold = mk("div", "mn-soldbox"); root.appendChild(el.sold);
     el.out = mk("div", "mn-out"); root.appendChild(el.out);
     el.sphere = window.GVMineSphere({ pick: function (s) { sel[F.kind] = s.name; answer(); }, centre: centre });
     el.log = window.GVMineLog ? window.GVMineLog(root, { shows: shows, table: function () { return T; } }) : null;
@@ -67,6 +70,15 @@
     el.good.textContent = ""; option(el.good, "", tr("mine.best"));
     C.goods(T, F.kind).forEach(function (g) { option(el.good, g, g); });
     el.good.value = form.good[F.kind];
+  }
+  /** The tonnes of a good to sell: typed, or what the ship's hold has */
+  function tons(good) { return F.tons || (here && here.hold && good && T && here.hold[T.codeOf(good).toLowerCase()]) || 0; }
+  /** The same answers with other tonnes: worked out again, nothing is asked */
+  function again() { KINDS.forEach(function (k) { var a = ans[k]; if (a && !a.busy && !a.stopped && a.again && a.sys && a.good && a.rule && a.rule.ok) a.re(); }); if (el) answer(); }
+  var soldT = 0;
+  function sold() {
+    if (!el || !T) return; clearTimeout(soldT); var w = window.GVMineAnswer.sold(T, here, Date.now()); el.sold.textContent = ""; if (!w) return;
+    el.sold.appendChild(w); if (w.wait) soldT = setTimeout(function () { if (shows()) sold(); }, w.wait + 200);
   }
   function setSystem(n, id) { form.system = n || ""; form.id = id || 0; if (el && el.sys.value !== form.system) el.sys.value = form.system; }
 
@@ -105,7 +117,7 @@
     halt();                                                // (a new question ends one that still runs, an empty box too)
     if (!from) { ans[k] = { q: { dir: dir, reason: F.reason }, err: "name", busy: false, places: [], sales: [], notes: [] }; answer(); el.sys.focus(); return; }
     if (F.reason !== "credits" && !power() && dir !== "look") { ans[k] = { q: { dir: dir, reason: F.reason }, err: "power", busy: false, places: [], sales: [], notes: [] }; answer(); el.power.focus(); return; }
-    var q = { kind: k, dir: dir, reason: F.reason, power: power(), from: from, id: form.id, good: form.good[k], range: F.range, least: F.least, large: F.large, carriers: F.carriers };
+    var q = { kind: k, dir: dir, reason: F.reason, power: power(), from: from, id: form.id, good: form.good[k], range: F.range, least: F.least, large: F.large, carriers: F.carriers, tons: tons };
     delete sel[k];
     window.GVMineAsk.run(T, q, function () { return here; }, !!force, function (a) { ans[k] = a; if (a.sys && form.system === from && a.sys.name !== from) setSystem(a.sys.name, a.sys.id); state(); if (el && k === F.kind) answer(); });
   }
@@ -139,36 +151,21 @@
 
   function answer() {
     if (!el) return;
-    var a = A(), out = el.out, k = F.kind, foc = document.activeElement && out.contains(document.activeElement) ? document.activeElement.getAttribute("data-k") : null;
+    var a = A(), W = window.GVMineAnswer, out = el.out, k = F.kind, foc = document.activeElement && out.contains(document.activeElement) ? document.activeElement.getAttribute("data-k") : null;
     out.textContent = ""; if (!a) { out.appendChild(para("mine.start." + k, null, "mn-start")); return; }
     var c = h.card("", out), q = a.q, b = a.best || {}; c.classList.add("mn-ans"); c.setAttribute("aria-live", "polite"); c.setAttribute("aria-busy", String(!!a.busy));
     if (a.stopped) { c.appendChild(mk("p", "mn-say", tr("mine.stopped"))); var sa = mk("div", "mn-acts"); sa.appendChild(keyed(btn("again", "sm", function () { setSystem(q.from, q.id); form.typed = true; ask(q.dir); }), "again")); c.appendChild(sa); return; }
     if (a.err === "rule") c.appendChild(mk("p", "mn-say", tr("mine.why." + a.rule.why, { sys: a.sys.name, power: q.power })));
     else if (a.err && !((a.err === "down" || a.err === "newsys") && (b.place || b.sale || a.places.length))) c.appendChild(mk("p", "mn-say", tr("mine.err." + (ERR[a.err] ? a.err : "down"), { sys: q.from })));
     else if (q.dir === "look") c.appendChild(mk("p", "mn-say", a.busy ? tr("mine.busy") : tr("mine.look." + (k === "surface" ? "bodies" : "rings"), { sys: a.sys.name })));
-    else c.appendChild(S.sentence(a));
-    if (b.sale && b.sale.ls > C.FAR_LS) c.appendChild(para("mine.note.far", { st: b.sale.st.name, ls: S.ls(b.sale.ls) }, "warn"));
+    else if (W.can(a)) c.appendChild(W.lines(a, here)); else c.appendChild(S.sentence(a));
     if (b.place && a.err !== "rule") c.appendChild(mk("p", "mn-sure", S.sure(T, b.place)));
-    if (b.sale && b.sale.old) c.appendChild(para("mine.note.old", null, "warn"));
-    if (b.sale) {
-      // (the usual price beside it, a plain word when this one is far above it, and where to go when it is gone)
-      var good = (b.place && b.place.good) || a.good || q.good, us = good ? C.usual(T, good) : 0, hi = good ? C.high(T, good, b.sale.price) : 0;
-      if (hi) c.appendChild(para("mine.note.high", { n: S.num(us), x: hi.toLocaleString(h.lang(), { maximumFractionDigits: 1 }) }, "warn")); else if (us) c.appendChild(para("mine.note.usual", { n: S.num(us) }));
-      var next = (a.sales || []).filter(function (x) { return x.st !== b.sale.st && !x.old; }).slice(0, 3);
-      if (next.length) c.appendChild(para("mine.note.next", { list: next.map(function (x) { return x.st.name + " (" + x.sys.name + ") " + tr("mine.cr", { n: S.num(x.price) }); }).join(", ") }));
-    }
-    if ((a.compared || []).length) c.appendChild(para(a.busy ? "mine.cmp.busy" : a.compared.length > 1 ? "mine.cmp" : "mine.cmp.one", { list: a.compared.join(", ") }));
-    if (b.sale && b.sale.st.fc) c.appendChild(para("mine.note.fc"));
-    if (q.reason === "acquire" && b.sale && b.place) { c.appendChild(para("mine.note.merits", { n: S.num(C.merits(b.sale.price)) })); c.appendChild(para("mine.note.untested")); }
-    if ((q.reason === "reinforce" || q.reason === "undermine") && b.sale) c.appendChild(para("mine.note.other"));
+    if (q.dir !== "look") { var nx = W.next(a); if (nx) c.appendChild(nx); }
+    var al = W.goods(a, function (g) { if (a.show(g)) { delete sel[k]; answer(); } });
+    if (al) c.appendChild(al); else if ((a.compared || []).length) c.appendChild(para(a.busy ? "mine.cmp.busy" : a.compared.length > 1 ? "mine.cmp" : "mine.cmp.one", { list: a.compared.join(", ") }));
     (a.notes || []).forEach(function (n) { c.appendChild(para("mine.note." + n, null, "warn")); });
     if (a.power) nearest(c, a.power);
-    if (a.err !== "rule" && (b.place || b.sale)) {
-      var acts = mk("div", "mn-acts"), p = b.place, s = b.sale; c.appendChild(acts);
-      if (p) acts.appendChild(keyed(btn("go", "sm", function () { GVMineWp.go(p.sys.name, p.kind === "body" ? p.key : ""); }), "go"));
-      if (s && (!p || p.sys.name !== s.sys.name)) acts.appendChild(keyed(btn("gosell", "sm", function () { GVMineWp.go(s.sys.name, ""); }), "gosell"));
-      if (p && p.kind === "body") acts.appendChild(keyed(btn("wp", "sm", function (e) { wp(p, e.currentTarget); }), "wp"));
-    }
+    if (a.err !== "rule" && b.place && b.place.kind === "body") { var acts = mk("div", "mn-acts"); c.appendChild(acts); acts.appendChild(keyed(btn("wp", "sm", function (e) { wp(b.place, e.currentTarget); }), "wp")); }
     if (a.t) { var f = mk("p", "note mn-age", (a.old ? tr("mine.stale", { ago: S.ago(a.t) }) : tr("mine.asked", { ago: S.ago(a.t) })) + " "); if (a.old) f.classList.add("warn"); if (!a.busy) { var r = btn("again", "sm ghost", function () { ask(q.dir, true); }); f.appendChild(keyed(r, "again")); } c.appendChild(f); }
     if (a.sys && a.err !== "rule" && !(q.dir === "look" && k !== "surface")) lists(out, a);   // (what is in the rings of one system stands ring by ring below)
     if (a.power && a.err === "rule") map(out, a);
@@ -223,23 +220,26 @@
       if (!rows.length) return; var c = h.card(key, two), ul = mk("div", "mn-list"); c.appendChild(ul); rows.forEach(function (r) { ul.appendChild(r); });
       if (total > rows.length) c.appendChild(para("mine.more.n", { n: S.num(total - rows.length) })); return c;
     }
+    // (a row is a button, so its Copy stands beside it)
+    function row(r, name, k) { var w = mk("div", "mn-rw"); w.appendChild(r); w.appendChild(window.GVMineAnswer.copy(name, "", k)); return w; }
     function press(name, id) { return function () { sel[k] = sel[k] === name ? "" : name; answer(); }; }
     var pl = a.places.slice(); if (sort === "near") pl.sort(function (x, y) { return (C.dist(a.sys, x.sys) || 0) - (C.dist(a.sys, y.sys) || 0) || (x.ls || 0) - (y.ls || 0); });
     var look = a.q.dir === "look", max = look ? 40 : 12;
-    var c = list(look ? "mine.l.all" : "mine.l.mine", pl.slice(0, max).map(function (p, i) { var r = keyed(S.placeRow(p, a.sys, sel[k] === p.sys.name, look), "p" + i); if (look) r.querySelector("b").textContent = p.good + ": " + p.key; r.addEventListener("click", press(p.sys.name)); return r; }), pl.length);
+    var c = list(look ? "mine.l.all" : "mine.l.mine", pl.slice(0, max).map(function (p, i) { var r = keyed(S.placeRow(p, a.sys, sel[k] === p.sys.name, look), "p" + i); if (look) r.querySelector("b").textContent = p.good + ": " + p.key; r.addEventListener("click", press(p.sys.name)); return look ? r : row(r, p.sys.name, "pc" + i); }), pl.length);
     if (c && !look) said(c, "mine");
     if (c && pl.length > 1 && !look) { var o = mk("select", "sel mn-sort"); [["best", "mine.o.best"], ["near", "mine.o.near"]].forEach(function (x) { option(o, x[0], tr(x[1])); }); o.value = sort; h.tip(o, "tip.mine.sort"); o.setAttribute("aria-label", tr("mine.sort")); o.onchange = function () { sort = o.value; answer(); }; c.insertBefore(keyed(o, "sort"), c.children[1]); }
-    var d = look ? null : list("mine.l.sell", a.sales.slice(0, 12).map(function (s, i) { var r = keyed(S.saleRow(s, a.sys, a.q.reason === "acquire", sel[k] === s.sys.name), "s" + i); r.addEventListener("click", press(s.sys.name)); return r; }), a.sales.length); if (d) said(d, "sell");
+    var d = look ? null : list("mine.l.sell", a.sales.slice(0, 12).map(function (s, i) { var r = keyed(S.saleRow(s, a.sys, a.q.reason === "acquire", sel[k] === s.sys.name, a.tons ? a.tons(a.good) : 0), "s" + i); r.addEventListener("click", press(s.sys.name)); return row(r, s.sys.name, "sc" + i); }), a.sales.length); if (d) said(d, "sell");
     function said(c, side) { var t = S.seen(a, side); if (t) c.appendChild(mk("p", "note", t)); }
     if (!two.children.length) two.remove(); else if (!look) out.appendChild(para("mine.from", { sys: a.sys.name }, "mn-start"));
   }
 
   // ---- the newest Journal, while the page shows ----
+  var hold;
   function look() {
     if (polling || !shows()) return; polling = Date.now();
     call("mine_here", { rev: hereRev }).then(function (r) {
       polling = 0; if (!r || r.same) return;
-      var first = !here, was = here && here.power; here = r; hereRev = r.rev; C.means(r.means);
+      var first = !here, was = here && here.power; here = r; hereRev = r.rev; C.means(r.means); if (JSON.stringify(r.hold) !== hold) { hold = JSON.stringify(r.hold); if (!F.tons) again(); } sold();
       if (!form.typed && r.sys && r.sys.name && r.sys.name !== form.system) { setSystem(r.sys.name, r.sys.id); }
       var ch = false; KINDS.forEach(function (k) { var a = ans[k]; if (a && a.sys && !a.stopped && C.live(a.sys, (a.rows || []).map(function (x) { return x.body; }), r)) { ch = ch || k === F.kind; if (a.q.dir === "look") a.places = C.placesIn(T, k, a.sys, a.sys.bodies, ""); else if (a.again && a.rule && a.rule.ok && a.good) a.again(); } });
       if (first || was !== r.power) draw(); else { state(); el.me.disabled = !(r.sys && r.sys.name); if (ch) answer(); }

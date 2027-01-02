@@ -69,7 +69,9 @@ impl Store {
 
     fn write(&self, p: &Path, v: &Value) -> bool {
         let _ = std::fs::create_dir_all(&self.dir);
-        let ok = serde_json::to_string(v).map(|t| crate::store::write_atomic(p, &t)).unwrap_or(false);
+        let Ok(t) = serde_json::to_string(v) else { return false };
+        // another program can hold a new file for a moment, then the rename fails: a few more tries, 0.4 s at most
+        let ok = [0, 30, 120, 250].iter().any(|ms| { if *ms > 0 { std::thread::sleep(std::time::Duration::from_millis(*ms)); } crate::store::write_atomic(p, &t) });
         if ok { crate::store::mirror(p); }
         ok
     }
@@ -297,3 +299,26 @@ pub fn check_rows(rows: &[StoredRow]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(all(test, windows))]
+mod held {
+    use super::*;
+    #[test]
+    fn a_file_held_for_a_moment_is_still_saved_and_one_held_for_good_is_not() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("gv-bgs-held-{}", std::process::id()));
+        let st = Store::at(d.join("bgs")).unwrap();
+        let p = st.snap_path("x");
+        std::fs::create_dir_all(&st.dir).unwrap(); std::fs::write(&p, "{}").unwrap();
+        let hold = || std::fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
+        let h = hold();
+        let t = std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(90)); drop(h); });
+        assert!(st.write(&p, &json!({"a": 1})));
+        t.join().unwrap();
+        assert!(std::fs::read_to_string(&p).unwrap().contains("\"a\""));
+        let h = hold();
+        assert!(!st.write(&p, &json!({"a": 2})));
+        drop(h);
+        assert!(std::fs::read_to_string(&p).unwrap().contains("1"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

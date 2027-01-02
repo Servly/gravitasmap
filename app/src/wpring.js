@@ -125,12 +125,29 @@
     }
     g.restore();
   }
+  /** the pairs of rigs that stand next to each other (no third one in the circle between them): [i, j, metres], worked out once */
+  function pairs(s, R) {
+    if (s._nb && s._nbR === R) return s._nb;
+    var v = s.pts.map(function (p) { return vec(p[0], p[1]); }), n = v.length, D = v.map(function (a) { return v.map(function (b) { return angle(a, b) * R; }); }), l = [], i, j, k;
+    for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) { var q = D[i][j] * D[i][j]; for (k = 0; k < n; k++) if (k !== i && k !== j && D[i][k] * D[i][k] + D[j][k] * D[j][k] < q * .999) break; if (k === n) l.push([i, j, D[i][j]]); }
+    s._nbR = R; return s._nb = l;
+  }
   // where the rigs go (rigfit.js): the way from one to the next, a numbered circle each. Too small to read: dots
   function rigs(g, o, s, big) {
     var q = s.pts.map(function (p) { return o.scr(p[0], p[1]); }), px = s.d / o.mpx, r = Math.min(13, px * .3);
     if (px < 6) return;
     g.strokeStyle = "#7dff9a"; g.globalAlpha = big ? .55 : .3; g.lineWidth = 1.2; g.setLineDash([5, 5]); g.beginPath(); var pen = false; q.forEach(function (p) { if (!p) { pen = false; return; } if (pen) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); pen = true; }); g.stroke(); g.setLineDash([]);
-    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 12px system-ui,sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    if (big && o.known && s.pts.length <= 60) {        // (the distance to each neighbour, when the line is long enough for the words)
+      g.font = "600 11px system-ui,sans-serif";
+      pairs(s, o.R).forEach(function (e) {
+        var a = q[e[0]], b = q[e[1]]; if (!a || !b) return; var l = Math.hypot(a[0] - b[0], a[1] - b[1]), t = e[2].toFixed(1) + " m", tw = g.measureText(t).width; if (l < tw + 2 * r + 12) return;
+        var x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (x < 0 || y < 0 || x > o.W || y > o.H) return;
+        if (e[1] - e[0] !== 1) { g.globalAlpha = .25; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+        g.globalAlpha = .8; g.fillStyle = "#0b0a18"; g.fillRect(x - tw / 2 - 3, y - 7, tw + 6, 14); g.globalAlpha = 1; g.fillStyle = "#a9f5bd"; g.fillText(t, x, y + .5);
+      });
+    }
+    g.font = "700 12px system-ui,sans-serif";
     q.forEach(function (p, i) {
       if (!p || p[0] < -20 || p[0] > o.W + 20 || p[1] < -20 || p[1] > o.H + 20) return;
       g.globalAlpha = big ? 1 : .7; g.beginPath(); g.arc(p[0], p[1], Math.max(3, r), 0, PI2); g.fillStyle = r < 8 ? "#7dff9a" : "#10251a"; g.fill(); g.strokeStyle = "#7dff9a"; g.lineWidth = 1.8; g.stroke();

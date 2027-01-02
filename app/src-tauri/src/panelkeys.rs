@@ -49,11 +49,14 @@ pub fn vk_of(name: &str) -> Option<u32> {
             }
         }
     }
-    // GRAVITAS's own keys on the number pad: Num0 to Num9, NumAdd (+) and NumSub (-) (the "+" itself cannot be written in "Ctrl+Shift+Num+")
+    // GRAVITAS's own keys on the number pad: Num0 to Num9, NumAdd (+), NumSub (-), NumMul (*), NumDiv (/) and NumDec (.) (the "+" itself cannot be written in "Ctrl+Shift+Num+")
     if let Some(n) = name.strip_prefix("Num") {
         match n {
             "Add" => return Some(0x6B),
             "Sub" => return Some(0x6D),
+            "Mul" => return Some(0x6A),
+            "Div" => return Some(0x6F),
+            "Dec" => return Some(0x6E),
             _ => if n.len() == 1 { if let Some(d) = n.chars().next().and_then(|c| c.to_digit(10)) { return Some(0x60 + d); } },
         }
     }
@@ -143,6 +146,19 @@ pub fn keys_of(text: &str, action: &str) -> Vec<u32> {
     }
     out
 }
+
+/// The fire button of the Rhino, as the game's Bindings have it now (keyboard and mouse only, a joystick is not read). Only for a survey (waypoints/scan.rs).
+pub fn fire_keys(text: &str) -> Vec<u32> {
+    const ACT: &str = "BuggyPrimaryFireButton";
+    let mut k = keys_of(text, ACT);
+    // (the left button: `mouse_vk` leaves it out, no panel is ever opened with it)
+    if let Some(a) = text.find(&format!("<{ACT}>")) {
+        let body = &text[a..text[a..].find(&format!("</{ACT}>")).map_or(text.len(), |e| a + e)];
+        if body.split('<').any(|t| t.contains("Device=\"Mouse\"") && t.contains("Key=\"Mouse_1\"") && t.trim_end().ends_with("/>")) { k.push(0x01); }
+    }
+    k
+}
+pub fn fire_keys_now() -> Vec<u32> { binds_file(&binds_dir()).and_then(|p| std::fs::read(p).ok()).map(|b| fire_keys(&String::from_utf8_lossy(&b))).unwrap_or_default() }
 
 pub struct PanelKeys {
     pub ok: bool,
@@ -266,6 +282,16 @@ pub fn key_down(vk: u32) -> bool {
 #[cfg(test)]
 mod conflict_tests {
     use super::*;
+
+    #[test]
+    fn the_rhinos_fire_button_is_read() {
+        let t = |p: &str, s: &str| format!("<BuggyPrimaryFireButton>\n\t<Primary {p} />\n\t<Secondary {s} />\n</BuggyPrimaryFireButton><X><Primary Device=\"Mouse\" Key=\"Mouse_1\" /></X>");
+        let none = "Device=\"{NoDevice}\" Key=\"\"";
+        assert_eq!(fire_keys(&t("Device=\"Mouse\" Key=\"Mouse_1\"", none)), [0x01]);
+        assert_eq!(fire_keys(&t(none, none)), Vec::<u32>::new());
+        assert_eq!(fire_keys(&t("Device=\"Joy\" Key=\"Joy_1\"", "Device=\"Mouse\" Key=\"Mouse_4\"")), [0x05]);
+        assert_eq!(fire_keys("nothing"), Vec::<u32>::new());
+    }
 
     #[test]
     fn game_actions_on_a_key_are_found() {

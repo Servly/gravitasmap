@@ -4,7 +4,7 @@
 // What was looked at is counted (A.look), so that the page says "not known within this distance" only when Spansh had no more rows than we saw.
 (function () {
   if (!window.GVC || !window.GVMineCalc) return;
-  var C = window.GVMineCalc, seq = 0, gen = 0, no = Date.now(), MOST = 6, BETTER = ["Pristine", "Major"];
+  var C = window.GVMineCalc, tab = null, seq = 0, gen = 0, no = Date.now(), MOST = 6, BETTER = ["Pristine", "Major"];
   function call(n, a) { return GVC.h.invoke(n, a); }
   // (every question has a number: after `stop` Rust starts none of its requests that still wait their turn. It begins at the clock, a page loaded again never counts from 0.)
 
@@ -22,7 +22,7 @@
    *  The answer: { q, sys, good, places, sales, best: { place, sale }, power: { Fortified, Stronghold }, notes: [keys], busy, err, t (oldest request), old } */
   function run(T, q, here0, force, say) {
     var here = typeof here0 === "function" ? here0 : function () { return here0; };       // (what the Journal says now: a ring may be probed while the question runs)
-    var me = ++seq, my = ++no, A = { q: q, sys: null, good: q.good, places: [], sales: [], best: null, power: null, notes: [], busy: true, err: "", t: null, old: false, rows: [], stations: [], asked: 0, got: 0, compared: [], done: [], days: {}, look: { mine: {}, sell: {} } };
+    tab = T; var me = ++seq, my = ++no, A = { q: q, sys: null, good: q.good, places: [], sales: [], best: null, power: null, notes: [], busy: true, err: "", t: null, old: false, rows: [], stations: [], asked: 0, got: 0, compared: [], done: [], tons: q.tons || function () { return 0; }, days: {}, look: { mine: {}, sell: {} } };
     function stop() { return me !== seq; }
     function tell() { if (!stop()) say(A); }
     function note(k) { if (A.notes.indexOf(k) < 0) A.notes.push(k); }
@@ -58,13 +58,26 @@
     function sell(good) {
       var l = q.reason === "acquire" && q.dir === "mine" ? A.stations.filter(function (s) { return C.reaches(A.sys.state, C.dist(s.sys, A.sys)); }) : A.stations;
       A.map = C.buyers(T, l, q, Date.now());
-      A.sales = C.sales(T, A.map, good, A.sys);
+      A.sales = C.sales(T, A.map, good, A.sys, A.tons(good));
     }
     /** half: the search for buyers failed, so a place alone is said too */
     function best(one) { A.best = C.join(A.places, A.sales, one, A.sys) || (A.half && A.places[0] ? { place: A.places[0], sale: null } : null); }
     function probed() { C.live(A.sys, A.rows.map(function (x) { return x.body; }), here()); }
     function again() { probed(); fill(A.good); sell(A.good); best(A.one); }
     A.again = again;
+    // ---- the compared goods stay: what was found for each, so that one press shows it and nothing is asked again ----
+    var had = {};
+    function save(g) { had[g] = { rows: A.rows, stations: A.stations, one: A.one }; }
+    function show(g) { var s = had[g]; if (!s) return false; A.good = g; A.rows = s.rows; A.stations = s.stations; again(); return true; }
+    function alts() {
+      if (q.good || A.done.length < 2 || !A.good || A.done.indexOf(A.good) < 0) return;
+      var top = A.top = A.top || A.good, on = A.good, l = A.done.filter(function (g, i, d) { return d.indexOf(g) === i; }).map(function (g) { show(g); return { good: g, price: A.best && A.best.sale ? A.best.sale.price : 0, mine: !!(A.best && A.best.place) }; });
+      // (the shown one is the best, then by what a tonne brings. Nothing known at all of a good: no button)
+      A.alts = l.filter(function (x) { return x.price || x.mine; }).sort(function (a, b) { return (b.good === top) - (a.good === top) || b.price - a.price; });
+      show(on);
+    }
+    A.re = function () { again(); if (A.alts) alts(); };       // (other tonnes on board: the prices on the buttons too)
+    A.show = function (g) { return !A.busy && show(g); };
 
     /** keep: searches that must stay for what comes after */
     function mines(good, rule, keep) {
@@ -121,7 +134,7 @@
           if (g && some && A.done.length > 2 && gain(g) <= top) g = "";
           if (!g) { if (!some) A.look.all.skip = true; return null; }
           A.good = g; A.compared.push(g); fill(g);
-          return buys(g, rule, sysNames().slice(0, 40), true).then(function () { A.done.push(g); settle(); tell(); return turn(); });
+          return buys(g, rule, sysNames().slice(0, 40), true).then(function () { A.done.push(g); save(g); settle(); tell(); return turn(); });
         }
         A.settle = function () { var w = -1, top = A.done[0] || A.good; A.done.forEach(function (g) { var x = gain(g); if (x > w) { w = x; top = g; } }); A.good = top; };
         if (A.own) sell(""); return turn();
@@ -181,7 +194,7 @@
         var turn = function (g, last) {
           if (!q.good) A.compared.push(g);
           return buys(g, rule, null, !last).then(function () {
-            A.done.push(g); settle();
+            A.done.push(g); save(g); settle();
             var more = q.good || A.done.length > 2 ? "" : C.next(T, own, A.map, A.done);
             if (!more) return; tell();
             return turn(more, false);
@@ -214,11 +227,11 @@
               sell(g); best(A.one); tell();
               if (!names.length || left() < 1) return null;
               return buys(g, rule, A.one ? names.slice(0, 20) : null, i < list.length - 1);
-            }).then(function () { best(A.one); A.done.push(g); var n = found() ? 2 : A.places.length ? 1 : 0; if (n && (!kept || n > kept.n)) kept = { n: n, good: g, rows: A.rows, stations: A.stations }; });
+            }).then(function () { best(A.one); A.done.push(g); save(g); var n = found() ? 2 : A.places.length ? 1 : 0; if (n && (!kept || n > kept.n)) kept = { n: n, good: g, rows: A.rows, stations: A.stations }; });
           });
         }, Promise.resolve()).then(function () { if (!found() && kept) back(); A.settle = null; });
       }
-      return go.then(function () { settle(); fresh(); return end(); });
+      return go.then(function () { settle(); alts(); fresh(); return end(); });
     }).catch(function (e) {
       if (e === "stop" || stop()) return A;
       if (!q.good) A.compared = A.done.slice();
@@ -243,5 +256,5 @@
     }, tell);
   }
   /** stop: nothing more is asked, the question that runs says no more */
-  window.GVMineAsk = { run: run, near: near, part: part, MOST: MOST, stop: function () { seq++; gen++; try { call("mine_stop", { no: no }).catch(function () { }); } catch (e) { } }, next: function () { return ++no; } };
+  window.GVMineAsk = { table: function () { return tab; }, run: run, near: near, part: part, MOST: MOST, stop: function () { seq++; gen++; try { call("mine_stop", { no: no }).catch(function () { }); } catch (e) { } }, next: function () { return ++no; } };
 })();

@@ -117,6 +117,7 @@ asks! { a:
     wp_all Light => out(&crate::wp_all());
     wp_live Light => out(&crate::wp_live());
     wp_trail Light => out(&crate::wp_trail(a.number("since")?, a.number("epoch")?));
+    wp_scan_view Light => out(&crate::wp_scan_view(a.number("id")?));
     wp_site Light => out(&crate::wp_site(a.text("body", 200)?));
     wp_export Light => out(&crate::wp_export(a.text("kind", 10)?));
     wp_suggest Net => out(&crate::wp_suggest(a.text("kind", 20)?, a.text("text", 200)?, a.text("system", 200)?, a.flag("online")?));

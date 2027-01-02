@@ -56,6 +56,7 @@
     // (the radius of each body seen with a position: a moment without one must not change the scale of the map; touched: the player has moved the view, it is never fitted by itself again)
     var radii = {}, touched = false, fittedPos = false, M3 = null;
     var edgePts = [], edgeSig = "", tool = null, edit = null, strip = null;   // (the edge being driven as Rust has it; the Add and outline tool, the place editor and the edge strip: wptool.js, wpplace.js, wpedge.js)
+    var carry = null;   // (wpdrag.js: a circle that is being moved)
     var sites = {}, hoverSite = null;   // (the Guardian site of each body, asked for once: Rust `wp_site`, null = none; the thing under the pointer)
     var el = {}, W = 0, H = 0, DPR = 1, g = null, cv = null, queued = false, timer = 0, visible = false, busy = false, lastSig = "";
     var COL = { acc: "#ff6ad5", cy: "#6ae8ff", text: "#e9ddff", dim: "#9d8cc0" };
@@ -109,7 +110,7 @@
       if (want !== key) setBody(want);
       el.body.value = key;
     }
-    function setBody(k) { key = k; selId = null; hoverId = null; if (tool) tool.stop(); fittedFor = ""; rebuildCur(); }
+    function setBody(k) { key = k; selId = null; hoverId = null; if (tool) tool.stop(); if (carry) carry.left(); fittedFor = ""; rebuildCur(); }
     function rebuildCur() { cur = api.data().filter(function (w) { return same(w.body, key) && hasPos(w); });
       // (a body you are not at: a place on it may have kept its size, so the metres of this map are its own)
       if (key && !radii[key]) for (var i = 0; i < cur.length; i++) if (cur[i].body_r_m > 0) { radii[key] = cur[i].body_r_m; break; }
@@ -123,6 +124,8 @@
       try {
         var flat = !is3() && V.mode === "local", c = V.mode === "local" ? V.c : V.b, me = pos(), E = L.edge && same(L.edge.body, key) && edgePts.length ? L.edge : null, pts = tool && tool.pts();
         if (over && !E && !(pts && pts.length)) return;
+        var so = { scr: sf, W: W, H: H, wrapPx: !is3() && V.mode === "body" ? 180 * V.b.ppd : 0, mpx: mpxNow(), R: R(), known: sizeKnown(), places: cur, selId: selId, need: need };
+        if (!over && window.GVWpScan) window.GVWpScan.draw(gg, so);
         window.GVWpRing.draw(gg, { scr: sf, W: W, H: H, wrapPx: !is3() && V.mode === "body" ? 180 * V.b.ppd : 0, mpx: mpxNow(), R: R(), known: sizeKnown(), COL: COL, c: [c.lat, c.lon], view: flat ? Math.hypot(W, H) / 2 * V.mpp : 0,
           places: over ? [] : cur, selId: selId, guideId: L.guide, edge: over && E ? { pts: edgePts, live: me && !E.paused && !E.away ? me : null } : null, points: over ? pts : null });
       } catch (x) { if (window.console) console.error("ring layer", x); }
@@ -440,7 +443,7 @@
       }).then(function () { busy = false; }, function () { busy = false; });
     }
     function start() { if (!timer) timer = setInterval(poll, 100); }
-    function stop() { clearInterval(timer); timer = 0; if (tool) tool.stop(); }
+    function stop() { clearInterval(timer); timer = 0; if (tool) tool.stop(); if (carry) carry.left(); }
 
     // ---- touch ----
     function hitTest(px, py) {
@@ -553,17 +556,26 @@
       prow.appendChild(el.pDel);
       // (the ring and the rest of what the place holds: a change is drawn at once, and a view nobody has touched is fitted to the new ring)
       if (window.GVWpPlace) {
-        edit = window.GVWpPlace.make({ live: function () { return L; }, toast: api.toast, points: outline, saved: function (p, f) { if (f === "edge") { lastSig = ""; poll(); return; } if (!touched && (f === "ring_m" || f === "shape")) { size(); fit(); syncUi(); } need(); } });
+        edit = window.GVWpPlace.make({ live: function () { return L; }, toast: api.toast, points: outline, saved: function (p, f) { if (f === "edge" || f === "scans") { lastSig = ""; poll(); return; } if (!touched && (f === "ring_m" || f === "shape")) { size(); fit(); syncUi(); } need(); } });
         pc.appendChild(edit.root);
       }
       el.typing = function () { return document.activeElement === el.pNote || !!(edit && edit.typing()); };
-      cv.addEventListener("contextmenu", function (e) { if (is3()) e.preventDefault(); });
-      cv.addEventListener("pointerdown", function (e) { cv.focus({ preventScroll: true }); var m = mouse(e); drag = { x: m[0], y: m[1], c: { lat: V.c.lat, lon: V.c.lon }, b: { lat: V.b.lat, lon: V.b.lon }, moved: !!drag && drag.id !== e.pointerId, id: e.pointerId, slack: e.pointerType === "touch" ? 12 : 4, orbit: is3() && (e.button === 2 || e.shiftKey), yaw: V.yaw, pitch: V.pitch, snap: is3() ? M3.snap() : null }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+      // a circle is taken with the right button (wpdrag.js, feedback 32): this file is asked first at every press
+      if (window.GVWpDrag) {
+        carry = window.GVWpDrag({ stage: el.stage, tr: tr, h: h, cv: cv, scr: function (a, b) { if (is3()) M3.prepare(); return scr(a, b); }, geo: geo, R: R, known: sizeKnown, places: function () { return cur; }, place: placeById, dist: distance, bearing: bearing, dest: dest, fmt: fmtM, me: pos, need: need,
+          save: setF, done: function () { api.reload().then(function () { rebuildCur(); side(); need(); }); }, scanR: window.GVWpScan ? window.GVWpScan.r() : 2000, busy: function () { return !!tool.on(); } });
+        top.appendChild(carry.root);
+      }
+      var mine = false; cv.addEventListener("contextmenu", function (e) { if (is3() || mine || (carry && carry.on())) e.preventDefault(); });
+      cv.addEventListener("pointerdown", function (e) { cv.focus({ preventScroll: true }); var m = mouse(e); mine = false;
+        if (carry && (mine = carry.down(e, m, function () { drag = null; mine = true; cv.classList.remove("drag"); }))) { touched = true; drag = null; try { cv.setPointerCapture(e.pointerId); } catch (x) {} return; }
+        drag = { x: m[0], y: m[1], c: { lat: V.c.lat, lon: V.c.lon }, b: { lat: V.b.lat, lon: V.b.lon }, moved: !!drag && drag.id !== e.pointerId, id: e.pointerId, slack: e.pointerType === "touch" ? 12 : 4, orbit: is3() && (e.button === 2 || e.shiftKey), yaw: V.yaw, pitch: V.pitch, snap: is3() ? M3.snap() : null }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
       cv.addEventListener("pointermove", function (e) {
         var m = mouse(e);
+        if (carry && carry.move(m)) return;
         if (drag) {
           var dx = m[0] - drag.x, dy = m[1] - drag.y;
-          if (!drag.moved && Math.hypot(dx, dy) > drag.slack) { drag.moved = true; cv.classList.add("drag"); }
+          if (!drag.moved && Math.hypot(dx, dy) > drag.slack) { drag.moved = true; cv.classList.add("drag"); if (carry) carry.away(); }
           if (drag.moved) {
             touched = true;
             if (drag.orbit) { V.yaw = drag.yaw - dx * 0.006; V.pitch = Math.max(0, Math.min(window.GVWpMap3D.PITCH_MAX, drag.pitch - dy * 0.005)); need(); return; }
@@ -579,12 +591,14 @@
           return;
         }
         var hit = hitTest(m[0], m[1]), id = hit ? hit.id : null; cv.classList.toggle("hit", !!hit); if (id !== hoverId) { hoverId = id; need(); }
+        cv.classList.toggle("carry", !!carry && carry.over(m));
         var hs = null; if (!hit && siteNow() && window.GVWpSite) { if (is3()) M3.prepare(); hs = window.GVWpSite.hit(is3() ? M3.scr : scr, siteArgs(), m[0], m[1], is3()); }
         if ((hs ? hs.i : -1) !== (hoverSite ? hoverSite.i : -1)) { hoverSite = hs; need(); }
         readout(m);
       });
       cv.addEventListener("pointerleave", function () { el.read.textContent = ""; if (hoverId != null) { hoverId = null; need(); } if (hoverSite) { hoverSite = null; need(); } });
       cv.addEventListener("pointerup", function (e) {
+        if (carry && carry.up()) { drag = null; try { cv.releasePointerCapture(e.pointerId); } catch (x) {} return; }
         var d = drag; drag = null; cv.classList.remove("drag"); if (!d) return; try { cv.releasePointerCapture(e.pointerId); } catch (x) {} if (d.moved || d.orbit) return;
         var m = mouse(e); readout(m);
         if (tool.on()) { if (e.button === 0) tool.click(geo(m[0], m[1])); return; }
@@ -593,7 +607,7 @@
         // (19 Dec 2026, Burak: a click on the empty map does not add a place, it made moving about the map hard. Only while Add Place is pressed: wptool.js.)
       });
       cv.addEventListener("wheel", function (e) { e.preventDefault(); var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; zoomAt(mouse(e), Math.exp(-dy * 0.0015)); }, { passive: false });
-      cv.addEventListener("pointercancel", function () { drag = null; cv.classList.remove("drag"); });   // (the system took the finger: no click comes of it)
+      cv.addEventListener("pointercancel", function () { drag = null; if (carry) carry.cancel(); cv.classList.remove("drag"); });   // (the system took the finger: no click comes of it)
       el.stage.addEventListener("pointerenter", function () { heldRot = rotLive(); inside = true; });
       el.stage.addEventListener("pointerleave", function () { inside = false; need(); });
       if (window.ResizeObserver) new ResizeObserver(function () { need(); }).observe(el.stage);

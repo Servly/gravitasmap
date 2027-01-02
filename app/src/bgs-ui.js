@@ -21,7 +21,7 @@
     });
     a.forEach(function (sn, i) {
       order.forEach(function (o) { o.v[i] = null; o.f[i] = ""; });
-      sn.rows.forEach(function (r) { var o = by[r.system]; if (r.inf_x10 != null) { o.v[i] = r.inf_x10 / 10; o.f[i] = (r.confirmed && r.conf != null && r.conf < 0.6) || r.accepted_unchecked ? "w" : ""; } });
+      sn.rows.forEach(function (r) { var o = by[r.system]; if (r.inf_x10 != null) { o.v[i] = r.inf_x10 / 10; o.f[i] = r.accepted_unchecked ? "w" : "";   /* (only a row that was in doubt and not looked at: `conf` is about 0.3 for a clean reading, feedback 28) */ } });
     });
     return { squad: "", snaps: snaps, sys: order };
   }

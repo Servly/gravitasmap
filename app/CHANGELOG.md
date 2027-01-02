@@ -2,6 +2,14 @@
 
 Every version of the GRAVITAS Windows app, newest first. These are the same notes the app shows in its What's new window (English; the app also has them in German, Spanish, French, Portuguese and Russian). The website's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+## 0.9.91
+- Waypoints: scan a mining location in order. Start in the middle with the Rhino: every scan puts a green circle on the map by itself, the route shows where to scan next, and you read how much is done. It stays saved, so you can go on tomorrow. On the page map and on the in-game map.
+- Waypoints: hold the right mouse button on a circle to move it, with Undo. The circle sizes are now 2, 5, 7 km and Custom, and Set the Circle to Here makes it as big as the way to its middle.
+- In-game Waypoint Map: zoom in and out with two keys, and a third one gives the zoom back to GRAVITAS. Auto Zoom has a switch on the Waypoints page.
+- Mining: the answer stands in short lines with a Copy button at every name. Compare the goods with one press, type your tonnes and see what the load brings. After a sale it says what one tonne gave, in credits and merits.
+- Mining: for your rigs it says up to which distance this many still fit, and the map writes the metres between them.
+- BGS Watch: fewer warnings, a shorter report, and no red line stays after the day is saved.
+
 ## 0.9.90
 - BGS Watch: one press reads the pages and saves them by itself. It no longer asks again and again whether two names look alike.
 - Mining: while you mine on a surface with Waypoints on, GRAVITAS saves the place by itself: the material, the tonnes, the rigs and the location's number. From Your Journals also says how many rigs you had together, and saves every place it knows with one press.
